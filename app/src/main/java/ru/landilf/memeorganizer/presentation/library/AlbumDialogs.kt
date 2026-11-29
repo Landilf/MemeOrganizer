@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.library
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,7 +48,7 @@ fun AlbumNameDialog(
                     Text(
                         text = stringResource(errorText),
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 8.dp)
+                        modifier = Modifier.padding(top = AppSpacing.element)
                     )
                 }
             }

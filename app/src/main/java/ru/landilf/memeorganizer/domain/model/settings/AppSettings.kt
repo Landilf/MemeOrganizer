@@ -23,6 +23,12 @@ enum class AutomaticBackupPeriod(val days: Long) {
     Every2Weeks(14)
 }
 
+enum class UpdateCheckPeriod(val days: Long) {
+    Every3Days(3),
+    Weekly(7),
+    Every2Weeks(14)
+}
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val librarySort: LibrarySort = LibrarySort.AddedAt,
@@ -30,6 +36,7 @@ data class AppSettings(
     val showRecentlyAddedAlbum: Boolean = true,
     val showRecentlyUsedAlbum: Boolean = true,
     val automaticUpdateChecksEnabled: Boolean = true,
+    val updateCheckPeriod: UpdateCheckPeriod = UpdateCheckPeriod.Weekly,
     val developerModeEnabled: Boolean = false,
     val indexingParallelism: Int = 3,
     val automaticBackupEnabled: Boolean = false,

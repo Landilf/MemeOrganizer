@@ -29,7 +29,7 @@ class LocalModelInstallerTest {
         val hash = MessageDigest.getInstance("SHA-256").digest("model".toByteArray())
             .joinToString("") { "%02x".format(it) }
         val manifest =
-            """{"schema_version":"1.1.0","component":"text_encoder","model_file":"text_encoder_int8.onnx","embedding_dimension":384,"max_sequence_length":64,"tokenizer":{"recommended_asset":"tokenizer/tokenizer.json","max_length":64,"padding":"max_length","truncation":true,"special_token_ids":{"pad":1}},"prefixes":{"query":"query: ","passage":"passage: "},"hybrid_scoring":{"dense_weight":0.501,"bm25_weight":0.499},"provenance":{"onnx_sha256":"$hash"}}"""
+            """{"schema_version":"1.1.0","release_tag":"v0.2.0-mobile","component":"text_encoder","model_file":"text_encoder_int8.onnx","embedding_dimension":384,"max_sequence_length":64,"tokenizer":{"recommended_asset":"tokenizer/tokenizer.json","max_length":64,"padding":"max_length","truncation":true,"special_token_ids":{"pad":1}},"prefixes":{"query":"query: ","passage":"passage: "},"hybrid_scoring":{"dense_weight":0.501,"bm25_weight":0.499},"provenance":{"onnx_sha256":"$hash"}}"""
 
         fun archive(name: String, files: Map<String, String>): File {
             val archive = File(testDir, name)

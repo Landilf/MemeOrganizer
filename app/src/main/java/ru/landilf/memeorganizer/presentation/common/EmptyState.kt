@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.common
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,7 +23,7 @@ fun EmptyState(
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = AppSpacing.element),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(message, style = style, textAlign = TextAlign.Center)

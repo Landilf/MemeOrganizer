@@ -11,6 +11,7 @@ import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
+import ru.landilf.memeorganizer.domain.model.settings.UpdateCheckPeriod
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import javax.inject.Inject
 
@@ -45,6 +46,10 @@ class AppSettingsViewModel @Inject constructor(
 
     fun setAutomaticUpdateChecksEnabled(enabled: Boolean) {
         viewModelScope.launch { repository.setAutomaticUpdateChecksEnabled(enabled) }
+    }
+
+    fun setUpdateCheckPeriod(period: UpdateCheckPeriod) {
+        viewModelScope.launch { repository.setUpdateCheckPeriod(period) }
     }
 
     fun enableDeveloperMode() {

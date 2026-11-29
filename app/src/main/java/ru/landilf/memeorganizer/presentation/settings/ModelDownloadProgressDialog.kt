@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -42,7 +43,7 @@ internal fun ModelDownloadProgressDialog(progress: ModelDownloadProgress) {
                 )
                 LinearProgressIndicator(
                     progress = { fraction },
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.section)
                 )
                 if (progress is ModelDownloadProgress.Downloading) {
                     Text(
@@ -50,7 +51,7 @@ internal fun ModelDownloadProgressDialog(progress: ModelDownloadProgress) {
                             R.string.model_update_progress_percent,
                             (fraction * 100).toInt()
                         ),
-                        modifier = Modifier.padding(top = 8.dp)
+                        modifier = Modifier.padding(top = AppSpacing.element)
                     )
                 }
             }

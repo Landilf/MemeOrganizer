@@ -20,7 +20,7 @@ import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import javax.inject.Inject
 
-enum class ModelUpdateNotice { None, UpToDate, Offline, Installed, InsufficientStorage, Error }
+enum class ModelUpdateNotice { None, UpToDate, Offline, RateLimited, Installed, InsufficientStorage, Incompatible, Error }
 
 data class ModelUpdateUiState(
     val checking: Boolean = false,
@@ -52,7 +52,8 @@ class ModelUpdateViewModel @Inject constructor(
         _state.update { it.copy(checking = true, notice = ModelUpdateNotice.None) }
         viewModelScope.launch {
             try {
-                when (val result = updater.checkForUpdate(manual)) {
+                val period = settingsRepository.observeSettings().first().updateCheckPeriod
+                when (val result = updater.checkForUpdate(manual, period.days * 24 * 60 * 60 * 1_000)) {
                     is ModelUpdateCheck.Available -> _state.update {
                         it.copy(
                             checking = false,
@@ -78,10 +79,13 @@ class ModelUpdateViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "update.check.failed" }
+                val notice = if (error is ru.landilf.memeorganizer.data.update.GitHubHttpException && error.rateLimited) {
+                    ModelUpdateNotice.RateLimited
+                } else ModelUpdateNotice.Error
                 _state.update {
                     it.copy(
                         checking = false,
-                        notice = if (manual) ModelUpdateNotice.Error else ModelUpdateNotice.None
+                        notice = if (manual) notice else ModelUpdateNotice.None
                     )
                 }
             }
@@ -129,6 +133,9 @@ class ModelUpdateViewModel @Inject constructor(
                 _state.update {
                     it.copy(progress = null, notice = ModelUpdateNotice.InsufficientStorage)
                 }
+            } catch (error: ru.landilf.memeorganizer.data.ml.IncompatibleModelException) {
+                AppLogger.mlError(error) { "update.install.incompatible" }
+                _state.update { it.copy(progress = null, notice = ModelUpdateNotice.Incompatible) }
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "update.install.failed" }
                 _state.update { it.copy(progress = null, notice = ModelUpdateNotice.Error) }

@@ -6,6 +6,7 @@ import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
+import ru.landilf.memeorganizer.domain.model.settings.UpdateCheckPeriod
 
 interface AppSettingsRepository {
     fun observeSettings(): Flow<AppSettings>
@@ -15,6 +16,7 @@ interface AppSettingsRepository {
     suspend fun setRecentlyAddedAlbumVisible(visible: Boolean)
     suspend fun setRecentlyUsedAlbumVisible(visible: Boolean)
     suspend fun setAutomaticUpdateChecksEnabled(enabled: Boolean)
+    suspend fun setUpdateCheckPeriod(period: UpdateCheckPeriod)
     suspend fun setDeveloperModeEnabled(enabled: Boolean)
     suspend fun setIndexingParallelism(value: Int)
     suspend fun setAutomaticBackupEnabled(enabled: Boolean)

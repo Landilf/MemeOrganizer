@@ -1,7 +1,9 @@
 package ru.landilf.memeorganizer.presentation.indexing
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -49,6 +53,7 @@ import java.util.Date
 fun IndexingHistoryScreen(
     progress: MediaIndexingProgress?,
     runs: List<MediaIndexingRun>,
+    loading: Boolean,
     queuePaused: Boolean,
     onPauseQueue: () -> Unit,
     onResumeQueue: () -> Unit,
@@ -121,7 +126,11 @@ fun IndexingHistoryScreen(
             )
         }
     ) { padding ->
-        if (runs.isEmpty()) {
+        if (loading) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (runs.isEmpty()) {
             EmptyState(
                 message = stringResource(R.string.indexing_history_empty),
                 style = MaterialTheme.typography.bodyLarge,
@@ -130,7 +139,7 @@ fun IndexingHistoryScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.element)
             ) {
                 progress?.let { current ->
                     item {
@@ -140,14 +149,17 @@ fun IndexingHistoryScreen(
                             onPauseQueue = onPauseQueue,
                             onResumeQueue = onResumeQueue,
                             onCancelQueue = { cancelConfirmationVisible = true },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                            modifier = Modifier.fillMaxWidth().padding(
+                                horizontal = AppSpacing.subsection,
+                                vertical = AppSpacing.element
+                            )
                         )
                     }
                 }
                 items(runs.filterNot { it.isActive }, key = MediaIndexingRun::id) { run ->
                     IndexingRunCard(
                         run = run,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.subsection)
                     )
                 }
             }
@@ -172,8 +184,8 @@ fun IndexingProgressCard(
     }
     Card(modifier) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(AppSpacing.section),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.element)
         ) {
             Text(
                 stringResource(
@@ -245,8 +257,8 @@ private fun IndexingRunCard(run: MediaIndexingRun, modifier: Modifier = Modifier
     val endedAtMillis = run.finishedAtMillis ?: now
     Card(modifier) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.padding(AppSpacing.section),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.caption)
         ) {
             Text(
                 text = when {

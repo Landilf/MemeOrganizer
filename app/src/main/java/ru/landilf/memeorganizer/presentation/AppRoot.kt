@@ -101,6 +101,11 @@ import ru.landilf.memeorganizer.presentation.settings.DeveloperScreen
 import ru.landilf.memeorganizer.presentation.settings.DeveloperViewModel
 import ru.landilf.memeorganizer.presentation.settings.AppSettingsViewModel
 import ru.landilf.memeorganizer.presentation.settings.ThemeSettingsSection
+import ru.landilf.memeorganizer.presentation.settings.SettingsSectionTitle
+import ru.landilf.memeorganizer.presentation.settings.SettingsSubsectionTitle
+import ru.landilf.memeorganizer.presentation.settings.SettingsDescription
+import ru.landilf.memeorganizer.presentation.settings.SettingsRadioGroup
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import ru.landilf.memeorganizer.presentation.settings.LibraryBackupSection
 import ru.landilf.memeorganizer.presentation.settings.LibraryBackupViewModel
 import ru.landilf.memeorganizer.presentation.settings.AutomaticBackupSection
@@ -124,6 +129,7 @@ import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
+import ru.landilf.memeorganizer.domain.model.settings.UpdateCheckPeriod
 
 private enum class MainTab(val title: Int, val icon: ImageVector, val message: Int) {
     Albums(R.string.navigation_albums, Icons.Default.Collections, R.string.albums_empty),
@@ -271,13 +277,12 @@ fun AppRoot(
             composable("library") {
                 val libraryViewModel: LibraryViewModel = hiltViewModel()
                 val appSettingsViewModel: AppSettingsViewModel = hiltViewModel()
-                val memes by libraryViewModel.memes.collectAsStateWithLifecycle()
-                val albums by libraryViewModel.albums.collectAsStateWithLifecycle()
+                val loadedMemes by libraryViewModel.memes.collectAsStateWithLifecycle()
+                val loadedAlbums by libraryViewModel.albums.collectAsStateWithLifecycle()
                 val indexingStatuses by libraryViewModel.indexingStatuses.collectAsStateWithLifecycle()
                 val manualIndexingInProgress by libraryViewModel.manualIndexingInProgress
                     .collectAsStateWithLifecycle()
                 val indexingProgress by libraryViewModel.indexingProgress.collectAsStateWithLifecycle()
-                val appSettings by appSettingsViewModel.settings.collectAsStateWithLifecycle()
                 MainTabsScreen(
                     onSettingsClick = { navController.navigate("settings") },
                     onSearchClick = { navController.navigate("search") },
@@ -287,12 +292,14 @@ fun AppRoot(
                         "import"
                     )
                     },
-                    memes = memes,
-                    albums = albums,
+                    memes = loadedMemes.orEmpty(),
+                    albums = loadedAlbums.orEmpty(),
+                    memesLoading = loadedMemes == null,
+                    albumsLoading = loadedAlbums == null,
                     indexingStatuses = indexingStatuses,
                     manualIndexingInProgress = manualIndexingInProgress,
                     indexingProgress = indexingProgress,
-                    appSettings = appSettings,
+                    appSettings = rootSettings,
                     libraryViewModel = libraryViewModel,
                     onLibrarySortSelected = appSettingsViewModel::setLibrarySort,
                     onLibrarySortDirectionSelected = appSettingsViewModel::setLibrarySortDirection,
@@ -308,7 +315,8 @@ fun AppRoot(
                 val clearError by libraryViewModel.indexingHistoryClearError.collectAsStateWithLifecycle()
                 IndexingHistoryScreen(
                     progress = progress,
-                    runs = runs,
+                    runs = runs.orEmpty(),
+                    loading = runs == null,
                     queuePaused = queuePaused,
                     onPauseQueue = libraryViewModel::pauseIndexingQueue,
                     onResumeQueue = libraryViewModel::resumeIndexingQueue,
@@ -355,8 +363,10 @@ fun AppRoot(
                 )
             ) { entry ->
                 val libraryViewModel: LibraryViewModel = hiltViewModel()
-                val memes by libraryViewModel.memes.collectAsStateWithLifecycle()
-                val albums by libraryViewModel.albums.collectAsStateWithLifecycle()
+                val loadedMemes by libraryViewModel.memes.collectAsStateWithLifecycle()
+                val loadedAlbums by libraryViewModel.albums.collectAsStateWithLifecycle()
+                val memes = loadedMemes.orEmpty()
+                val albums = loadedAlbums.orEmpty()
                 val memeId = entry.arguments?.getString("memeId")?.toLongOrNull()
                 val searchId = entry.arguments?.getString("searchId")
                 val rank = entry.arguments?.getInt("rank") ?: -1
@@ -459,7 +469,7 @@ fun AppRoot(
                         Column(
                             modifier = Modifier.fillMaxSize()
                                 .verticalScroll(rememberScrollState())
-                                .padding(24.dp)
+                                .padding(AppSpacing.screen)
                         ) {
                             when (settingsTabs[page]) {
                                 SettingsTab.General -> {
@@ -467,11 +477,8 @@ fun AppRoot(
                                         selected = appSettings.themeMode,
                                         onSelect = appSettingsViewModel::setThemeMode
                                     )
-                                    HorizontalDivider(Modifier.padding(vertical = 16.dp))
-                                    Text(
-                                        stringResource(R.string.settings_system_albums),
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
+                                    HorizontalDivider(Modifier.padding(vertical = AppSpacing.section))
+                                    SettingsSectionTitle(stringResource(R.string.settings_system_albums))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically
@@ -500,10 +507,7 @@ fun AppRoot(
                                     }
                                 }
                                 SettingsTab.Updates -> {
-                                    Text(
-                                        stringResource(R.string.settings_app_updates),
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
+                                    SettingsSectionTitle(stringResource(R.string.settings_app_updates))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically
@@ -517,7 +521,29 @@ fun AppRoot(
                                             onCheckedChange = appSettingsViewModel::setAutomaticUpdateChecksEnabled
                                         )
                                     }
-                                    Text(stringResource(R.string.settings_automatic_update_checks_description))
+                                    SettingsDescription(
+                                        stringResource(R.string.settings_automatic_update_checks_description),
+                                        modifier = Modifier.padding(top = AppSpacing.caption)
+                                    )
+                                    SettingsSubsectionTitle(
+                                        stringResource(R.string.settings_update_check_period),
+                                        modifier = Modifier.padding(top = AppSpacing.section)
+                                    )
+                                    SettingsRadioGroup(
+                                        options = UpdateCheckPeriod.entries,
+                                        selected = appSettings.updateCheckPeriod,
+                                        onSelect = appSettingsViewModel::setUpdateCheckPeriod,
+                                        enabled = appSettings.automaticUpdateChecksEnabled,
+                                        label = { period ->
+                                            stringResource(
+                                                when (period) {
+                                                    UpdateCheckPeriod.Every3Days -> R.string.settings_automatic_backup_period_3_days
+                                                    UpdateCheckPeriod.Weekly -> R.string.settings_automatic_backup_period_week
+                                                    UpdateCheckPeriod.Every2Weeks -> R.string.settings_automatic_backup_period_2_weeks
+                                                }
+                                            )
+                                        }
+                                    )
                                     TextButton(
                                         onClick = { appUpdateViewModel.checkForUpdates() },
                                         enabled = !appUpdateState.checking && appUpdateState.downloadProgress == null,
@@ -527,18 +553,16 @@ fun AppRoot(
                                         AppUpdateNotice.None -> null
                                         AppUpdateNotice.UpToDate -> R.string.settings_app_update_up_to_date
                                         AppUpdateNotice.Offline -> R.string.settings_model_update_offline
+                                        AppUpdateNotice.RateLimited -> R.string.settings_update_rate_limited
                                         AppUpdateNotice.Incompatible -> R.string.settings_app_update_incompatible
                                         AppUpdateNotice.PermissionDenied -> R.string.settings_app_update_permission_denied
                                         AppUpdateNotice.Error -> R.string.settings_app_update_error
                                     }
                                     if (appUpdateState.checking) Text(stringResource(R.string.settings_model_update_checking))
                                     if (appUpdateNotice != null) Text(stringResource(appUpdateNotice))
-                                    HorizontalDivider(Modifier.padding(vertical = 16.dp))
-                                    Text(
-                                        stringResource(R.string.settings_text_model),
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Text(
+                                    HorizontalDivider(Modifier.padding(vertical = AppSpacing.section))
+                                    SettingsSectionTitle(stringResource(R.string.settings_model_package))
+                                    SettingsDescription(
                                         stringResource(
                                             when (modelStatus) {
                                                 ModelStatus.Checking -> R.string.settings_model_checking
@@ -546,9 +570,11 @@ fun AppRoot(
                                                 ModelStatus.Installing -> R.string.settings_model_installing
                                                 ModelStatus.Installed -> R.string.settings_model_installed
                                                 ModelStatus.InsufficientStorage -> R.string.settings_model_storage_error
+                                                ModelStatus.Incompatible -> R.string.settings_model_incompatible
                                                 ModelStatus.Error -> R.string.settings_model_error
                                             }
-                                        )
+                                        ),
+                                        modifier = Modifier.padding(top = AppSpacing.caption)
                                     )
                                     if (modelStatus == ModelStatus.Installing || modelStatus == ModelStatus.Checking) {
                                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -565,7 +591,8 @@ fun AppRoot(
                                                 )
                                             )
                                         },
-                                        enabled = modelStatus != ModelStatus.Installing && modelStatus != ModelStatus.Checking
+                                        enabled = modelStatus != ModelStatus.Installing && modelStatus != ModelStatus.Checking,
+                                        modifier = Modifier.padding(top = AppSpacing.subsection)
                                     ) {
                                         Text(stringResource(R.string.settings_model_choose))
                                     }
@@ -580,8 +607,10 @@ fun AppRoot(
                                         ModelUpdateNotice.None -> null
                                         ModelUpdateNotice.UpToDate -> R.string.settings_model_update_up_to_date
                                         ModelUpdateNotice.Offline -> R.string.settings_model_update_offline
+                                        ModelUpdateNotice.RateLimited -> R.string.settings_update_rate_limited
                                         ModelUpdateNotice.Installed -> R.string.settings_model_update_installed
                                         ModelUpdateNotice.InsufficientStorage -> R.string.settings_model_storage_error
+                                        ModelUpdateNotice.Incompatible -> R.string.settings_model_incompatible
                                         ModelUpdateNotice.Error -> R.string.settings_model_update_error
                                     }
                                     if (modelUpdateState.checking) Text(stringResource(R.string.settings_model_update_checking))
@@ -589,7 +618,7 @@ fun AppRoot(
                                 }
                                 SettingsTab.Backup -> {
                                     LibraryBackupSection(libraryBackupViewModel)
-                                    HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                                    HorizontalDivider(Modifier.padding(vertical = AppSpacing.section))
                                     AutomaticBackupSection(automaticBackupViewModel)
                                 }
                                 SettingsTab.Other -> {
@@ -693,6 +722,8 @@ private fun MainTabsScreen(
     onFilesSelected: (List<String>) -> Unit,
     memes: List<Meme>,
     albums: List<Album>,
+    memesLoading: Boolean,
+    albumsLoading: Boolean,
     indexingStatuses: Map<Long, MediaIndexingStatus>,
     manualIndexingInProgress: Boolean,
     indexingProgress: MediaIndexingProgress?,
@@ -1337,7 +1368,12 @@ private fun MainTabsScreen(
                 MainTab.Favorites -> sortedMemes.filter { it.isFavorite }
                 MainTab.Albums -> emptyList()
             }
-            if (tabs[page] == MainTab.Albums && visibleSystemAlbums.isEmpty() && albums.isEmpty()) {
+            val pageLoading = memesLoading || (tabs[page] == MainTab.Albums && albumsLoading)
+            if (pageLoading) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else if (tabs[page] == MainTab.Albums && visibleSystemAlbums.isEmpty() && albums.isEmpty()) {
                 EmptyState(
                     message = stringResource(R.string.albums_empty),
                     style = MaterialTheme.typography.titleLarge

@@ -174,11 +174,12 @@
     <string name="library_delete_message">Мемы и их копии в приложении будут удалены. Исходные файлы останутся на месте.</string>
     <string name="library_delete_error">Не удалось удалить все выбранные мемы.</string>
     <string name="ok_button">Понятно</string>
-    <string name="settings_text_model">Текстовая модель</string>
+    <string name="settings_model_package">Пакет моделей</string>
     <string name="settings_model_choose">Выбрать архив модели</string>
     <string name="settings_app_updates">Обновление приложения</string>
     <string name="settings_automatic_update_checks">Автоматическая проверка обновлений</string>
     <string name="settings_automatic_update_checks_description">При запуске проверять обновления приложения и модели.</string>
+    <string name="settings_update_check_period">Частота проверки</string>
     <string name="settings_app_check_update">Проверить обновления приложения</string>
     <string name="settings_app_update_up_to_date">Установлена актуальная версия приложения.</string>
     <string name="settings_app_update_incompatible">Обновление несовместимо с установленным приложением: не совпадает пакет, версия или подпись. Например, релизный APK нельзя установить поверх сборки с отладочной подписью.</string>
@@ -195,11 +196,13 @@
     <string name="settings_model_installing">Установка модели… Не закрывайте настройки.</string>
     <string name="settings_model_installed">Модель установлена.</string>
     <string name="settings_model_storage_error">Недостаточно свободного места для установки модели. Освободите место и попробуйте снова.</string>
+    <string name="settings_model_incompatible">Модель несовместима с этой версией приложения. Обновите приложение или выберите другую версию модели.</string>
     <string name="settings_model_error">Не удалось установить или проверить модель. Проверьте архив и попробуйте снова.</string>
     <string name="settings_model_check_update">Проверить обновления модели</string>
     <string name="settings_model_update_checking">Проверка обновлений…</string>
     <string name="settings_model_update_up_to_date">Установлена актуальная версия модели.</string>
     <string name="settings_model_update_offline">Нет подключения к интернету.</string>
+    <string name="settings_update_rate_limited">GitHub временно ограничил число запросов. Попробуйте проверить обновления позже.</string>
     <string name="settings_model_update_installed">Новая модель установлена.</string>
     <string name="settings_model_update_error">Не удалось проверить или установить обновление модели.</string>
     <string name="settings_library_backup">Резервная копия библиотеки</string>
@@ -272,6 +275,7 @@
     <string name="developer_asr_smoke_unavailable">Установите мультимодальный пакет v0.3.7 или новее, чтобы выполнить проверку.</string>
     <string name="developer_asr_smoke_error">ASR-модель не прошла проверку.</string>
     <string name="developer_model_release_picker">Выбрать версию модели</string>
+    <string name="developer_model_release_retry">Повторить</string>
     <string name="developer_model_release_picker_title">Версии модели</string>
     <string name="developer_model_release_picker_loading">Загрузка списка релизов…</string>
     <string name="developer_model_release_picker_empty">Подходящих пакетов модели не найдено</string>
@@ -298,7 +302,7 @@
     <string name="search_open">Поиск</string>
     <string name="search_title">Поиск</string>
     <string name="search_query">Найдите мем по описанию или тегам</string>
-    <string name="search_model_not_installed">Установите текстовую модель в настройках, чтобы искать по описаниям и тегам.</string>
+    <string name="search_model_not_installed">Установите пакет моделей в настройках, чтобы пользоваться поиском.</string>
     <string name="search_empty">Ничего не найдено</string>
     <string name="search_error">Не удалось подготовить поиск. Попробуйте открыть его снова.</string>
 </resources>

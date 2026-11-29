@@ -3,6 +3,7 @@ package ru.landilf.memeorganizer.data.ml
 import android.content.Context
 import android.net.Uri
 import android.util.AtomicFile
+import androidx.core.content.pm.PackageInfoCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -42,8 +43,6 @@ class LocalModelInstaller @Inject constructor(@param:ApplicationContext private 
                 }
             }
         } catch (error: Exception) {
-            pointer.delete()
-            File(directory, id).deleteRecursively()
             AppLogger.ml { "model.active.invalid type=${error.javaClass.simpleName}" }
             null
         }
@@ -52,20 +51,22 @@ class LocalModelInstaller @Inject constructor(@param:ApplicationContext private 
     suspend fun install(uri: Uri): TextModelPackage = withContext(Dispatchers.IO) {
         val input =
             context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot read archive")
-        installArchive(input, expectedArchiveSha256 = null, onArchiveReadFinished = {})
+        installArchive(input, expectedArchiveSha256 = null, expectedReleaseTag = null, onArchiveReadFinished = {})
     }
 
     suspend fun installDownloaded(
         input: InputStream,
         expectedArchiveSha256: String,
+        expectedReleaseTag: String,
         onArchiveReadFinished: () -> Unit
     ): TextModelPackage = withContext(Dispatchers.IO) {
-        installArchive(input, expectedArchiveSha256, onArchiveReadFinished)
+        installArchive(input, expectedArchiveSha256, expectedReleaseTag, onArchiveReadFinished)
     }
 
     private suspend fun installArchive(
         input: InputStream,
         expectedArchiveSha256: String?,
+        expectedReleaseTag: String?,
         onArchiveReadFinished: () -> Unit
     ): TextModelPackage {
         AppLogger.ml { "model.install.start" }
@@ -132,7 +133,12 @@ class LocalModelInstaller @Inject constructor(@param:ApplicationContext private 
                 ) { "Archive SHA-256 mismatch" }
             }
             onArchiveReadFinished()
-            val model = TextModelPackage.load(staged)
+            val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+            val appVersionCode = PackageInfoCompat.getLongVersionCode(packageInfo)
+            val model = TextModelPackage.load(staged, appVersionCode = appVersionCode)
+            require(expectedReleaseTag == null || model.releaseTag == expectedReleaseTag) {
+                "Model release tag does not match the selected release"
+            }
             currentCoroutineContext().ensureActive()
             val output = pointer.startWrite()
             try {

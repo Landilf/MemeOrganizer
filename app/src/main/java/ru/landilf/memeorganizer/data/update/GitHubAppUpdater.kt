@@ -7,6 +7,8 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -44,11 +46,19 @@ internal fun releaseVersionCode(tag: String): Long? {
 
 @Singleton
 class GitHubAppUpdater @Inject constructor(@param:ApplicationContext private val context: Context) {
-    suspend fun check(manual: Boolean): AppUpdateCheck = withContext(Dispatchers.IO) {
-        if (!isOnline()) return@withContext AppUpdateCheck.Offline
+    suspend fun check(manual: Boolean, intervalMillis: Long): AppUpdateCheck = withContext(Dispatchers.IO) {
+        if (!isOnline()) {
+            if (!manual) context.appUpdateDataStore.edit { it[PENDING_CHECK] = true }
+            return@withContext AppUpdateCheck.Offline
+        }
+        val preferences = context.appUpdateDataStore.data.first()
+        val lastCheck = preferences[LAST_SUCCESSFUL_CHECK]
+        if (!manual && preferences[PENDING_CHECK] != true && lastCheck != null &&
+            System.currentTimeMillis() - lastCheck in 0 until intervalMillis
+        ) return@withContext AppUpdateCheck.UpToDate
         val connection = openConnection(LATEST_URL)
         val release = try {
-            check(connection.responseCode in 200..299) { "Cannot load app release" }
+            connection.requireSuccessfulResponse()
             JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
         } finally {
             connection.disconnect()
@@ -61,8 +71,12 @@ class GitHubAppUpdater @Inject constructor(@param:ApplicationContext private val
             @Suppress("DEPRECATION")
             installed.versionCode.toLong()
         }
-        if (versionCode <= installedCode) return@withContext AppUpdateCheck.UpToDate
+        if (versionCode <= installedCode) {
+            recordSuccessfulCheck()
+            return@withContext AppUpdateCheck.UpToDate
+        }
         if (!manual && context.appUpdateDataStore.data.first()[DISMISSED_TAG] == tag) {
+            recordSuccessfulCheck()
             return@withContext AppUpdateCheck.UpToDate
         }
         val assets = release.getJSONArray("assets")
@@ -74,11 +88,19 @@ class GitHubAppUpdater @Inject constructor(@param:ApplicationContext private val
         require(size > 0 && size <= MAX_APK_BYTES)
         val digest = apk.optString("digest").removePrefix("sha256:")
             .takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) }
+        recordSuccessfulCheck()
         AppUpdateCheck.Available(AppRelease(tag, versionCode, url, size, digest))
     }
 
     suspend fun dismiss(release: AppRelease) {
         context.appUpdateDataStore.edit { it[DISMISSED_TAG] = release.tag }
+    }
+
+    private suspend fun recordSuccessfulCheck() {
+        context.appUpdateDataStore.edit {
+            it[LAST_SUCCESSFUL_CHECK] = System.currentTimeMillis()
+            it.remove(PENDING_CHECK)
+        }
     }
 
     suspend fun download(release: AppRelease, progress: (Long, Long) -> Unit): File = withContext(Dispatchers.IO) {
@@ -164,5 +186,7 @@ class GitHubAppUpdater @Inject constructor(@param:ApplicationContext private val
         const val LATEST_URL = "https://api.github.com/repos/Landilf/MemeOrganizer/releases/latest"
         const val MAX_APK_BYTES = 512L * 1024 * 1024
         val DISMISSED_TAG = stringPreferencesKey("dismissed_app_release_tag")
+        val LAST_SUCCESSFUL_CHECK = longPreferencesKey("last_successful_check_ms")
+        val PENDING_CHECK = booleanPreferencesKey("pending_check")
     }
 }

@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ru.landilf.memeorganizer.core.logging.AppLogger
+import ru.landilf.memeorganizer.data.update.requireSuccessfulResponse
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.net.URL
@@ -50,12 +53,21 @@ class GitHubModelUpdater @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val installer: LocalModelInstaller
 ) {
-    suspend fun checkForUpdate(manual: Boolean): ModelUpdateCheck = withContext(Dispatchers.IO) {
-        if (!isOnline()) return@withContext ModelUpdateCheck.Offline
-        val release = latestRelease()
+    suspend fun checkForUpdate(manual: Boolean, intervalMillis: Long): ModelUpdateCheck = withContext(Dispatchers.IO) {
+        if (!isOnline()) {
+            if (!manual) context.modelUpdateDataStore.edit { it[PENDING_CHECK] = true }
+            return@withContext ModelUpdateCheck.Offline
+        }
         val preferences = context.modelUpdateDataStore.data.first()
+        val lastCheck = preferences[LAST_SUCCESSFUL_CHECK]
+        if (!manual && preferences[PENDING_CHECK] != true && lastCheck != null &&
+            System.currentTimeMillis() - lastCheck in 0 until intervalMillis
+        ) return@withContext ModelUpdateCheck.UpToDate
+        val release = latestRelease()
         val installedTag = installer.activePackage()?.releaseTag
         context.modelUpdateDataStore.edit { stored ->
+            stored[LAST_SUCCESSFUL_CHECK] = System.currentTimeMillis()
+            stored.remove(PENDING_CHECK)
             if (installedTag == null) stored.remove(INSTALLED_TAG) else stored[INSTALLED_TAG] =
                 installedTag
         }
@@ -77,7 +89,7 @@ class GitHubModelUpdater @Inject constructor(
         if (!isOnline()) throw ModelUpdateOfflineException()
         val connection = openConnection(ALL_RELEASES_URL)
         val releases = try {
-            require(connection.responseCode in 200..299) { "Cannot load model releases" }
+            connection.requireSuccessfulResponse()
             org.json.JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
         } finally {
             connection.disconnect()
@@ -92,7 +104,7 @@ class GitHubModelUpdater @Inject constructor(
                     }
                 }
                 .getOrNull()
-        }
+        }.sortedWith { left, right -> compareVersions(right.tag, left.tag) }
     }
 
     suspend fun dismiss(release: ModelRelease) {
@@ -120,7 +132,7 @@ class GitHubModelUpdater @Inject constructor(
                 val progress = ProgressInputStream(source, total) { downloaded ->
                     onProgress(ModelDownloadProgress.Downloading(downloaded, total))
                 }
-                installer.installDownloaded(progress, archiveSha256) {
+                installer.installDownloaded(progress, archiveSha256, release.tag) {
                     onProgress(ModelDownloadProgress.Installing)
                 }
             }
@@ -137,7 +149,7 @@ class GitHubModelUpdater @Inject constructor(
     private fun latestRelease(): ModelRelease {
         val connection = openConnection(LATEST_RELEASE_URL)
         val release = try {
-            require(connection.responseCode in 200..299) { "Cannot check model updates" }
+            connection.requireSuccessfulResponse()
             JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
         } finally {
             connection.disconnect()
@@ -183,7 +195,7 @@ class GitHubModelUpdater @Inject constructor(
     private fun downloadText(url: String): String {
         val connection = openConnection(url)
         return try {
-            require(connection.responseCode in 200..299) { "Cannot download checksums" }
+            connection.requireSuccessfulResponse()
             connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
             connection.disconnect()
@@ -250,6 +262,8 @@ class GitHubModelUpdater @Inject constructor(
             "https://api.github.com/repos/alexo375/meme-organizer/releases?per_page=20"
         val INSTALLED_TAG = stringPreferencesKey("installed_model_release_tag")
         val DISMISSED_TAG = stringPreferencesKey("dismissed_model_release_tag")
+        val LAST_SUCCESSFUL_CHECK = longPreferencesKey("last_successful_check_ms")
+        val PENDING_CHECK = booleanPreferencesKey("pending_check")
         val VERSION_PATTERN = Regex("v(\\d+)\\.(\\d+)\\.(\\d+)-mobile")
         val CHECKSUM_PATTERN = Regex("([0-9a-fA-F]{64})\\s+(.+)")
         const val REPORT_INTERVAL = 256L * 1024L

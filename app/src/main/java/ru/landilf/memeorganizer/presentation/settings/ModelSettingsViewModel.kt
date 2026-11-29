@@ -11,11 +11,12 @@ import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.ml.GitHubModelUpdater
 import ru.landilf.memeorganizer.data.ml.InsufficientModelStorageException
+import ru.landilf.memeorganizer.data.ml.IncompatibleModelException
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import javax.inject.Inject
 
-enum class ModelStatus { Checking, NotInstalled, Installing, Installed, InsufficientStorage, Error }
+enum class ModelStatus { Checking, NotInstalled, Installing, Installed, InsufficientStorage, Incompatible, Error }
 
 @HiltViewModel
 class ModelSettingsViewModel @Inject constructor(
@@ -60,6 +61,9 @@ class ModelSettingsViewModel @Inject constructor(
             } catch (error: InsufficientModelStorageException) {
                 AppLogger.mlError(error) { "model.install.storage_insufficient" }
                 _status.value = ModelStatus.InsufficientStorage
+            } catch (error: IncompatibleModelException) {
+                AppLogger.mlError(error) { "model.install.incompatible" }
+                _status.value = ModelStatus.Incompatible
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "model.install.failed" }; _status.value =
                     ModelStatus.Error

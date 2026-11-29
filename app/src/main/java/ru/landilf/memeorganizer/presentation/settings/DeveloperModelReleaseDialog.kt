@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,6 +25,7 @@ import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
 fun DeveloperModelReleaseDialog(
     state: DeveloperModelReleaseUiState,
     onDismiss: () -> Unit,
+    onRetry: () -> Unit,
     onSelect: (ModelRelease) -> Unit,
     onConfirm: () -> Unit,
     onDismissSelection: () -> Unit
@@ -49,6 +51,11 @@ fun DeveloperModelReleaseDialog(
         text = {
             when {
                 state.loading -> LoadingContent()
+                state.notice == DeveloperModelReleaseNotice.Offline -> Text(stringResource(R.string.settings_model_update_offline))
+                state.notice == DeveloperModelReleaseNotice.RateLimited -> Text(stringResource(R.string.settings_update_rate_limited))
+                state.notice == DeveloperModelReleaseNotice.InsufficientStorage -> Text(stringResource(R.string.settings_model_storage_error))
+                state.notice == DeveloperModelReleaseNotice.Incompatible -> Text(stringResource(R.string.settings_model_incompatible))
+                state.notice == DeveloperModelReleaseNotice.Error -> Text(stringResource(R.string.developer_model_release_error))
                 state.releases.isEmpty() -> Text(stringResource(R.string.developer_model_release_picker_empty))
                 else -> Column(
                     modifier = Modifier
@@ -97,6 +104,11 @@ fun DeveloperModelReleaseDialog(
             }
         },
         confirmButton = {
+            if (!state.loading && state.notice != DeveloperModelReleaseNotice.None) {
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.developer_model_release_retry)) }
+            }
+        },
+        dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel_button)) }
         }
     )
@@ -106,7 +118,7 @@ fun DeveloperModelReleaseDialog(
 private fun LoadingContent() {
     Column {
         Text(stringResource(R.string.developer_model_release_picker_loading))
-        CircularProgressIndicator(Modifier.padding(top = 16.dp))
+        CircularProgressIndicator(Modifier.padding(top = AppSpacing.section))
     }
 }
 

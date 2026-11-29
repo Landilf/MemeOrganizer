@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -112,7 +113,7 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
                     Text(stringResource(R.string.app_update_downloading))
                     LinearProgressIndicator(
                         progress = { progress },
-                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+                        modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.section)
                     )
                     Text(stringResource(R.string.model_update_progress_percent, (progress * 100).toInt()))
                 }

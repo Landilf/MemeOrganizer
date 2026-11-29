@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.library
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -105,8 +106,8 @@ fun MemeDetailsEditorDialog(
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(AppSpacing.screen),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.subsection)
             ) {
                 Text(
                     stringResource(R.string.edit_title),
@@ -162,7 +163,10 @@ fun MemeDetailsEditorDialog(
                                 input.length,
                                 MemeTextRules.MAX_TAG_LENGTH
                             ),
-                            modifier = Modifier.padding(start = 16.dp, top = 4.dp),
+                            modifier = Modifier.padding(
+                                start = AppSpacing.section,
+                                top = AppSpacing.caption
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -181,7 +185,7 @@ fun MemeDetailsEditorDialog(
                             enabled = !saving
                         ) { Text(suggestion.name) }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.element)) {
                         tags.forEach { tag ->
                             InputChip(
                                 selected = true,

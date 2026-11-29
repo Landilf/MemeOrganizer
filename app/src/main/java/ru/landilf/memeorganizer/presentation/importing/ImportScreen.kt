@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.importing
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -270,7 +271,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
             if (state.summary != null && !state.importing) {
                 Text(
                     state.summary.asText(),
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(AppSpacing.subsection),
                     color = MaterialTheme.colorScheme.error
                 )
             }
@@ -281,7 +282,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                 )
                 Text(
                     stringResource(R.string.import_progress, state.completed, state.total),
-                    modifier = Modifier.padding(12.dp)
+                    modifier = Modifier.padding(AppSpacing.subsection)
                 )
             }
             LazyVerticalGrid(

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 @Composable
 fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
@@ -53,14 +53,10 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
     }
 
     Column {
-        Text(
-            stringResource(R.string.settings_library_backup),
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
+        SettingsSectionTitle(stringResource(R.string.settings_library_backup))
+        SettingsDescription(
             stringResource(R.string.settings_library_backup_description),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 4.dp)
+            modifier = Modifier.padding(top = AppSpacing.caption)
         )
         Button(
             onClick = {
@@ -68,7 +64,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 createLauncher.launch("meme-organizer-library-backup.zip")
             },
             enabled = !status.isBusy(),
-            modifier = Modifier.padding(top = 12.dp)
+            modifier = Modifier.padding(top = AppSpacing.subsection)
         ) {
             Text(stringResource(R.string.settings_create_library_backup))
         }
@@ -78,7 +74,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
             },
             enabled = !status.isBusy(),
-            modifier = Modifier.padding(top = 8.dp)
+            modifier = Modifier.padding(top = AppSpacing.element)
         ) {
             Text(stringResource(R.string.settings_restore_library))
         }
@@ -91,7 +87,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                     current.summary.memeCount,
                     current.summary.albumCount
                 ),
-                modifier = Modifier.padding(top = 12.dp)
+                modifier = Modifier.padding(top = AppSpacing.subsection)
             )
 
             is LibraryBackupStatus.RestoreSuccess -> Text(
@@ -100,17 +96,17 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                     current.summary.memeCount,
                     current.summary.albumCount
                 ),
-                modifier = Modifier.padding(top = 12.dp)
+                modifier = Modifier.padding(top = AppSpacing.subsection)
             )
 
             LibraryBackupStatus.CreateError -> Text(
                 stringResource(R.string.settings_library_backup_create_error),
-                modifier = Modifier.padding(top = 12.dp)
+                modifier = Modifier.padding(top = AppSpacing.subsection)
             )
 
             LibraryBackupStatus.RestoreError -> Text(
                 stringResource(R.string.settings_library_backup_restore_error),
-                modifier = Modifier.padding(top = 12.dp)
+                modifier = Modifier.padding(top = AppSpacing.subsection)
             )
 
             LibraryBackupStatus.Idle -> Unit
@@ -120,6 +116,6 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
 
 @Composable
 private fun BackupProgress(textRes: Int) {
-    Text(stringResource(textRes), modifier = Modifier.padding(top = 12.dp))
-    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+    Text(stringResource(textRes), modifier = Modifier.padding(top = AppSpacing.subsection))
+    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = AppSpacing.element))
 }

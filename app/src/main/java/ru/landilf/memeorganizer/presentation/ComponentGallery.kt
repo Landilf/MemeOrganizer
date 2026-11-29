@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -43,7 +44,7 @@ fun ComponentGallery(
         }) { padding ->
             Column(
                 modifier = Modifier.fillMaxSize().padding(padding)
-                    .verticalScroll(rememberScrollState()).padding(24.dp),
+                    .verticalScroll(rememberScrollState()).padding(AppSpacing.screen),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -86,7 +87,7 @@ fun ComponentGallery(
                     },
                     label = { Text(stringResource(R.string.theme_preview_tag)) })
                 Card {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.padding(AppSpacing.section)) {
                         Text(
                             stringResource(R.string.theme_preview_card),
                             style = MaterialTheme.typography.titleMedium
@@ -96,7 +97,7 @@ fun ComponentGallery(
                 Row {
                     Checkbox(checked = checked, onCheckedChange = { checked = it }); Text(
                     stringResource(R.string.theme_preview_checkbox),
-                    modifier = Modifier.padding(top = 12.dp)
+                    modifier = Modifier.padding(top = AppSpacing.subsection)
                 )
                 }
                 LinearProgressIndicator(progress = { 0.6f }, modifier = Modifier.fillMaxWidth())

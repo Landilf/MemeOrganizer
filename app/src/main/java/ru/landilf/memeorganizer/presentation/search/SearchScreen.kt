@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.search
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,7 +79,7 @@ fun SearchScreen(
                         value = state.query,
                         onValueChange = onQueryChanged,
                         label = { Text(stringResource(R.string.search_query)) },
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(AppSpacing.subsection),
                         singleLine = true
                     )
                 }
@@ -88,7 +89,7 @@ fun SearchScreen(
                     )
                 }) {
                     Box(
-                        Modifier.fillMaxWidth().padding(24.dp),
+                        Modifier.fillMaxWidth().padding(AppSpacing.screen),
                         contentAlignment = Alignment.Center
                     ) { CircularProgressIndicator() }
                 }
@@ -99,7 +100,7 @@ fun SearchScreen(
                 }) {
                     Text(
                         stringResource(R.string.search_error),
-                        Modifier.padding(24.dp),
+                        Modifier.padding(AppSpacing.screen),
                         style = MaterialTheme.typography.bodyLarge
                     )
                 }

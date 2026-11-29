@@ -15,11 +15,12 @@ import ru.landilf.memeorganizer.data.update.AppUpdateCheck
 import ru.landilf.memeorganizer.data.update.AppUpdateIncompatibleException
 import ru.landilf.memeorganizer.data.update.AppUpdateOfflineException
 import ru.landilf.memeorganizer.data.update.GitHubAppUpdater
+import ru.landilf.memeorganizer.data.update.GitHubHttpException
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import java.io.File
 import javax.inject.Inject
 
-enum class AppUpdateNotice { None, UpToDate, Offline, Incompatible, PermissionDenied, Error }
+enum class AppUpdateNotice { None, UpToDate, Offline, RateLimited, Incompatible, PermissionDenied, Error }
 
 data class AppUpdateUiState(
     val checking: Boolean = false,
@@ -51,7 +52,8 @@ class AppUpdateViewModel @Inject constructor(
         _state.update { it.copy(checking = true, notice = AppUpdateNotice.None) }
         viewModelScope.launch {
             try {
-                when (val result = updater.check(manual)) {
+                val period = settingsRepository.observeSettings().first().updateCheckPeriod
+                when (val result = updater.check(manual, period.days * 24 * 60 * 60 * 1_000)) {
                     is AppUpdateCheck.Available -> _state.update { it.copy(checking = false, available = result.release) }
                     AppUpdateCheck.UpToDate -> _state.update {
                         it.copy(checking = false, notice = if (manual) AppUpdateNotice.UpToDate else AppUpdateNotice.None)
@@ -64,7 +66,10 @@ class AppUpdateViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "app_update.check.failed" }
-                _state.update { it.copy(checking = false, notice = if (manual) AppUpdateNotice.Error else AppUpdateNotice.None) }
+                val notice = if (error is GitHubHttpException && error.rateLimited) {
+                    AppUpdateNotice.RateLimited
+                } else AppUpdateNotice.Error
+                _state.update { it.copy(checking = false, notice = if (manual) notice else AppUpdateNotice.None) }
             }
         }
     }
