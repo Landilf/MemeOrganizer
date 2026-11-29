@@ -82,6 +82,9 @@ import ru.landilf.memeorganizer.presentation.library.LibraryViewer
 import ru.landilf.memeorganizer.presentation.settings.ModelSettingsViewModel
 import ru.landilf.memeorganizer.presentation.settings.ModelStatus
 import ru.landilf.memeorganizer.presentation.settings.ModelUpdateDialog
+import ru.landilf.memeorganizer.presentation.settings.AppUpdateDialog
+import ru.landilf.memeorganizer.presentation.settings.AppUpdateNotice
+import ru.landilf.memeorganizer.presentation.settings.AppUpdateViewModel
 import ru.landilf.memeorganizer.presentation.settings.ModelUpdateNotice
 import ru.landilf.memeorganizer.presentation.settings.ModelUpdateViewModel
 import ru.landilf.memeorganizer.presentation.settings.DeveloperScreen
@@ -197,6 +200,8 @@ fun AppRoot(sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emp
     val importState by importViewModel.state.collectAsStateWithLifecycle()
     val modelUpdateViewModel: ModelUpdateViewModel = hiltViewModel()
     val modelUpdateState by modelUpdateViewModel.state.collectAsStateWithLifecycle()
+    val appUpdateViewModel: AppUpdateViewModel = hiltViewModel()
+    val appUpdateState by appUpdateViewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(sharedMediaSources) {
         sharedMediaSources.collect { sources ->
             if (sources.isEmpty()) return@collect
@@ -205,11 +210,18 @@ fun AppRoot(sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emp
         }
     }
     MemeOrganizerTheme {
-        ModelUpdateDialog(
-            modelUpdateState,
-            modelUpdateViewModel::install,
-            modelUpdateViewModel::postpone
-        )
+        if (appUpdateState.downloadProgress != null || appUpdateState.downloadedApk != null ||
+            appUpdateState.failureVisible ||
+            (!modelUpdateState.checking && modelUpdateState.available == null && modelUpdateState.progress == null)
+        ) {
+            AppUpdateDialog(appUpdateState, appUpdateViewModel)
+        } else {
+            ModelUpdateDialog(
+                modelUpdateState,
+                modelUpdateViewModel::install,
+                modelUpdateViewModel::postpone
+            )
+        }
         NavHost(navController = navController, startDestination = "library") {
             composable("library") {
                 val libraryViewModel: LibraryViewModel = hiltViewModel()
@@ -377,6 +389,39 @@ fun AppRoot(sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emp
                             .verticalScroll(rememberScrollState())
                     ) {
                         Text(
+                            stringResource(R.string.settings_app_updates),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                stringResource(R.string.settings_automatic_update_checks),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = appSettings.automaticUpdateChecksEnabled,
+                                onCheckedChange = appSettingsViewModel::setAutomaticUpdateChecksEnabled
+                            )
+                        }
+                        Text(stringResource(R.string.settings_automatic_update_checks_description))
+                        TextButton(
+                            onClick = { appUpdateViewModel.checkForUpdates() },
+                            enabled = !appUpdateState.checking && appUpdateState.downloadProgress == null
+                        ) { Text(stringResource(R.string.settings_app_check_update)) }
+                        val appUpdateNotice = when (appUpdateState.notice) {
+                            AppUpdateNotice.None -> null
+                            AppUpdateNotice.UpToDate -> R.string.settings_app_update_up_to_date
+                            AppUpdateNotice.Offline -> R.string.settings_model_update_offline
+                            AppUpdateNotice.Incompatible -> R.string.settings_app_update_incompatible
+                            AppUpdateNotice.PermissionDenied -> R.string.settings_app_update_permission_denied
+                            AppUpdateNotice.Error -> R.string.settings_app_update_error
+                        }
+                        if (appUpdateState.checking) Text(stringResource(R.string.settings_model_update_checking))
+                        if (appUpdateNotice != null) Text(stringResource(appUpdateNotice))
+                        HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                        Text(
                             stringResource(R.string.settings_text_model),
                             style = MaterialTheme.typography.titleMedium
                         )
@@ -462,21 +507,24 @@ fun AppRoot(sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emp
                                 onCheckedChange = appSettingsViewModel::setRecentlyUsedAlbumVisible
                             )
                         }
-                        if (BuildConfig.DEBUG) {
+                        if (BuildConfig.DEBUG || appSettings.developerModeEnabled) {
                             TextButton(onClick = { navController.navigate("developer") }) {
                                 Text(stringResource(R.string.settings_developer))
                             }
-                            TextButton(onClick = { navController.navigate("components") }) {
-                                Text(stringResource(R.string.settings_theme_components))
-                            }
+                        }
+                        TextButton(onClick = { navController.navigate("components") }) {
+                            Text(stringResource(R.string.settings_theme_components))
                         }
                     }
                 }
             }
             composable("components") {
+                val appSettingsViewModel: AppSettingsViewModel = hiltViewModel()
                 ComponentGallery(
                     initialDark = isSystemInDarkTheme(),
-                    onBack = { navController.popBackStack() })
+                    onBack = { navController.popBackStack() },
+                    onEnableDeveloperMode = appSettingsViewModel::enableDeveloperMode
+                )
             }
             composable("developer") {
                 val developerViewModel: DeveloperViewModel = hiltViewModel()
@@ -1146,7 +1194,7 @@ private fun MainTabsScreen(
                             )
                             MediaIndexingBadge(
                                 status = indexingStatuses[meme.id],
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(4.dp),
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
                                 onClick = if (
                                     indexingStatuses[meme.id] == MediaIndexingStatus.Failed
                                 ) {

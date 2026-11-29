@@ -19,13 +19,15 @@ import org.opencv.imgproc.Imgproc
 import ru.landilf.memeorganizer.domain.model.ml.OcrEngine
 import ru.landilf.memeorganizer.domain.model.ml.OcrImage
 import ru.landilf.memeorganizer.domain.model.ml.OcrTextBlock
+import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
 
 /** PP-OCR detector/recognizer implementation for the v0.3 mobile package. */
 class OnnxOcrEngine private constructor(
     private val environment: OrtEnvironment,
     private val detector: OrtSession,
     private val recognizer: OrtSession,
-    private val dictionary: List<String>
+    private val dictionary: List<String>,
+    private val profile: OcrProfile?
 ) : OcrEngine {
     override suspend fun recognize(image: OcrImage): List<OcrTextBlock> = withContext(Dispatchers.Default) {
         val source = Mat(image.height, image.width, CvType.CV_8UC3).apply {
@@ -67,7 +69,7 @@ class OnnxOcrEngine private constructor(
                     DETECTOR_STD[channel]).toFloat()
         }
         OnnxTensor.createTensor(environment, FloatBuffer.wrap(tensor), longArrayOf(1, 3, image.rows().toLong(), image.cols().toLong())).use { input ->
-            detector.run(mapOf("x" to input)).use { output ->
+            timedOcrModel(profile, detector = true) { detector.run(mapOf("x" to input)) }.use { output ->
                 @Suppress("UNCHECKED_CAST")
                 val values = output[0].value as Array<Array<Array<FloatArray>>>
                 val probability = FloatArray(image.rows() * image.cols())
@@ -121,7 +123,7 @@ class OnnxOcrEngine private constructor(
             }
         }
         resized.release()
-        return OnnxTensor.createTensor(environment, FloatBuffer.wrap(values), longArrayOf(1, 3, 48, MAX_RECOGNIZER_WIDTH.toLong())).use { input -> recognizer.run(mapOf("x" to input)).use { output ->
+        return OnnxTensor.createTensor(environment, FloatBuffer.wrap(values), longArrayOf(1, 3, 48, MAX_RECOGNIZER_WIDTH.toLong())).use { input -> timedOcrModel(profile, detector = false) { recognizer.run(mapOf("x" to input)) }.use { output ->
             @Suppress("UNCHECKED_CAST")
             val logits = (output[0].value as Array<Array<FloatArray>>)[0]
             var previous = -1
@@ -138,14 +140,18 @@ class OnnxOcrEngine private constructor(
     override fun close() { detector.close(); recognizer.close() }
 
     companion object {
-        suspend fun open(modelPackage: TextModelPackage): OnnxOcrEngine? = withContext(Dispatchers.IO) {
+        suspend fun open(modelPackage: TextModelPackage, profile: OcrProfile? = null): OcrEngine? = withContext(Dispatchers.IO) {
             val det = modelPackage.components["ocr_det"] ?: return@withContext null
             val rec = modelPackage.components["ocr_rec"] ?: return@withContext null
+            if (det.architecture == "yolo11n-text") {
+                return@withContext YoloOcrEngine.open(det, rec, profile)
+            }
+            require(det.architecture == null) { "Unsupported OCR detector: ${det.architecture}" }
             check(OpenCVLoader.initLocal()) { "OpenCV is unavailable" }
             val dictionary = rec.auxiliaryFiles["ocr/dict.txt"]?.readLines()?.filter(String::isNotBlank).orEmpty() + " "
             require(dictionary.isNotEmpty())
             val environment = OrtEnvironment.getEnvironment()
-            OnnxOcrEngine(environment, environment.createSession(det.modelFile.absolutePath), environment.createSession(rec.modelFile.absolutePath), dictionary)
+            OnnxOcrEngine(environment, environment.createSession(det.modelFile.absolutePath), environment.createSession(rec.modelFile.absolutePath), dictionary, profile)
         }
         private val DETECTOR_MEAN = doubleArrayOf(.485, .456, .406); private val DETECTOR_STD = doubleArrayOf(.229, .224, .225)
         private const val DETECTOR_THRESHOLD = .3; private const val MIN_BOX_SIDE = 3.0; private const val MAX_RECOGNIZER_WIDTH = 2048

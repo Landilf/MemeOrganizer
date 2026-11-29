@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
@@ -16,6 +17,7 @@ import ru.landilf.memeorganizer.data.ml.ModelRelease
 import ru.landilf.memeorganizer.data.ml.ModelUpdateCheck
 import ru.landilf.memeorganizer.data.ml.ModelUpdateOfflineException
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
+import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import javax.inject.Inject
 
 enum class ModelUpdateNotice { None, UpToDate, Offline, Installed, InsufficientStorage, Error }
@@ -30,14 +32,19 @@ data class ModelUpdateUiState(
 @HiltViewModel
 class ModelUpdateViewModel @Inject constructor(
     private val updater: GitHubModelUpdater,
-    private val mediaIndexingRepository: MediaIndexingRepository
+    private val mediaIndexingRepository: MediaIndexingRepository,
+    private val settingsRepository: AppSettingsRepository
 ) :
     ViewModel() {
     private val _state = MutableStateFlow(ModelUpdateUiState())
     val state = _state.asStateFlow()
 
     init {
-        checkForUpdates(manual = false)
+        viewModelScope.launch {
+            if (settingsRepository.observeSettings().first().automaticUpdateChecksEnabled) {
+                checkForUpdates(manual = false)
+            }
+        }
     }
 
     fun checkForUpdates(manual: Boolean = true) {

@@ -3,4 +3,7 @@
     <files-path
         name="memes"
         path="memes/" />
+    <cache-path
+        name="app_update"
+        path="app_update/" />
 </paths>

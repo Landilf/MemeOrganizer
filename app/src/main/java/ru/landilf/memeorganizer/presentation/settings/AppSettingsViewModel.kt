@@ -34,4 +34,12 @@ class AppSettingsViewModel @Inject constructor(
     fun setRecentlyUsedAlbumVisible(visible: Boolean) {
         viewModelScope.launch { repository.setRecentlyUsedAlbumVisible(visible) }
     }
+
+    fun setAutomaticUpdateChecksEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setAutomaticUpdateChecksEnabled(enabled) }
+    }
+
+    fun enableDeveloperMode() {
+        viewModelScope.launch { repository.setDeveloperModeEnabled(true) }
+    }
 }

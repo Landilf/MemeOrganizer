@@ -139,7 +139,7 @@ fun AlbumContentsScreen(
                         )
                         MediaIndexingBadge(
                             status = indexingStatuses[meme.id],
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(4.dp),
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
                             onClick = if (
                                 indexingStatuses[meme.id] == MediaIndexingStatus.Failed
                             ) {

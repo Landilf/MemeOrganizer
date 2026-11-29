@@ -17,6 +17,7 @@
     <string name="settings_empty">Настройки появятся позже</string>
     <string name="settings_theme_components">Посмотреть элементы темы</string>
     <string name="settings_developer">Для разработчиков</string>
+    <string name="developer_mode_enabled">Режим разработчика включён</string>
     <string name="settings_system_albums">Системные альбомы</string>
 
     <string name="library_add">Добавить мемы</string>
@@ -156,6 +157,20 @@
     <string name="ok_button">Понятно</string>
     <string name="settings_text_model">Текстовая модель</string>
     <string name="settings_model_choose">Выбрать архив модели</string>
+    <string name="settings_app_updates">Обновление приложения</string>
+    <string name="settings_automatic_update_checks">Автоматическая проверка обновлений</string>
+    <string name="settings_automatic_update_checks_description">При запуске проверять обновления приложения и модели.</string>
+    <string name="settings_app_check_update">Проверить обновления приложения</string>
+    <string name="settings_app_update_up_to_date">Установлена актуальная версия приложения.</string>
+    <string name="settings_app_update_incompatible">Обновление несовместимо с установленным приложением: не совпадает пакет, версия или подпись. Например, релизный APK нельзя установить поверх сборки с отладочной подписью.</string>
+    <string name="settings_app_update_permission_denied">Для установки обновления разрешите установку приложений из этого источника.</string>
+    <string name="settings_app_update_error">Не удалось проверить, скачать или открыть обновление приложения.</string>
+    <string name="app_update_available_title">Доступно обновление приложения</string>
+    <string name="app_update_available_message">Доступна версия %1$s (%2$.1f МБ). Скачать и установить?</string>
+    <string name="app_update_progress_title">Обновление приложения</string>
+    <string name="app_update_downloading">Скачивание приложения…</string>
+    <string name="app_update_permission_title">Разрешить установку приложения</string>
+    <string name="app_update_permission_message">Для установки обновления Android попросит разрешить установку приложений из этого источника. Открыть настройки?</string>
     <string name="settings_model_checking">Проверка модели…</string>
     <string name="settings_model_not_installed">Модель не установлена</string>
     <string name="settings_model_installing">Установка модели… Не закрывайте настройки.</string>

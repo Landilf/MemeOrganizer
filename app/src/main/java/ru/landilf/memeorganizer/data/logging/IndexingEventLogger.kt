@@ -7,6 +7,7 @@ import ru.landilf.memeorganizer.core.logging.LightLogStore
 import ru.landilf.memeorganizer.data.ml.TextModelPackage
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
 import ru.landilf.memeorganizer.domain.model.ml.AsrIndexingMetrics
+import ru.landilf.memeorganizer.domain.model.ml.IndexingProfile
 
 /** Writes one exportable diagnostic event for a single media-indexing attempt. */
 @Singleton
@@ -22,9 +23,14 @@ class IndexingEventLogger @Inject constructor(
         totalMs: Long,
         status: String,
         errorType: String? = null,
-        asrMetrics: AsrIndexingMetrics? = null
+        asrMetrics: AsrIndexingMetrics? = null,
+        profile: IndexingProfile? = null
     ) {
         val meme = memeDao.getById(memeId) ?: return
+        val ocr = profile?.ocr
+        val ocrInferenceMs = if (ocr?.detectorMs != null || ocr?.recognizerMs != null) {
+            (ocr?.detectorMs ?: 0) + (ocr?.recognizerMs ?: 0)
+        } else null
         lightLog.record(
             "indexing_event",
             JSONObject()
@@ -36,26 +42,39 @@ class IndexingEventLogger @Inject constructor(
                         .put("asr_audio_chunks", asrMetrics?.audioChunkCount ?: JSONObject.NULL)
                         .put("asr_text_chunks", asrMetrics?.textChunkCount ?: JSONObject.NULL)
                         .put("asr_characters", asrMetrics?.textCharacterCount ?: JSONObject.NULL)
+                        .put("ocr_frames", ocr?.frames ?: JSONObject.NULL)
+                        .put("ocr_text_blocks", ocr?.textBlocks ?: JSONObject.NULL)
                 )
                 .put(
                     "step_latency_ms", JSONObject()
                         .put("extract_media", asrMetrics?.audioDecodeMs ?: JSONObject.NULL)
                         .put("asr", asrMetrics?.inferenceMs ?: JSONObject.NULL)
                         .put("text_encode", textEncoderMs ?: JSONObject.NULL)
+                        .put("ocr", ocr?.totalMs ?: JSONObject.NULL)
                 )
                 .put(
                     "model_latency_ms", JSONObject()
                         .put("text_encoder", textEncoderMs ?: JSONObject.NULL)
                         .put("visual_encoder", JSONObject.NULL)
-                        .put("ocr_engine", JSONObject.NULL)
+                        .put("ocr_engine", ocrInferenceMs ?: JSONObject.NULL)
                         .put("asr_engine", asrMetrics?.inferenceMs ?: JSONObject.NULL)
                         .put("reranker", JSONObject.NULL)
                 )
+                .put(
+                    "ocr", JSONObject()
+                        .put("detector_architecture", modelPackage.components["ocr_det"]?.architecture ?: JSONObject.NULL)
+                        .put("model_open_ms", ocr?.modelOpenMs ?: JSONObject.NULL)
+                        .put("detector_ms", ocr?.detectorMs ?: JSONObject.NULL)
+                        .put("recognizer_ms", ocr?.recognizerMs ?: JSONObject.NULL)
+                        .put("total_ms", ocr?.totalMs ?: JSONObject.NULL)
+                )
+                .put("text_encoder", JSONObject().put("model_open_ms", profile?.textModelOpenMs ?: JSONObject.NULL))
                 .put(
                     "asr", JSONObject()
                         .put("runtime_available", asrMetrics?.runtimeAvailable ?: JSONObject.NULL)
                         .put("audio_track_found", asrMetrics?.audioTrackFound ?: JSONObject.NULL)
                         .put("audio_decode_ms", asrMetrics?.audioDecodeMs ?: JSONObject.NULL)
+                        .put("model_open_ms", asrMetrics?.modelOpenMs ?: JSONObject.NULL)
                         .put("inference_ms", asrMetrics?.inferenceMs ?: JSONObject.NULL)
                         .put("audio_chunk_count", asrMetrics?.audioChunkCount ?: JSONObject.NULL)
                         .put("text_chunk_count", asrMetrics?.textChunkCount ?: JSONObject.NULL)
@@ -65,6 +84,7 @@ class IndexingEventLogger @Inject constructor(
                 .put("database_write_ms", databaseWriteMs ?: JSONObject.NULL)
                 .put("total_ms", totalMs)
                 .put("status", status)
+                .put("error_stage", if (errorType != null) profile?.stage ?: JSONObject.NULL else JSONObject.NULL)
                 .put("error_type", errorType ?: JSONObject.NULL)
         )
     }

@@ -22,6 +22,8 @@ data class AppSettings(
     val librarySortDirection: SortDirection = SortDirection.Descending,
     val showRecentlyAddedAlbum: Boolean = true,
     val showRecentlyUsedAlbum: Boolean = true,
+    val automaticUpdateChecksEnabled: Boolean = true,
+    val developerModeEnabled: Boolean = false,
     val automaticBackupEnabled: Boolean = false,
     val automaticBackupPeriod: AutomaticBackupPeriod = AutomaticBackupPeriod.Weekly,
     val automaticBackupDirectoryUri: String? = null,

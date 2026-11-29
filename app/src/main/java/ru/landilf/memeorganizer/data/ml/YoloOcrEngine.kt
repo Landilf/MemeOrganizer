@@ -1,0 +1,218 @@
+package ru.landilf.memeorganizer.data.ml
+
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import ru.landilf.memeorganizer.domain.model.ml.OcrEngine
+import ru.landilf.memeorganizer.domain.model.ml.OcrImage
+import ru.landilf.memeorganizer.domain.model.ml.OcrTextBlock
+import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
+import java.nio.FloatBuffer
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** YOLO text detection and PP-OCR recognition without OpenCV. */
+internal class YoloOcrEngine private constructor(
+    private val environment: OrtEnvironment,
+    private val detector: OrtSession,
+    private val recognizer: OrtSession,
+    private val dictionary: List<String>,
+    private val profile: OcrProfile?
+) : OcrEngine {
+    override suspend fun recognize(image: OcrImage): List<OcrTextBlock> = withContext(Dispatchers.Default) {
+        val source = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+        try {
+            val row = IntArray(image.width)
+            repeat(image.height) { y ->
+                repeat(image.width) { x ->
+                    val offset = (y * image.width + x) * 3
+                    row[x] = Color.rgb(
+                        image.bgrPixels[offset + 2].toInt() and 0xff,
+                        image.bgrPixels[offset + 1].toInt() and 0xff,
+                        image.bgrPixels[offset].toInt() and 0xff
+                    )
+                }
+                source.setPixels(row, 0, image.width, 0, y, image.width, 1)
+            }
+            detect(source).mapNotNull { box ->
+                val text = recognizeBox(source, box) ?: return@mapNotNull null
+                OcrTextBlock(
+                    text = text,
+                    left = box.left / image.width,
+                    top = box.top / image.height,
+                    right = box.right / image.width,
+                    bottom = box.bottom / image.height,
+                    confidence = box.score
+                )
+            }
+        } finally {
+            source.recycle()
+        }
+    }
+
+    private fun detect(source: Bitmap): List<YoloTextBox> {
+        val scale = min(INPUT_SIZE.toFloat() / source.width, INPUT_SIZE.toFloat() / source.height)
+        val width = (source.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (source.height * scale).roundToInt().coerceAtLeast(1)
+        val scaleX = width.toFloat() / source.width
+        val scaleY = height.toFloat() / source.height
+        val left = (INPUT_SIZE - width) / 2
+        val top = (INPUT_SIZE - height) / 2
+        val inputBitmap = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(INPUT_SIZE * INPUT_SIZE)
+        try {
+            Canvas(inputBitmap).apply {
+                drawColor(Color.rgb(114, 114, 114))
+                drawBitmap(source, null, Rect(left, top, left + width, top + height), Paint(Paint.FILTER_BITMAP_FLAG))
+            }
+            inputBitmap.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
+        } finally {
+            inputBitmap.recycle()
+        }
+        val values = FloatArray(3 * pixels.size)
+        pixels.forEachIndexed { index, pixel ->
+            values[index] = Color.red(pixel) / 255f
+            values[pixels.size + index] = Color.green(pixel) / 255f
+            values[2 * pixels.size + index] = Color.blue(pixel) / 255f
+        }
+        val candidates = OnnxTensor.createTensor(
+            environment, FloatBuffer.wrap(values), longArrayOf(1, 3, INPUT_SIZE.toLong(), INPUT_SIZE.toLong())
+        ).use { input ->
+            timedOcrModel(profile, detector = true) { detector.run(mapOf("images" to input)) }.use { output ->
+                @Suppress("UNCHECKED_CAST")
+                val channels = (output[0].value as Array<Array<FloatArray>>)[0]
+                require(channels.size == 5 && channels.all { it.size == channels[0].size })
+                channels[0].indices.mapNotNull { index ->
+                    val score = channels[4][index]
+                    if (!score.isFinite() || score < CONFIDENCE_THRESHOLD || score > 1f) return@mapNotNull null
+                    val x = channels[0][index]
+                    val y = channels[1][index]
+                    val w = channels[2][index]
+                    val h = channels[3][index]
+                    if (!x.isFinite() || !y.isFinite() || !w.isFinite() || !h.isFinite() || w <= 0f || h <= 0f) return@mapNotNull null
+                    val box = YoloTextBox(
+                        ((x - w / 2 - left) / scaleX).coerceIn(0f, source.width.toFloat()),
+                        ((y - h / 2 - top) / scaleY).coerceIn(0f, source.height.toFloat()),
+                        ((x + w / 2 - left) / scaleX).coerceIn(0f, source.width.toFloat()),
+                        ((y + h / 2 - top) / scaleY).coerceIn(0f, source.height.toFloat()),
+                        score
+                    )
+                    box.takeIf { it.right > it.left && it.bottom > it.top }
+                }
+            }
+        }
+        return suppressOverlappingTextBoxes(candidates, NMS_THRESHOLD)
+            .sortedWith(compareBy<YoloTextBox> { it.top }.thenBy { it.left })
+    }
+
+    private fun recognizeBox(source: Bitmap, box: YoloTextBox): String? {
+        val left = floor(box.left).toInt().coerceIn(0, source.width - 1)
+        val top = floor(box.top).toInt().coerceIn(0, source.height - 1)
+        val right = ceil(box.right).toInt().coerceIn(left + 1, source.width)
+        val bottom = ceil(box.bottom).toInt().coerceIn(top + 1, source.height)
+        val width = ceil(RECOGNIZER_HEIGHT.toFloat() * (right - left) / (bottom - top))
+            .toInt().coerceIn(1, RECOGNIZER_WIDTH)
+        val paddedWidth = ((width + 31) / 32 * 32).coerceAtMost(RECOGNIZER_WIDTH)
+        val resized = Bitmap.createBitmap(width, RECOGNIZER_HEIGHT, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(width * RECOGNIZER_HEIGHT)
+        try {
+            Canvas(resized).drawBitmap(
+                source, Rect(left, top, right, bottom), RectF(0f, 0f, width.toFloat(), RECOGNIZER_HEIGHT.toFloat()),
+                Paint(Paint.FILTER_BITMAP_FLAG)
+            )
+            resized.getPixels(pixels, 0, width, 0, 0, width, RECOGNIZER_HEIGHT)
+        } finally {
+            resized.recycle()
+        }
+        val plane = RECOGNIZER_HEIGHT * paddedWidth
+        val values = FloatArray(3 * plane)
+        pixels.forEachIndexed { index, pixel ->
+            val target = index / width * paddedWidth + index % width
+            values[target] = Color.blue(pixel) / 127.5f - 1f
+            values[plane + target] = Color.green(pixel) / 127.5f - 1f
+            values[2 * plane + target] = Color.red(pixel) / 127.5f - 1f
+        }
+        return OnnxTensor.createTensor(
+            environment, FloatBuffer.wrap(values), longArrayOf(1, 3, RECOGNIZER_HEIGHT.toLong(), paddedWidth.toLong())
+        ).use { input ->
+            timedOcrModel(profile, detector = false) { recognizer.run(mapOf("x" to input)) }.use { output ->
+                @Suppress("UNCHECKED_CAST")
+                val logits = (output[0].value as Array<Array<FloatArray>>)[0]
+                var previous = -1
+                buildString {
+                    logits.forEach { row ->
+                        val current = row.indices.maxByOrNull(row::get) ?: return@forEach
+                        if (current != 0 && current != previous) dictionary.getOrNull(current - 1)?.let { append(it) }
+                        previous = current
+                    }
+                }.trim().ifBlank { null }
+            }
+        }
+    }
+
+    override fun close() {
+        detector.close()
+        recognizer.close()
+    }
+
+    companion object {
+        private const val INPUT_SIZE = 640
+        private const val RECOGNIZER_HEIGHT = 48
+        private const val RECOGNIZER_WIDTH = 2048
+        private const val CONFIDENCE_THRESHOLD = 0.4f
+        private const val NMS_THRESHOLD = 0.45f
+
+        fun open(det: ModelPackageComponent, rec: ModelPackageComponent, profile: OcrProfile?): YoloOcrEngine {
+            val dictionaryFile = requireNotNull(rec.auxiliaryFiles["ocr/dict.txt"])
+            val dictionary = dictionaryFile.readLines().filter(String::isNotBlank) + " "
+            val environment = OrtEnvironment.getEnvironment()
+            val detector = environment.createSession(det.modelFile.absolutePath)
+            try {
+                return YoloOcrEngine(environment, detector, environment.createSession(rec.modelFile.absolutePath), dictionary, profile)
+            } catch (error: Throwable) {
+                detector.close()
+                throw error
+            }
+        }
+    }
+}
+
+internal inline fun <T> timedOcrModel(profile: OcrProfile?, detector: Boolean, block: () -> T): T {
+    val startedAt = android.os.SystemClock.elapsedRealtime()
+    try {
+        return block()
+    } finally {
+        if (profile != null) {
+            val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+            if (detector) profile.detectorMs = (profile.detectorMs ?: 0) + elapsed
+            else profile.recognizerMs = (profile.recognizerMs ?: 0) + elapsed
+        }
+    }
+}
+
+internal data class YoloTextBox(val left: Float, val top: Float, val right: Float, val bottom: Float, val score: Float)
+
+internal fun suppressOverlappingTextBoxes(boxes: List<YoloTextBox>, threshold: Float): List<YoloTextBox> {
+    val selected = mutableListOf<YoloTextBox>()
+    boxes.sortedByDescending { it.score }.take(300).forEach { box ->
+        val overlaps = selected.any { other ->
+            val intersection = (minOf(box.right, other.right) - maxOf(box.left, other.left)).coerceAtLeast(0f) *
+                (minOf(box.bottom, other.bottom) - maxOf(box.top, other.top)).coerceAtLeast(0f)
+            val area = (box.right - box.left) * (box.bottom - box.top)
+            val otherArea = (other.right - other.left) * (other.bottom - other.top)
+            intersection / (area + otherArea - intersection) > threshold
+        }
+        if (!overlaps) selected += box
+    }
+    return selected
+}

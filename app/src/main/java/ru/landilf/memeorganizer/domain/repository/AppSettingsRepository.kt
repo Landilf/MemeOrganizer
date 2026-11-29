@@ -12,6 +12,8 @@ interface AppSettingsRepository {
     suspend fun setLibrarySortDirection(direction: SortDirection)
     suspend fun setRecentlyAddedAlbumVisible(visible: Boolean)
     suspend fun setRecentlyUsedAlbumVisible(visible: Boolean)
+    suspend fun setAutomaticUpdateChecksEnabled(enabled: Boolean)
+    suspend fun setDeveloperModeEnabled(enabled: Boolean)
     suspend fun setAutomaticBackupEnabled(enabled: Boolean)
     suspend fun setAutomaticBackupPeriod(period: AutomaticBackupPeriod)
     suspend fun setAutomaticBackupDirectory(uri: String, name: String?)

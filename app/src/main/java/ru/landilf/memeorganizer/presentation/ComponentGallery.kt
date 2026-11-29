@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,16 +12,19 @@ import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.presentation.theme.MemeOrganizerTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ComponentGallery(initialDark: Boolean, onBack: () -> Unit) {
+fun ComponentGallery(initialDark: Boolean, onBack: () -> Unit, onEnableDeveloperMode: () -> Unit) {
     var dark by rememberSaveable { mutableStateOf(initialDark) }
     var text by rememberSaveable { mutableStateOf("") }
     var checked by rememberSaveable { mutableStateOf(true) }
     var selected by rememberSaveable { mutableStateOf(true) }
+    var tagTapCount by rememberSaveable { mutableIntStateOf(0) }
+    val context = LocalContext.current
     MemeOrganizerTheme(darkTheme = dark) {
         Scaffold(topBar = {
             TopAppBar(title = {}, navigationIcon = {
@@ -61,7 +65,15 @@ fun ComponentGallery(initialDark: Boolean, onBack: () -> Unit) {
                     label = { Text(stringResource(R.string.theme_preview_text_field)) })
                 FilterChip(
                     selected = selected,
-                    onClick = { selected = !selected },
+                    onClick = {
+                        selected = !selected
+                        tagTapCount++
+                        if (tagTapCount >= 5) {
+                            tagTapCount = 0
+                            onEnableDeveloperMode()
+                            Toast.makeText(context, R.string.developer_mode_enabled, Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     label = { Text(stringResource(R.string.theme_preview_tag)) })
                 Card {
                     Column(Modifier.padding(16.dp)) {

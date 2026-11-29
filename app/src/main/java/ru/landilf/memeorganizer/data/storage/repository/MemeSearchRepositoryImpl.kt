@@ -24,7 +24,7 @@ import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkE
 import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
 import ru.landilf.memeorganizer.domain.model.search.MemeSearchResult
 import ru.landilf.memeorganizer.domain.model.search.SearchPreparation
-import ru.landilf.memeorganizer.domain.model.ml.AsrIndexingMetrics
+import ru.landilf.memeorganizer.domain.model.ml.IndexingProfile
 import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
 import java.security.MessageDigest
 import java.util.UUID
@@ -68,7 +68,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
 
     override suspend fun indexMeme(
         memeId: Long,
-        asrMetrics: AsrIndexingMetrics?
+        profile: IndexingProfile?
     ): Unit = withContext(Dispatchers.IO) {
         val modelPackage = installer.activePackage() ?: return@withContext
         val document = searchDocuments().firstOrNull { it.memeId == memeId } ?: return@withContext
@@ -76,7 +76,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
         indexDocuments(
             modelPackage = modelPackage,
             documents = listOf(document),
-            asrMetricsByMeme = mapOf(memeId to asrMetrics)
+            profile = profile
         )
     }
 
@@ -266,7 +266,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
         modelPackage: TextModelPackage,
         documents: List<SearchDocument>,
         force: Boolean = false,
-        asrMetricsByMeme: Map<Long, AsrIndexingMetrics?> = emptyMap()
+        profile: IndexingProfile? = null
     ): Int {
         val pending = documents.filter { document ->
             val text = documentText(document)
@@ -281,24 +281,17 @@ class MemeSearchRepositoryImpl @Inject constructor(
             .forEach { embeddingDao.deleteByMemeId(it.memeId) }
         if (pending.isEmpty()) {
             AppLogger.ml { "index.skip documents=${documents.size}" }
-            asrMetricsByMeme.forEach { (memeId, asrMetrics) ->
-                if (asrMetrics != null) {
-                    indexingEventLogger.record(
-                        memeId = memeId,
-                        modelPackage = modelPackage,
-                        textEncoderMs = null,
-                        databaseWriteMs = null,
-                        totalMs = asrMetrics.totalMs ?: 0,
-                        status = "done",
-                        asrMetrics = asrMetrics
-                    )
-                }
-            }
             return 0
         }
         val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
         AppLogger.ml { "index.start pending=${pending.size}" }
-        TextEmbeddingEngine.open(modelPackage).use { engine ->
+        val modelOpenStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
+        val textEngine = try {
+            TextEmbeddingEngine.open(modelPackage)
+        } finally {
+            profile?.textModelOpenMs = elapsedMs(modelOpenStartedAt)
+        }
+        textEngine.use { engine ->
             pending.forEach { document ->
                 val text = documentText(document)
                 val itemStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
@@ -306,9 +299,14 @@ class MemeSearchRepositoryImpl @Inject constructor(
                 var databaseWriteMs: Long? = null
                 try {
                     val modelStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
-                    val embedding = engine.encodePassage(text)
-                    modelMs = elapsedMs(modelStartedAt)
+                    val embedding = try {
+                        engine.encodePassage(text)
+                    } finally {
+                        modelMs = elapsedMs(modelStartedAt)
+                        profile?.textEncoderMs = modelMs
+                    }
                     val databaseStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
+                    profile?.stage = "database_write"
                     embeddingDao.upsert(
                         TextEmbeddingEntity(
                             memeId = document.memeId,
@@ -319,27 +317,26 @@ class MemeSearchRepositoryImpl @Inject constructor(
                         )
                     )
                     databaseWriteMs = elapsedMs(databaseStartedAt)
-                    indexingEventLogger.record(
+                    profile?.databaseWriteMs = databaseWriteMs
+                    if (profile == null) indexingEventLogger.record(
                         memeId = document.memeId,
                         modelPackage = modelPackage,
                         textEncoderMs = modelMs,
                         databaseWriteMs = databaseWriteMs,
                         totalMs = elapsedMs(itemStartedAt),
-                        status = "done",
-                        asrMetrics = asrMetricsByMeme[document.memeId]
+                        status = "done"
                     )
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    indexingEventLogger.record(
+                    if (profile == null) indexingEventLogger.record(
                         memeId = document.memeId,
                         modelPackage = modelPackage,
                         textEncoderMs = modelMs,
                         databaseWriteMs = databaseWriteMs,
                         totalMs = elapsedMs(itemStartedAt),
                         status = "failed",
-                        errorType = error.javaClass.simpleName,
-                        asrMetrics = asrMetricsByMeme[document.memeId]
+                        errorType = error.javaClass.simpleName
                     )
                     throw error
                 }

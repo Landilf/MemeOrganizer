@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
 
 const val DROPDOWN_MENU_ANIMATION_DURATION_MILLIS = 300
@@ -36,9 +37,10 @@ fun AnimatedDropdownMenu(
 
     LaunchedEffect(expanded) {
         if (expanded) {
-            popupExpanded = true
-            menuVisible = false
-            withFrameNanos { }
+            if (!popupExpanded) {
+                popupExpanded = true
+                withFrameNanos { }
+            }
             menuVisible = true
         } else if (popupExpanded) {
             menuVisible = false
@@ -61,6 +63,7 @@ fun AnimatedDropdownMenu(
     DropdownMenu(
         expanded = popupExpanded,
         onDismissRequest = onDismissRequest,
+        properties = PopupProperties(focusable = expanded),
         modifier = modifier,
         shape = RectangleShape,
         containerColor = Color.Transparent,

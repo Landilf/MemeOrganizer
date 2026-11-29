@@ -81,7 +81,7 @@ fun SearchScreen(
                     singleLine = true
                 )
             }
-            if (state.preparing) item(span = {
+            if (state.preparing && state.query.isNotBlank()) item(span = {
                 androidx.compose.foundation.lazy.grid.GridItemSpan(
                     maxLineSpan
                 )

@@ -1,0 +1,133 @@
+package ru.landilf.memeorganizer.presentation.settings
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import java.io.File
+
+@Composable
+fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
+    val context = LocalContext.current
+    var permissionDialog by remember { mutableStateOf(false) }
+
+    fun startInstaller(apk: File) {
+        try {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            )
+            viewModel.clearDownloadedApk()
+        } catch (_: Exception) {
+            viewModel.clearDownloadedApk(AppUpdateNotice.Error)
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val apk = state.downloadedApk ?: return@rememberLauncherForActivityResult
+        if (context.packageManager.canRequestPackageInstalls()) {
+            startInstaller(apk)
+        } else {
+            viewModel.clearDownloadedApk(AppUpdateNotice.PermissionDenied)
+        }
+    }
+
+    LaunchedEffect(state.downloadedApk) {
+        val apk = state.downloadedApk ?: return@LaunchedEffect
+        if (context.packageManager.canRequestPackageInstalls()) startInstaller(apk)
+        else permissionDialog = true
+    }
+
+    if (state.failureVisible) {
+        val message = when (state.notice) {
+            AppUpdateNotice.Offline -> R.string.settings_model_update_offline
+            AppUpdateNotice.Incompatible -> R.string.settings_app_update_incompatible
+            else -> R.string.settings_app_update_error
+        }
+        AlertDialog(
+            onDismissRequest = viewModel::dismissFailure,
+            title = { Text(stringResource(R.string.app_update_progress_title)) },
+            text = { Text(stringResource(message)) },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissFailure) {
+                    Text(stringResource(R.string.ok_button))
+                }
+            }
+        )
+        return
+    }
+
+    if (permissionDialog) {
+        ConfirmationDialog(
+            title = R.string.app_update_permission_title,
+            message = R.string.app_update_permission_message,
+            onConfirm = {
+                permissionDialog = false
+                try {
+                    permissionLauncher.launch(
+                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                            .setData(Uri.parse("package:${context.packageName}"))
+                    )
+                } catch (_: Exception) {
+                    viewModel.clearDownloadedApk(AppUpdateNotice.Error)
+                }
+            },
+            onDismiss = {
+                permissionDialog = false
+                viewModel.clearDownloadedApk(AppUpdateNotice.PermissionDenied)
+            }
+        )
+    }
+
+    state.downloadProgress?.let { progress ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.app_update_progress_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.app_update_downloading))
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+                    )
+                    Text(stringResource(R.string.model_update_progress_percent, (progress * 100).toInt()))
+                }
+            },
+            confirmButton = {}
+        )
+        return
+    }
+    val release = state.available ?: return
+    ConfirmationDialog(
+        title = { Text(stringResource(R.string.app_update_available_title)) },
+        message = {
+            Text(stringResource(R.string.app_update_available_message, release.tag, release.size / (1024f * 1024f)))
+        },
+        onConfirm = { viewModel.download(release) },
+        onDismiss = { viewModel.postpone(release) }
+    )
+}

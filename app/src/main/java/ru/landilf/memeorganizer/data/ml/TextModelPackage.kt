@@ -9,7 +9,8 @@ data class ModelPackageComponent(
     val name: String,
     val modelFile: File,
     val runtime: String,
-    val auxiliaryFiles: Map<String, File>
+    val auxiliaryFiles: Map<String, File>,
+    val architecture: String? = null
 )
 
 data class TextModelPackage(
@@ -118,7 +119,9 @@ data class TextModelPackage(
                             }
                         }
                         .orEmpty()
-                    put(name, ModelPackageComponent(name, model, runtime, auxiliaryFiles))
+                    val architecture = component.getJSONObject("preprocessing")
+                        .optString("architecture").takeIf(String::isNotBlank)
+                    put(name, ModelPackageComponent(name, model, runtime, auxiliaryFiles, architecture))
                 }
             }
             require(components.keys == SUPPORTED_COMPONENTS) { "Incomplete multimodal package" }
