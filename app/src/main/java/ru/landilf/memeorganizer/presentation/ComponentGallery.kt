@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation
 
+import ru.landilf.memeorganizer.presentation.common.AppSwitch
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
@@ -52,7 +53,7 @@ fun ComponentGallery(
                         stringResource(R.string.theme_preview_dark_theme),
                         modifier = Modifier.weight(1f)
                     )
-                    Switch(checked = dark, onCheckedChange = { dark = it })
+                    AppSwitch(checked = dark, onCheckedChange = { dark = it })
                 }
                 Text(
                     stringResource(R.string.theme_preview_title),

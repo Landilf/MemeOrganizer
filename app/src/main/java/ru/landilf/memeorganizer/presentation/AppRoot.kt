@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation
 
+import ru.landilf.memeorganizer.presentation.common.AppSwitch
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.rememberScrollState
@@ -486,7 +487,7 @@ fun AppRoot(
                                             stringResource(R.string.albums_recently_added),
                                             modifier = Modifier.weight(1f)
                                         )
-                                        Switch(
+                                        AppSwitch(
                                             checked = appSettings.showRecentlyAddedAlbum,
                                             onCheckedChange = appSettingsViewModel::setRecentlyAddedAlbumVisible
                                         )
@@ -499,7 +500,7 @@ fun AppRoot(
                                             stringResource(R.string.albums_recently_used),
                                             modifier = Modifier.weight(1f)
                                         )
-                                        Switch(
+                                        AppSwitch(
                                             checked = appSettings.showRecentlyUsedAlbum,
                                             onCheckedChange = appSettingsViewModel::setRecentlyUsedAlbumVisible
                                         )
@@ -515,7 +516,7 @@ fun AppRoot(
                                             stringResource(R.string.settings_automatic_update_checks),
                                             modifier = Modifier.weight(1f)
                                         )
-                                        Switch(
+                                        AppSwitch(
                                             checked = appSettings.automaticUpdateChecksEnabled,
                                             onCheckedChange = appSettingsViewModel::setAutomaticUpdateChecksEnabled
                                         )

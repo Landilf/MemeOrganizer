@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
+import ru.landilf.memeorganizer.presentation.common.AppSwitch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,7 +48,7 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
                 stringResource(R.string.settings_automatic_backup_enabled),
                 modifier = Modifier.weight(1f)
             )
-            Switch(
+            AppSwitch(
                 checked = settings.automaticBackupEnabled,
                 onCheckedChange = viewModel::setEnabled
             )
