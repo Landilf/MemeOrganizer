@@ -109,7 +109,7 @@ class MediaIndexingWorker(
                 durationMillis = finishedAtMillis - startedAtMillis,
                 finishedAtMillis = finishedAtMillis
             )
-            indexingRunDao.pruneFinished(HISTORY_LIMIT)
+            indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
             AppLogger.ml { "media_indexing.partial meme_id=$memeId" }
             if (notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)) {
                 dependencies.indexingNotifier().completed()
@@ -180,7 +180,7 @@ class MediaIndexingWorker(
                     durationMillis = finishedAtMillis - startedAtMillis,
                     finishedAtMillis = finishedAtMillis
                 )
-                indexingRunDao.pruneFinished(HISTORY_LIMIT)
+                indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
             }
             AppLogger.mlError(error) { "media_indexing.failed meme_id=$memeId attempts=$attempts" }
             if (finalFailure && notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)) {
@@ -196,7 +196,6 @@ class MediaIndexingWorker(
         private const val INVALID_MEME_ID = -1L
         private const val INVALID_RUN_ID = -1L
         private const val MAX_ATTEMPTS = 3
-        private const val HISTORY_LIMIT = 20
     }
 }
 

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.ml.ModelRelease
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
 
 @Composable
 fun DeveloperModelReleaseDialog(
@@ -51,7 +52,7 @@ fun DeveloperModelReleaseDialog(
                 state.releases.isEmpty() -> Text(stringResource(R.string.developer_model_release_picker_empty))
                 else -> Column(
                     modifier = Modifier
-                        .heightIn(max = 420.dp)
+                        .heightIn(max = dialogListMaxHeight())
                         .verticalScroll(rememberScrollState())
                 ) {
                     state.releases.forEach { release ->

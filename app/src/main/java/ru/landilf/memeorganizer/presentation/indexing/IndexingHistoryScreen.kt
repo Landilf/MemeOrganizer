@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -18,12 +19,16 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -34,6 +39,7 @@ import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingProgress
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingRun
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.common.EmptyState
 import java.text.DateFormat
 import java.util.Date
 
@@ -46,9 +52,32 @@ fun IndexingHistoryScreen(
     onPauseQueue: () -> Unit,
     onResumeQueue: () -> Unit,
     onCancelQueue: () -> Unit,
+    clearError: Boolean,
+    onClearHistory: () -> Unit,
+    onDismissClearError: () -> Unit,
     onBack: () -> Unit
 ) {
     var cancelConfirmationVisible by rememberSaveable { mutableStateOf(false) }
+    var clearConfirmationVisible by rememberSaveable { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val clearErrorMessage = stringResource(R.string.indexing_history_clear_error)
+    LaunchedEffect(clearError) {
+        if (clearError) {
+            snackbar.showSnackbar(clearErrorMessage)
+            onDismissClearError()
+        }
+    }
+    if (clearConfirmationVisible) {
+        ConfirmationDialog(
+            title = R.string.indexing_history_clear_title,
+            message = R.string.indexing_history_clear_message,
+            onConfirm = {
+                clearConfirmationVisible = false
+                onClearHistory()
+            },
+            onDismiss = { clearConfirmationVisible = false }
+        )
+    }
     if (cancelConfirmationVisible) {
         ConfirmationDialog(
             title = R.string.indexing_cancel_title,
@@ -61,6 +90,7 @@ fun IndexingHistoryScreen(
         )
     }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.indexing_history_title)) },
@@ -71,20 +101,27 @@ fun IndexingHistoryScreen(
                             contentDescription = stringResource(R.string.back_button)
                         )
                     }
+                },
+                actions = {
+                    IconButton(
+                        onClick = { clearConfirmationVisible = true },
+                        enabled = runs.any { !it.isActive }
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = stringResource(R.string.indexing_history_clear)
+                        )
+                    }
                 }
             )
         }
     ) { padding ->
         if (runs.isEmpty()) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    stringResource(R.string.indexing_history_empty),
-                    style = MaterialTheme.typography.bodyLarge
-                )
-            }
+            EmptyState(
+                message = stringResource(R.string.indexing_history_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(padding)
+            )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),

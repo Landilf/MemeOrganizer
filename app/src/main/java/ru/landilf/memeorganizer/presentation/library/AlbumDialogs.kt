@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
 
 @Composable
 fun AlbumNameDialog(
@@ -75,7 +76,7 @@ fun AlbumPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.albums_add_memes_title)) },
         text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+            LazyColumn(modifier = Modifier.heightIn(max = dialogListMaxHeight())) {
                 items(
                     items = albums.filterNot { it.id == excludedAlbumId },
                     key = Album::id

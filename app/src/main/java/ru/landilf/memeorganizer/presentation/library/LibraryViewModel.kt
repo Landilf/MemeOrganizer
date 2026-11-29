@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -54,6 +55,11 @@ data class IndexingFailureState(
     val reason: String
 )
 
+data class AlbumMemesState(
+    val albumId: Long? = null,
+    val memes: List<Meme>? = null
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
@@ -85,9 +91,15 @@ class LibraryViewModel @Inject constructor(
     private val openedAlbumId = MutableStateFlow<Long?>(null)
     val albumMemes = openedAlbumId
         .flatMapLatest { albumId ->
-            if (albumId == null) flowOf(emptyList()) else observeAlbumMemes(albumId)
+            if (albumId == null) {
+                flowOf(AlbumMemesState())
+            } else {
+                observeAlbumMemes(albumId)
+                    .map { memes -> AlbumMemesState(albumId, memes) }
+                    .onStart { emit(AlbumMemesState(albumId)) }
+            }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlbumMemesState())
     val tags = detailsRepository.observeTags()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val indexingStatuses = mediaIndexingRepository.observeStatuses()
@@ -99,6 +111,8 @@ class LibraryViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val indexingQueuePaused = mediaIndexingRepository.observeQueuePaused()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    private val _indexingHistoryClearError = MutableStateFlow(false)
+    val indexingHistoryClearError = _indexingHistoryClearError.asStateFlow()
     private val _manualIndexingInProgress = MutableStateFlow(false)
     val manualIndexingInProgress = _manualIndexingInProgress.asStateFlow()
     private val _edit = MutableStateFlow<EditState?>(null)
@@ -111,6 +125,24 @@ class LibraryViewModel @Inject constructor(
     val albumCreationError = _albumCreationError.asStateFlow()
     private val _albumRenameError = MutableStateFlow<AlbumNameError?>(null)
     val albumRenameError = _albumRenameError.asStateFlow()
+
+    fun clearIndexingHistory() {
+        _indexingHistoryClearError.value = false
+        viewModelScope.launch {
+            try {
+                mediaIndexingRepository.clearFinishedRuns()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLogger.mlError(error) { "media_indexing.history_clear.failed" }
+                _indexingHistoryClearError.value = true
+            }
+        }
+    }
+
+    fun dismissIndexingHistoryClearError() {
+        _indexingHistoryClearError.value = false
+    }
 
     fun openEditor(id: Long) {
         _edit.value = EditState(id)
@@ -172,21 +204,22 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    fun scheduleManualIndexing(onlyFailed: Boolean, onScheduled: (Int) -> Unit) {
+    fun scheduleManualIndexing(
+        memeIds: List<Long>,
+        onScheduled: (Int) -> Unit,
+        onError: () -> Unit
+    ) {
         if (_manualIndexingInProgress.value) return
         _manualIndexingInProgress.value = true
         viewModelScope.launch {
             try {
-                val count = if (onlyFailed) {
-                    mediaIndexingRepository.retryFailed()
-                } else {
-                    mediaIndexingRepository.reprocessAll()
-                }
+                val count = mediaIndexingRepository.enqueueAll(memeIds)
                 onScheduled(count)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 AppLogger.app { "media_indexing.manual_schedule.failed type=${error.javaClass.simpleName}" }
+                onError()
             } finally {
                 _manualIndexingInProgress.value = false
             }

@@ -57,6 +57,7 @@ class ImportViewModelTest {
         override suspend fun reprocessAll() = 0
         override fun observeStatuses() = flowOf(emptyMap<Long, MediaIndexingStatus>())
         override fun observeRuns() = flowOf(emptyList<MediaIndexingRun>())
+        override suspend fun clearFinishedRuns() = Unit
         override fun observeQueuePaused() = flowOf(false)
     }
 

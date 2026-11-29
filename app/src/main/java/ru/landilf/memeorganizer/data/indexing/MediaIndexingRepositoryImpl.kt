@@ -25,6 +25,8 @@ import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingRun
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
 
+internal const val INDEXING_HISTORY_LIMIT = 100
+
 @Singleton
 class MediaIndexingRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -123,7 +125,7 @@ class MediaIndexingRepositoryImpl @Inject constructor(
         indexingRunDao.cancelActive(now)
         WorkManager.getInstance(context).cancelAllWorkByTag(INDEXING_WORK_TAG)
         indexingNotifier.clearProgress()
-        indexingRunDao.pruneFinished(HISTORY_LIMIT)
+        indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
         AppLogger.ml { "media_indexing.cancelled" }
     }
 
@@ -172,7 +174,7 @@ class MediaIndexingRepositoryImpl @Inject constructor(
         }
 
     override fun observeRuns(): Flow<List<MediaIndexingRun>> =
-        indexingRunDao.observeRecent(HISTORY_LIMIT).map { runs ->
+        indexingRunDao.observeRecent(INDEXING_HISTORY_LIMIT).map { runs ->
             runs.map { run ->
                 MediaIndexingRun(
                     id = run.id,
@@ -188,6 +190,10 @@ class MediaIndexingRepositoryImpl @Inject constructor(
                 )
             }
         }
+
+    override suspend fun clearFinishedRuns() = withContext(Dispatchers.IO) {
+        indexingRunDao.clearFinished()
+    }
 
     override fun observeQueuePaused(): Flow<Boolean> = queueController.paused
 
@@ -216,6 +222,5 @@ class MediaIndexingRepositoryImpl @Inject constructor(
         private const val DEBUG_FAILURE_ATTEMPTS = 3
         private const val DEBUG_FAILURE_REASON = "DebugFailure: simulated by developer"
         private const val BACKOFF_SECONDS = 30L
-        private const val HISTORY_LIMIT = 20
     }
 }

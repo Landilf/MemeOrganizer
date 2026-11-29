@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -121,7 +122,7 @@ fun MemeDetailsEditorDialog(
                         supportingText = {
                             Text(
                                 stringResource(
-                                    R.string.edit_description_count,
+                                    R.string.edit_character_count,
                                     description.length,
                                     MemeTextRules.MAX_DESCRIPTION_LENGTH
                                 )
@@ -130,26 +131,41 @@ fun MemeDetailsEditorDialog(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !saving
                     )
-                    Row(Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = input,
-                            onValueChange = {
-                                if (it.length <= MemeTextRules.MAX_TAG_LENGTH) {
-                                    input = it; inputError = false
-                                }
-                            },
-                            label = { Text(stringResource(R.string.edit_tag)) },
-                            isError = inputError,
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            enabled = !saving
-                        )
-                        IconButton(onClick = { addTag(input) }, enabled = !saving) {
-                            Icon(
-                                Icons.Default.Add,
-                                stringResource(R.string.edit_add_tag)
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = input,
+                                onValueChange = {
+                                    if (it.length <= MemeTextRules.MAX_TAG_LENGTH) {
+                                        input = it; inputError = false
+                                    }
+                                },
+                                label = { Text(stringResource(R.string.edit_tag)) },
+                                isError = inputError,
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                enabled = !saving
                             )
+                            IconButton(onClick = { addTag(input) }, enabled = !saving) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    stringResource(R.string.edit_add_tag)
+                                )
+                            }
                         }
+                        Text(
+                            text = stringResource(
+                                R.string.edit_character_count,
+                                input.length,
+                                MemeTextRules.MAX_TAG_LENGTH
+                            ),
+                            modifier = Modifier.padding(start = 16.dp, top = 4.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     if (inputError) Text(
                         stringResource(R.string.edit_invalid_tag),

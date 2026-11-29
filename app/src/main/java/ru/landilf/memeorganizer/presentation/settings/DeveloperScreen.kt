@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.BuildConfig
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,7 +113,7 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
                         Text(stringResource(R.string.developer_simulate_failure_empty))
                     } else {
                         Column(
-                            modifier = Modifier.heightIn(max = 360.dp).verticalScroll(
+                            modifier = Modifier.heightIn(max = dialogListMaxHeight()).verticalScroll(
                                 rememberScrollState()
                             )
                         ) {

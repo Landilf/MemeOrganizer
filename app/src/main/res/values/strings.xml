@@ -8,6 +8,7 @@
     <string name="no_button">Нет</string>
 
     <string name="cancel_button">Отмена</string>
+    <string name="cancel_selection">Отменить выделение</string>
 
     <string name="navigation_albums">Альбомы</string>
     <string name="navigation_home">Главная</string>
@@ -23,6 +24,9 @@
     <string name="library_add">Добавить мемы</string>
     <string name="library_import_gallery">Галерея</string>
     <string name="library_import_files">Файлы</string>
+    <string name="library_import_gallery_description">Фото и видео</string>
+    <string name="library_import_files_description">Папки и хранилища</string>
+    <string name="library_import_close_menu">Закрыть меню добавления</string>
     <string name="library_add_hint">Нажмите +, чтобы добавить файлы</string>
     <string name="library_empty">Здесь будут ваши мемы</string>
     <string name="library_sort">Сортировка</string>
@@ -35,14 +39,19 @@
     <string name="indexing_status_failed">Ошибка</string>
     <string name="library_reprocess">Повторить обработку</string>
     <string name="library_retry_failed_indexing_title">Повторить обработку ошибок?</string>
-    <string name="library_retry_failed_indexing_message">Будут повторно обработаны только файлы с ошибкой: %1$d. Остальные файлы не изменятся.</string>
-    <string name="library_reprocess_all_title">Повторно обработать библиотеку?</string>
-    <string name="library_reprocess_all_message">Будут повторно обработаны все файлы: %1$d. Это может занять время и увеличить расход заряда.</string>
+    <string name="library_retry_failed_indexing_message">Будут повторно обработаны только файлы с ошибкой в выбранной области: %1$d. Остальные файлы не изменятся.</string>
+    <string name="library_reprocess_all_title">Повторно обработать файлы?</string>
+    <string name="library_reprocess_all_message">Будут повторно обработаны файлы: %1$d. Это может занять время и увеличить расход заряда.</string>
     <string name="library_reprocess_confirm">Запустить</string>
     <string name="library_indexing_scheduled">Обработка добавлена в очередь: %1$d.</string>
+    <string name="library_indexing_schedule_error">Не удалось добавить файлы в очередь обработки</string>
     <string name="indexing_history_open">История обработки</string>
     <string name="indexing_history_title">Обработка мемов</string>
-    <string name="indexing_history_empty">Запусков обработки пока не было.</string>
+    <string name="indexing_history_empty">Запусков обработки пока не было</string>
+    <string name="indexing_history_clear">Очистить историю обработки</string>
+    <string name="indexing_history_clear_title">Очистить историю обработки?</string>
+    <string name="indexing_history_clear_message">Завершённые и отменённые запуски будут удалены из истории. Текущая обработка продолжится.</string>
+    <string name="indexing_history_clear_error">Не удалось очистить историю обработки.</string>
     <string name="indexing_progress_title">Обработано: %1$d / %2$d</string>
     <string name="indexing_progress_elapsed">Прошло: %1$s</string>
     <string name="indexing_progress_remaining">Осталось примерно: %1$s</string>
@@ -129,7 +138,7 @@
     <string name="theme_preview_checkbox">Флажок</string>
     <string name="edit_title">Описание и теги</string>
     <string name="edit_description">Описание</string>
-    <string name="edit_description_count">%1$d / %2$d</string>
+    <string name="edit_character_count">%1$d / %2$d</string>
     <string name="edit_tag">Тег</string>
     <string name="edit_add_tag">Добавить тег</string>
     <string name="edit_invalid_tag">Добавьте новый тег кнопкой + или очистите поле. Повторяющиеся теги добавить нельзя.</string>
@@ -255,7 +264,7 @@
     <string name="developer_model_release_picker">Выбрать версию модели</string>
     <string name="developer_model_release_picker_title">Версии модели</string>
     <string name="developer_model_release_picker_loading">Загрузка списка релизов…</string>
-    <string name="developer_model_release_picker_empty">Подходящих пакетов модели не найдено.</string>
+    <string name="developer_model_release_picker_empty">Подходящих пакетов модели не найдено</string>
     <string name="developer_model_release_prerelease">Предрелиз</string>
     <string name="developer_model_release_installed">Установлена</string>
     <string name="developer_model_release_size">%1$.1f МБ</string>
@@ -265,7 +274,7 @@
     <string name="developer_model_release_error">Не удалось загрузить список или установить выбранную модель.</string>
     <string name="developer_simulate_failure">Симулировать ошибку индексации</string>
     <string name="developer_simulate_failure_title">Выберите мем</string>
-    <string name="developer_simulate_failure_empty">В библиотеке нет мемов.</string>
+    <string name="developer_simulate_failure_empty">В библиотеке нет мемов</string>
     <string name="developer_simulate_failure_running">Создание тестовой ошибки…</string>
     <string name="developer_simulate_failure_success">Тестовая ошибка индексации создана.</string>
     <string name="developer_simulate_failure_error">Не удалось создать тестовую ошибку.</string>

@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.presentation
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -9,6 +10,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -27,8 +29,6 @@ import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.MoreVert
@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.History
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -72,10 +73,16 @@ import ru.landilf.memeorganizer.presentation.common.MediaThumbnail
 import ru.landilf.memeorganizer.presentation.common.MediaIndexingBadge
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
+import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
+import ru.landilf.memeorganizer.presentation.common.StaggeredMenuItem
+import ru.landilf.memeorganizer.presentation.common.EmptyState
+import ru.landilf.memeorganizer.presentation.common.dismissOnSwipe
+import ru.landilf.memeorganizer.presentation.common.CancelSelectionButton
 import ru.landilf.memeorganizer.presentation.common.DROPDOWN_MENU_ANIMATION_DURATION_MILLIS
 import ru.landilf.memeorganizer.presentation.importing.ImportSummary
 import ru.landilf.memeorganizer.presentation.importing.asText
 import ru.landilf.memeorganizer.presentation.importing.ImportScreen
+import ru.landilf.memeorganizer.presentation.importing.ImportSourceMenu
 import ru.landilf.memeorganizer.presentation.importing.ImportViewModel
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
 import ru.landilf.memeorganizer.presentation.library.LibraryViewer
@@ -107,6 +114,8 @@ import ru.landilf.memeorganizer.presentation.library.AlbumPickerDialog
 import ru.landilf.memeorganizer.presentation.library.DeleteMemesConfirmationDialog
 import ru.landilf.memeorganizer.presentation.album.AlbumContentsScreen
 import ru.landilf.memeorganizer.presentation.indexing.IndexingHistoryScreen
+import ru.landilf.memeorganizer.presentation.indexing.ManualIndexingRequest
+import ru.landilf.memeorganizer.presentation.indexing.createManualIndexingRequest
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
@@ -166,10 +175,12 @@ private fun SortDirection.next(): SortDirection = when (this) {
 
 @Composable
 private fun SortDirectionIcon(
-    direction: SortDirection,
-    onRotationFinished: () -> Unit
+    direction: SortDirection
 ) {
     var previousDirection by remember { mutableStateOf(direction) }
+    var targetRotation by remember {
+        mutableFloatStateOf(if (direction == SortDirection.Descending) 0f else 180f)
+    }
     val rotationDegrees = remember {
         Animatable(if (direction == SortDirection.Descending) 0f else 180f)
     }
@@ -177,11 +188,11 @@ private fun SortDirectionIcon(
     LaunchedEffect(direction) {
         if (direction != previousDirection) {
             previousDirection = direction
+            targetRotation += 180f
             rotationDegrees.animateTo(
-                targetValue = rotationDegrees.value + 180f,
+                targetValue = targetRotation,
                 animationSpec = tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS)
             )
-            onRotationFinished()
         }
     }
 
@@ -260,6 +271,7 @@ fun AppRoot(sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emp
                 val runs by libraryViewModel.indexingRuns.collectAsStateWithLifecycle()
                 val progress by libraryViewModel.indexingProgress.collectAsStateWithLifecycle()
                 val queuePaused by libraryViewModel.indexingQueuePaused.collectAsStateWithLifecycle()
+                val clearError by libraryViewModel.indexingHistoryClearError.collectAsStateWithLifecycle()
                 IndexingHistoryScreen(
                     progress = progress,
                     runs = runs,
@@ -267,6 +279,9 @@ fun AppRoot(sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emp
                     onPauseQueue = libraryViewModel::pauseIndexingQueue,
                     onResumeQueue = libraryViewModel::resumeIndexingQueue,
                     onCancelQueue = libraryViewModel::cancelIndexingQueue,
+                    clearError = clearError,
+                    onClearHistory = libraryViewModel::clearIndexingHistory,
+                    onDismissClearError = libraryViewModel::dismissIndexingHistoryClearError,
                     onBack = { navController.popBackStack() }
                 )
             }
@@ -568,7 +583,6 @@ private fun MainTabsScreen(
     val snackbar = remember { SnackbarHostState() }
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     var sortMenuExpanded by rememberSaveable { mutableStateOf(false) }
-    var sortMenuCloseAfterSelection by remember { mutableStateOf<LibrarySort?>(null) }
     var openedId by rememberSaveable { mutableStateOf<Long?>(null) }
     var openedFromFavorites by rememberSaveable { mutableStateOf(false) }
     var openedFromAlbum by rememberSaveable { mutableStateOf(false) }
@@ -583,21 +597,22 @@ private fun MainTabsScreen(
     var renamedAlbumName by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf(setOf<Long>()) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    var manualIndexingOnlyFailed by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var manualIndexingRequest by remember { mutableStateOf<ManualIndexingRequest?>(null) }
     val deleteError by libraryViewModel.deleteError.collectAsStateWithLifecycle()
     val indexingFailure by libraryViewModel.indexingFailure.collectAsStateWithLifecycle()
     val albumCreationError by libraryViewModel.albumCreationError.collectAsStateWithLifecycle()
 
-    LaunchedEffect(sortMenuCloseAfterSelection, appSettings.librarySort) {
-        val selectedSort = sortMenuCloseAfterSelection
-        if (selectedSort != null && selectedSort == appSettings.librarySort) {
-            delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.toLong())
-            sortMenuExpanded = false
-            sortMenuCloseAfterSelection = null
-        }
+    LaunchedEffect(pagerState.currentPage, selected.isNotEmpty(), openedId, openedAlbumId, openedSystemAlbum) {
+        if (tabs[pagerState.currentPage] == MainTab.Albums || selected.isNotEmpty() ||
+            openedId != null || openedAlbumId != null || openedSystemAlbum != null
+        ) sortMenuExpanded = false
+        if (tabs[pagerState.currentPage] != MainTab.Home || selected.isNotEmpty() ||
+            openedId != null || openedAlbumId != null || openedSystemAlbum != null
+        ) menuExpanded = false
     }
     val albumRenameError by libraryViewModel.albumRenameError.collectAsStateWithLifecycle()
-    val albumMemes by libraryViewModel.albumMemes.collectAsStateWithLifecycle()
+    val albumMemesState by libraryViewModel.albumMemes.collectAsStateWithLifecycle()
+    val albumMemes = albumMemesState.memes.takeIf { albumMemesState.albumId == openedAlbumId }.orEmpty()
     val openedAlbum = albums.firstOrNull { it.id == openedAlbumId }
     val sortedMemes = remember(memes, appSettings.librarySort, appSettings.librarySortDirection) {
         memes.sortedByPreference(appSettings.librarySort, appSettings.librarySortDirection)
@@ -619,7 +634,10 @@ private fun MainTabsScreen(
     val albumWithOptions = albums.firstOrNull { it.id == albumOptionsId }
     val albumToRename = albums.firstOrNull { it.id == albumRenameId }
     val albumToDelete = albums.firstOrNull { it.id == albumDeleteId }
-    val failedIndexingCount = indexingStatuses.count { it.value == MediaIndexingStatus.Failed }
+    fun requestIndexing(ids: Collection<Long>, selectedOnly: Boolean = false) {
+        manualIndexingRequest = createManualIndexingRequest(ids, indexingStatuses, selectedOnly)
+    }
+    val processingEnabled = !manualIndexingInProgress && indexingProgress == null
     LaunchedEffect(openedAlbumId) {
         openedAlbumId?.let(libraryViewModel::openAlbum) ?: libraryViewModel.closeAlbum()
     }
@@ -650,6 +668,46 @@ private fun MainTabsScreen(
             }
         )
     }
+    manualIndexingRequest?.let { request ->
+        AlertDialog(
+            onDismissRequest = { manualIndexingRequest = null },
+            title = {
+                Text(stringResource(if (request.onlyFailed) {
+                    R.string.library_retry_failed_indexing_title
+                } else R.string.library_reprocess_all_title))
+            },
+            text = {
+                Text(stringResource(
+                    if (request.onlyFailed) R.string.library_retry_failed_indexing_message
+                    else R.string.library_reprocess_all_message,
+                    request.memeIds.size
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    manualIndexingRequest = null
+                    libraryViewModel.scheduleManualIndexing(
+                        memeIds = request.memeIds,
+                        onScheduled = { count ->
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.library_indexing_scheduled, count),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        onError = {
+                            Toast.makeText(context, R.string.library_indexing_schedule_error, Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }) { Text(stringResource(R.string.library_reprocess_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { manualIndexingRequest = null }) {
+                    Text(stringResource(R.string.cancel_button))
+                }
+            }
+        )
+    }
     if (openedId != null) {
         LaunchedEffect(openedId) { snackbar.currentSnackbarData?.dismiss() }
         val viewerMemes = when {
@@ -672,6 +730,7 @@ private fun MainTabsScreen(
         AlbumContentsScreen(
             title = openedAlbum.name,
             memes = albumMemes,
+            loading = albumMemesState.albumId != openedAlbum.id || albumMemesState.memes == null,
             indexingStatuses = indexingStatuses,
             onBack = {
                 openedAlbumId = null
@@ -685,7 +744,10 @@ private fun MainTabsScreen(
             onIndexingFailure = libraryViewModel::openIndexingFailure,
             onRemoveMemes = { memeIds ->
                 libraryViewModel.removeMemesFromAlbum(openedAlbum.id, memeIds)
-            }
+            },
+            onProcessAll = { requestIndexing(albumMemes.map(Meme::id)) },
+            onProcessSelected = { requestIndexing(it, selectedOnly = true) },
+            processingEnabled = processingEnabled
         )
         return
     }
@@ -703,7 +765,10 @@ private fun MainTabsScreen(
                 openedFromFavorites = false
                 openedId = meme.id
             },
-            onIndexingFailure = libraryViewModel::openIndexingFailure
+            onIndexingFailure = libraryViewModel::openIndexingFailure,
+            onProcessAll = { requestIndexing(systemAlbumMemes.map(Meme::id)) },
+            onProcessSelected = { requestIndexing(it, selectedOnly = true) },
+            processingEnabled = processingEnabled
         )
         return
     }
@@ -796,55 +861,6 @@ private fun MainTabsScreen(
             onDismiss = { albumDeleteId = null }
         )
     }
-    manualIndexingOnlyFailed?.let { onlyFailed ->
-        val affectedCount = if (onlyFailed) failedIndexingCount else memes.size
-        AlertDialog(
-            onDismissRequest = { manualIndexingOnlyFailed = null },
-            title = {
-                Text(
-                    stringResource(
-                        if (onlyFailed) {
-                            R.string.library_retry_failed_indexing_title
-                        } else {
-                            R.string.library_reprocess_all_title
-                        }
-                    )
-                )
-            },
-            text = {
-                Text(
-                    stringResource(
-                        if (onlyFailed) {
-                            R.string.library_retry_failed_indexing_message
-                        } else {
-                            R.string.library_reprocess_all_message
-                        },
-                        affectedCount
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    manualIndexingOnlyFailed = null
-                    libraryViewModel.scheduleManualIndexing(onlyFailed) { scheduledCount ->
-                        scope.launch {
-                            snackbar.showSnackbar(
-                                context.getString(
-                                    R.string.library_indexing_scheduled,
-                                    scheduledCount
-                                )
-                            )
-                        }
-                    }
-                }) { Text(stringResource(R.string.library_reprocess_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { manualIndexingOnlyFailed = null }) {
-                    Text(stringResource(R.string.cancel_button))
-                }
-            }
-        )
-    }
     if (albumPickerVisible) {
         AlbumPickerDialog(
             albums = albums,
@@ -858,6 +874,10 @@ private fun MainTabsScreen(
         )
     }
     BackHandler(enabled = selected.isNotEmpty()) { selected = emptySet() }
+    BackHandler(enabled = sortMenuExpanded || menuExpanded) {
+        sortMenuExpanded = false
+        menuExpanded = false
+    }
     if (confirmDelete) {
         DeleteMemesConfirmationDialog(
             onConfirm = {
@@ -905,17 +925,29 @@ private fun MainTabsScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(title = {}, actions = {
-                if (selected.isNotEmpty()) Text(
-                    stringResource(
-                        R.string.import_selected_count,
-                        selected.size
-                    ), Modifier.padding(end = 20.dp)
-                )
-                else {
+            CenterAlignedTopAppBar(title = {
+                if (selected.isNotEmpty()) {
+                    Text(stringResource(R.string.import_selected_count, selected.size))
+                }
+            }, navigationIcon = {
+                if (selected.isNotEmpty()) {
+                    CancelSelectionButton { selected = emptySet() }
+                }
+            }, actions = {
+                if (selected.isNotEmpty()) {
+                    IconButton(
+                        onClick = { requestIndexing(selected, selectedOnly = true) },
+                        enabled = processingEnabled
+                    ) {
+                        Icon(Icons.Default.Refresh, stringResource(R.string.library_reprocess))
+                    }
+                } else {
                     if (tabs[pagerState.currentPage] != MainTab.Albums) {
                         Box {
-                            IconButton(onClick = { sortMenuExpanded = true }) {
+                            IconButton(onClick = {
+                                sortMenuExpanded = !sortMenuExpanded
+                                if (sortMenuExpanded) menuExpanded = false
+                            }) {
                                 Icon(
                                     Icons.Default.FilterList,
                                     contentDescription = stringResource(R.string.library_sort)
@@ -923,58 +955,64 @@ private fun MainTabsScreen(
                             }
                             AnimatedDropdownMenu(
                                 expanded = sortMenuExpanded,
-                                onDismissRequest = {
-                                    sortMenuExpanded = false
-                                    sortMenuCloseAfterSelection = null
-                                }
+                                modifier = Modifier.widthIn(min = 240.dp),
+                                showContainer = false,
+                                allowOutsideInteraction = true,
+                                onDismissRequest = { sortMenuExpanded = false }
                             ) {
-                                LibrarySort.entries.forEach { sort ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Box(Modifier.size(24.dp)) {
-                                                    androidx.compose.animation.AnimatedVisibility(
-                                                        visible = sort == appSettings.librarySort,
-                                                        enter = fadeIn(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS)),
-                                                        exit = fadeOut(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS))
+                                LibrarySort.entries.forEachIndexed { index, sort ->
+                                    if (index > 0) Spacer(Modifier.height(8.dp))
+                                    StaggeredMenuItem(order = index, itemCount = LibrarySort.entries.size) {
+                                        FloatingMenuItemSurface(modifier = Modifier.heightIn(min = 56.dp)) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
-                                                        Icon(
-                                                            Icons.Default.Check,
-                                                            contentDescription = null
-                                                        )
-                                                    }
-                                                }
-                                                Box(Modifier.size(24.dp)) {
-                                                    androidx.compose.animation.AnimatedVisibility(
-                                                        visible = sort == appSettings.librarySort,
-                                                        enter = fadeIn(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS)),
-                                                        exit = fadeOut(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS))
-                                                    ) {
-                                                        SortDirectionIcon(
-                                                            direction = appSettings.librarySortDirection,
-                                                            onRotationFinished = {
-                                                                sortMenuExpanded = false
+                                                        Box(Modifier.size(24.dp)) {
+                                                            androidx.compose.animation.AnimatedVisibility(
+                                                                visible = sort == appSettings.librarySort,
+                                                                enter = fadeIn(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS)),
+                                                                exit = fadeOut(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS))
+                                                            ) {
+                                                                Icon(
+                                                                    Icons.Default.Check,
+                                                                    contentDescription = null
+                                                                )
                                                             }
+                                                        }
+                                                        Box(Modifier.size(24.dp)) {
+                                                            androidx.compose.animation.AnimatedVisibility(
+                                                                visible = sort == appSettings.librarySort,
+                                                                enter = fadeIn(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS)),
+                                                                exit = fadeOut(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS))
+                                                            ) {
+                                                                SortDirectionIcon(direction = appSettings.librarySortDirection)
+                                                            }
+                                                        }
+                                                        Text(
+                                                            text = stringResource(sort.label),
+                                                            modifier = Modifier.weight(1f).basicMarquee(iterations = Int.MAX_VALUE),
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            maxLines = 1,
+                                                            softWrap = false
                                                         )
                                                     }
-                                                }
-                                                Text(stringResource(sort.label))
-                                            }
-                                        },
-                                        onClick = {
-                                            if (sort == appSettings.librarySort) {
-                                                onLibrarySortDirectionSelected(
-                                                    appSettings.librarySortDirection.next()
-                                                )
-                                            } else {
-                                                sortMenuCloseAfterSelection = sort
-                                                onLibrarySortSelected(sort)
-                                            }
+                                                },
+                                                onClick = {
+                                                    if (sort == appSettings.librarySort) {
+                                                        onLibrarySortDirectionSelected(
+                                                            appSettings.librarySortDirection.next()
+                                                        )
+                                                    } else {
+                                                        onLibrarySortSelected(sort)
+                                                    }
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                                            )
                                         }
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -987,9 +1025,8 @@ private fun MainTabsScreen(
                     }
                     Box(contentAlignment = Alignment.Center) {
                         IconButton(
-                            onClick = { manualIndexingOnlyFailed = failedIndexingCount > 0 },
-                            enabled = memes.isNotEmpty() &&
-                                !manualIndexingInProgress && indexingProgress == null
+                            onClick = { requestIndexing(currentMemes.map(Meme::id)) },
+                            enabled = currentMemes.isNotEmpty() && processingEnabled
                         ) {
                             Icon(
                                 Icons.Default.Refresh,
@@ -1063,38 +1100,44 @@ private fun MainTabsScreen(
                     albumDialogVisible = true
                 }) { Icon(Icons.Default.Add, stringResource(R.string.albums_create)) }
             } else if (tabs[pagerState.currentPage] == MainTab.Home && selected.isEmpty()) {
+                val addIconRotation by animateFloatAsState(
+                    targetValue = if (menuExpanded) 45f else 0f,
+                    animationSpec = tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS),
+                    label = "importMenuIconRotation"
+                )
                 Box {
                     FloatingActionButton(onClick = {
                         menuExpanded = !menuExpanded
-                    }) { Icon(Icons.Default.Add, stringResource(R.string.library_add)) }
-                    AnimatedDropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.library_import_gallery)) },
-                            leadingIcon = { Icon(Icons.Default.PhotoLibrary, null) },
-                            onClick = {
-                                menuExpanded = false
-                                scope.launch {
-                                    delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.toLong())
-                                    galleryPicker.launch(
-                                        PickVisualMediaRequest(
-                                            ActivityResultContracts.PickVisualMedia.ImageAndVideo
-                                        )
-                                    )
-                                }
-                            })
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.library_import_files)) },
-                            leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
-                            onClick = {
-                                menuExpanded = false
-                                scope.launch {
-                                    delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.toLong())
-                                    filePicker.launch(arrayOf("image/*", "video/*"))
-                                }
-                            })
+                        if (menuExpanded) sortMenuExpanded = false
+                    }) {
+                        Icon(
+                            Icons.Default.Add,
+                            stringResource(if (menuExpanded) R.string.library_import_close_menu else R.string.library_add),
+                            modifier = Modifier.graphicsLayer { rotationZ = addIconRotation }
+                        )
                     }
+                    ImportSourceMenu(
+                        expanded = menuExpanded,
+                        onDismiss = { menuExpanded = false },
+                        onGallery = {
+                            menuExpanded = false
+                            scope.launch {
+                                delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.toLong())
+                                galleryPicker.launch(
+                                    PickVisualMediaRequest(
+                                        ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                                    )
+                                )
+                            }
+                        },
+                        onFiles = {
+                            menuExpanded = false
+                            scope.launch {
+                                delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.toLong())
+                                filePicker.launch(arrayOf("image/*", "video/*"))
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -1103,13 +1146,22 @@ private fun MainTabsScreen(
             state = pagerState,
             userScrollEnabled = selected.isEmpty(),
             modifier = Modifier.fillMaxSize().padding(padding)
+                .dismissOnSwipe(enabled = sortMenuExpanded || menuExpanded) {
+                    sortMenuExpanded = false
+                    menuExpanded = false
+                }
         ) { page ->
             val pageMemes = when (tabs[page]) {
                 MainTab.Home -> sortedMemes
                 MainTab.Favorites -> sortedMemes.filter { it.isFavorite }
                 MainTab.Albums -> emptyList()
             }
-            if (tabs[page] == MainTab.Albums) {
+            if (tabs[page] == MainTab.Albums && visibleSystemAlbums.isEmpty() && albums.isEmpty()) {
+                EmptyState(
+                    message = stringResource(R.string.albums_empty),
+                    style = MaterialTheme.typography.titleLarge
+                )
+            } else if (tabs[page] == MainTab.Albums) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(12.dp),
@@ -1211,21 +1263,15 @@ private fun MainTabsScreen(
                         }
                     }
                 }
-            } else Column(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    stringResource(tabs[page].message),
-                    style = MaterialTheme.typography.titleLarge
+            } else {
+                EmptyState(
+                    message = stringResource(tabs[page].message),
+                    style = MaterialTheme.typography.titleLarge,
+                    supportingText = if (tabs[page] == MainTab.Home) {
+                        stringResource(R.string.library_add_hint)
+                    } else null,
+                    supportingStyle = MaterialTheme.typography.bodyMedium
                 )
-                if (tabs[page] == MainTab.Home) {
-                    Text(
-                        stringResource(R.string.library_add_hint),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
             }
         }
     }

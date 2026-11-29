@@ -12,7 +12,14 @@ interface MediaIndexingRunDao {
     suspend fun insert(run: MediaIndexingRunEntity): Long
 
     @Query(
-        "SELECT * FROM media_indexing_runs ORDER BY startedAtMillis DESC, id DESC LIMIT :limit"
+        """
+        SELECT * FROM media_indexing_runs
+        WHERE finishedAtMillis IS NULL OR id IN (
+            SELECT id FROM media_indexing_runs WHERE finishedAtMillis IS NOT NULL
+            ORDER BY startedAtMillis DESC, id DESC LIMIT :limit
+        )
+        ORDER BY startedAtMillis DESC, id DESC
+        """
     )
     fun observeRecent(limit: Int): Flow<List<MediaIndexingRunEntity>>
 
@@ -78,10 +85,14 @@ interface MediaIndexingRunDao {
         WHERE finishedAtMillis IS NOT NULL
             AND id NOT IN (
                 SELECT id FROM media_indexing_runs
+                WHERE finishedAtMillis IS NOT NULL
                 ORDER BY startedAtMillis DESC, id DESC
                 LIMIT :limit
             )
         """
     )
     suspend fun pruneFinished(limit: Int)
+
+    @Query("DELETE FROM media_indexing_runs WHERE finishedAtMillis IS NOT NULL")
+    suspend fun clearFinished()
 }
