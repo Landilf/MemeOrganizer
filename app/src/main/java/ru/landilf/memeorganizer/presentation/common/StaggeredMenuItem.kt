@@ -10,6 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
+const val STAGGERED_ITEM_DURATION_MILLIS = 180
+const val STAGGERED_ITEM_DELAY_MILLIS = 55
+
 @Composable
 fun StaggeredMenuItem(
     order: Int,
@@ -21,8 +24,8 @@ fun StaggeredMenuItem(
     val progress by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
         animationSpec = tween(
-            durationMillis = 180,
-            delayMillis = (if (visible) order else itemCount - order - 1) * 55
+            durationMillis = STAGGERED_ITEM_DURATION_MILLIS,
+            delayMillis = (if (visible) order else itemCount - order - 1) * STAGGERED_ITEM_DELAY_MILLIS
         ),
         label = "dropdownItemProgress"
     )

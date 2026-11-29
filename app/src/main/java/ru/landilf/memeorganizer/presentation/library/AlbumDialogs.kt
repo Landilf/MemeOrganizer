@@ -15,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.R
@@ -32,8 +34,14 @@ fun AlbumNameDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    fun hideKeyboard() {
+        keyboard?.hide()
+        focusManager.clearFocus()
+    }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { hideKeyboard(); onDismiss() },
         title = { Text(stringResource(title)) },
         text = {
             Column {
@@ -54,12 +62,12 @@ fun AlbumNameDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(onClick = { if (name.isNotBlank()) hideKeyboard(); onConfirm() }) {
                 Text(stringResource(confirmLabel))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = { hideKeyboard(); onDismiss() }) {
                 Text(stringResource(R.string.cancel_button))
             }
         }

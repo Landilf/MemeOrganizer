@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
-import kotlinx.coroutines.delay
 
 const val DROPDOWN_MENU_ANIMATION_DURATION_MILLIS = 300
 internal val LocalDropdownMenuVisible = staticCompositionLocalOf { false }
@@ -48,7 +47,6 @@ fun AnimatedDropdownMenu(
             menuVisible = true
         } else if (popupExpanded) {
             menuVisible = false
-            delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.toLong())
             popupExpanded = false
         }
     }

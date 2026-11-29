@@ -28,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.R
@@ -45,11 +47,17 @@ fun SearchScreen(
     onMemeClick: (MemeSearchResult) -> Unit
 ) {
     val context = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    fun hideKeyboard() {
+        keyboard?.hide()
+        focusManager.clearFocus()
+    }
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(stringResource(R.string.search_title)) },
             navigationIcon = {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = { hideKeyboard(); onBack() }) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
                         stringResource(R.string.back_button)
@@ -114,7 +122,7 @@ fun SearchScreen(
                         ),
                         mimeType = result.meme.mimeType,
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f)
-                            .clickable { onMemeClick(result) }
+                            .clickable { hideKeyboard(); onMemeClick(result) }
                     )
                 }
             }

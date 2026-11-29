@@ -12,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -60,11 +62,15 @@ fun MemeDetailsEditorDialog(
     onSave: () -> Unit,
     onClose: () -> Unit
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     var input by rememberSaveable(editorKey) { mutableStateOf("") }
     var inputError by rememberSaveable(editorKey) { mutableStateOf(false) }
     var confirmClose by rememberSaveable(editorKey) { mutableStateOf(false) }
     fun close() {
         if (saving) return
+        keyboard?.hide()
+        focusManager.clearFocus()
         if (input.isNotBlank() || (original != null && MemeDetails(description, tags) != original)
         ) confirmClose = true else onClose()
     }
@@ -212,7 +218,13 @@ fun MemeDetailsEditorDialog(
                         enabled = !saving
                     ) { Text(stringResource(R.string.cancel_button)) }
                     TextButton(
-                        onClick = { if (input.isNotBlank()) inputError = true else onSave() },
+                        onClick = {
+                            if (input.isNotBlank()) inputError = true else {
+                                keyboard?.hide()
+                                focusManager.clearFocus()
+                                onSave()
+                            }
+                        },
                         enabled = !loading && !saving && original != null
                     ) { Text(stringResource(R.string.edit_save)) }
                 }
