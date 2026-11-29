@@ -18,7 +18,12 @@ import ru.landilf.memeorganizer.presentation.theme.MemeOrganizerTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ComponentGallery(initialDark: Boolean, onBack: () -> Unit, onEnableDeveloperMode: () -> Unit) {
+fun ComponentGallery(
+    initialDark: Boolean,
+    developerModeEnabled: Boolean,
+    onBack: () -> Unit,
+    onEnableDeveloperMode: () -> Unit
+) {
     var dark by rememberSaveable { mutableStateOf(initialDark) }
     var text by rememberSaveable { mutableStateOf("") }
     var checked by rememberSaveable { mutableStateOf(true) }
@@ -70,8 +75,13 @@ fun ComponentGallery(initialDark: Boolean, onBack: () -> Unit, onEnableDeveloper
                         tagTapCount++
                         if (tagTapCount >= 5) {
                             tagTapCount = 0
-                            onEnableDeveloperMode()
-                            Toast.makeText(context, R.string.developer_mode_enabled, Toast.LENGTH_SHORT).show()
+                            val message = if (developerModeEnabled) {
+                                R.string.developer_mode_already_enabled
+                            } else {
+                                onEnableDeveloperMode()
+                                R.string.developer_mode_enabled
+                            }
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                         }
                     },
                     label = { Text(stringResource(R.string.theme_preview_tag)) })

@@ -9,13 +9,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
+import android.app.Activity
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.activity.compose.BackHandler
@@ -30,6 +29,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.FilterList
@@ -50,6 +50,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,12 +60,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
-import ru.landilf.memeorganizer.BuildConfig
 import ru.landilf.memeorganizer.presentation.theme.MemeOrganizerTheme
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -97,6 +100,7 @@ import ru.landilf.memeorganizer.presentation.settings.ModelUpdateViewModel
 import ru.landilf.memeorganizer.presentation.settings.DeveloperScreen
 import ru.landilf.memeorganizer.presentation.settings.DeveloperViewModel
 import ru.landilf.memeorganizer.presentation.settings.AppSettingsViewModel
+import ru.landilf.memeorganizer.presentation.settings.ThemeSettingsSection
 import ru.landilf.memeorganizer.presentation.settings.LibraryBackupSection
 import ru.landilf.memeorganizer.presentation.settings.LibraryBackupViewModel
 import ru.landilf.memeorganizer.presentation.settings.AutomaticBackupSection
@@ -119,11 +123,19 @@ import ru.landilf.memeorganizer.presentation.indexing.createManualIndexingReques
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
+import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 
 private enum class MainTab(val title: Int, val icon: ImageVector, val message: Int) {
     Albums(R.string.navigation_albums, Icons.Default.Collections, R.string.albums_empty),
     Home(R.string.navigation_home, Icons.Default.Home, R.string.library_empty),
     Favorites(R.string.navigation_favorites, Icons.Default.Favorite, R.string.favorites_empty)
+}
+
+private enum class SettingsTab(@StringRes val title: Int) {
+    General(R.string.settings_tab_general),
+    Updates(R.string.settings_tab_updates),
+    Backup(R.string.settings_tab_backup),
+    Other(R.string.settings_tab_other)
 }
 
 private enum class SystemAlbum(@StringRes val title: Int) {
@@ -199,14 +211,36 @@ private fun SortDirectionIcon(
     Icon(
         imageVector = Icons.Default.ArrowDownward,
         contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
         modifier = Modifier.graphicsLayer { rotationZ = rotationDegrees.value }
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun AppRoot(sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emptyFlow()) {
+fun AppRoot(
+    sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emptyFlow(),
+    onFirstFrameReady: () -> Unit = {}
+) {
     val navController = rememberNavController()
+    val rootSettingsViewModel: AppSettingsViewModel = hiltViewModel()
+    val rootSettings = rootSettingsViewModel.loadedSettings.collectAsStateWithLifecycle().value ?: return
+    val systemDarkTheme = isSystemInDarkTheme()
+    val darkTheme = when (rootSettings.themeMode) {
+        ThemeMode.System -> systemDarkTheme
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+    val view = LocalView.current
+    SideEffect {
+        (view.context as? Activity)?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
+        onFirstFrameReady()
+    }
     val importViewModel: ImportViewModel = hiltViewModel()
     val importState by importViewModel.state.collectAsStateWithLifecycle()
     val modelUpdateViewModel: ModelUpdateViewModel = hiltViewModel()
@@ -220,7 +254,7 @@ fun AppRoot(sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emp
             navController.navigate("import") { launchSingleTop = true }
         }
     }
-    MemeOrganizerTheme {
+    MemeOrganizerTheme(darkTheme = darkTheme) {
         if (appUpdateState.downloadProgress != null || appUpdateState.downloadedApk != null ||
             appUpdateState.failureVisible ||
             (!modelUpdateState.checking && modelUpdateState.available == null && modelUpdateState.progress == null)
@@ -389,161 +423,208 @@ fun AppRoot(sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emp
                     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                         if (uri != null) modelViewModel.install(uri)
                     }
+                val settingsTabs = SettingsTab.entries
+                val settingsPager = rememberPagerState(pageCount = { settingsTabs.size })
+                val settingsScope = rememberCoroutineScope()
                 Scaffold(topBar = {
-                    TopAppBar(title = {}, navigationIcon = {
-                        IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back_button)
-                            )
-                        }
-                    })
-                }) { padding ->
-                    Column(
-                        modifier = Modifier.padding(padding).padding(24.dp)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        Text(
-                            stringResource(R.string.settings_app_updates),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                stringResource(R.string.settings_automatic_update_checks),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = appSettings.automaticUpdateChecksEnabled,
-                                onCheckedChange = appSettingsViewModel::setAutomaticUpdateChecksEnabled
-                            )
-                        }
-                        Text(stringResource(R.string.settings_automatic_update_checks_description))
-                        TextButton(
-                            onClick = { appUpdateViewModel.checkForUpdates() },
-                            enabled = !appUpdateState.checking && appUpdateState.downloadProgress == null
-                        ) { Text(stringResource(R.string.settings_app_check_update)) }
-                        val appUpdateNotice = when (appUpdateState.notice) {
-                            AppUpdateNotice.None -> null
-                            AppUpdateNotice.UpToDate -> R.string.settings_app_update_up_to_date
-                            AppUpdateNotice.Offline -> R.string.settings_model_update_offline
-                            AppUpdateNotice.Incompatible -> R.string.settings_app_update_incompatible
-                            AppUpdateNotice.PermissionDenied -> R.string.settings_app_update_permission_denied
-                            AppUpdateNotice.Error -> R.string.settings_app_update_error
-                        }
-                        if (appUpdateState.checking) Text(stringResource(R.string.settings_model_update_checking))
-                        if (appUpdateNotice != null) Text(stringResource(appUpdateNotice))
-                        HorizontalDivider(Modifier.padding(vertical = 16.dp))
-                        Text(
-                            stringResource(R.string.settings_text_model),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            stringResource(
-                                when (modelStatus) {
-                                    ModelStatus.Checking -> R.string.settings_model_checking
-                                    ModelStatus.NotInstalled -> R.string.settings_model_not_installed
-                                    ModelStatus.Installing -> R.string.settings_model_installing
-                                    ModelStatus.Installed -> R.string.settings_model_installed
-                                    ModelStatus.InsufficientStorage -> R.string.settings_model_storage_error
-                                    ModelStatus.Error -> R.string.settings_model_error
-                                }
-                            )
-                        )
-                        if (modelStatus == ModelStatus.Installing || modelStatus == ModelStatus.Checking) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                        }
-                        Button(
-                            onClick = {
-                                modelPicker.launch(
-                                    arrayOf(
-                                        "application/gzip",
-                                        "application/x-gzip",
-                                        "application/octet-stream",
-                                        "application/x-tar",
-                                        "*/*"
-                                    )
+                    Column {
+                        TopAppBar(title = {}, navigationIcon = {
+                            IconButton(onClick = { navController.popBackStack() }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.back_button)
                                 )
-                            },
-                            enabled = modelStatus != ModelStatus.Installing && modelStatus != ModelStatus.Checking
+                            }
+                        })
+                        ScrollableTabRow(
+                            selectedTabIndex = settingsPager.currentPage,
+                            edgePadding = 0.dp
                         ) {
-                            Text(stringResource(R.string.settings_model_choose))
-                        }
-                        TextButton(
-                            onClick = { modelUpdateViewModel.checkForUpdates() },
-                            enabled = !modelUpdateState.checking && modelUpdateState.progress == null
-                        ) {
-                            Text(stringResource(R.string.settings_model_check_update))
-                        }
-                        val updateNotice = when (modelUpdateState.notice) {
-                            ModelUpdateNotice.None -> null
-                            ModelUpdateNotice.UpToDate -> R.string.settings_model_update_up_to_date
-                            ModelUpdateNotice.Offline -> R.string.settings_model_update_offline
-                            ModelUpdateNotice.Installed -> R.string.settings_model_update_installed
-                            ModelUpdateNotice.InsufficientStorage -> R.string.settings_model_storage_error
-                            ModelUpdateNotice.Error -> R.string.settings_model_update_error
-                        }
-                        if (modelUpdateState.checking) Text(stringResource(R.string.settings_model_update_checking))
-                        if (updateNotice != null) Text(stringResource(updateNotice))
-                        HorizontalDivider(Modifier.padding(vertical = 16.dp))
-                        LibraryBackupSection(libraryBackupViewModel)
-                        HorizontalDivider(Modifier.padding(vertical = 16.dp))
-                        AutomaticBackupSection(automaticBackupViewModel)
-                        HorizontalDivider(Modifier.padding(vertical = 16.dp))
-                        Text(
-                            stringResource(R.string.settings_system_albums),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                stringResource(R.string.albums_recently_added),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = appSettings.showRecentlyAddedAlbum,
-                                onCheckedChange = appSettingsViewModel::setRecentlyAddedAlbumVisible
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                stringResource(R.string.albums_recently_used),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = appSettings.showRecentlyUsedAlbum,
-                                onCheckedChange = appSettingsViewModel::setRecentlyUsedAlbumVisible
-                            )
-                        }
-                        if (BuildConfig.DEBUG || appSettings.developerModeEnabled) {
-                            TextButton(onClick = { navController.navigate("developer") }) {
-                                Text(stringResource(R.string.settings_developer))
+                            settingsTabs.forEachIndexed { index, tab ->
+                                Tab(
+                                    selected = settingsPager.currentPage == index,
+                                    onClick = {
+                                        settingsScope.launch { settingsPager.animateScrollToPage(index) }
+                                    },
+                                    text = { Text(stringResource(tab.title)) }
+                                )
                             }
                         }
-                        TextButton(onClick = { navController.navigate("components") }) {
-                            Text(stringResource(R.string.settings_theme_components))
+                    }
+                }) { padding ->
+                    HorizontalPager(
+                        state = settingsPager,
+                        modifier = Modifier.fillMaxSize().padding(padding)
+                    ) { page ->
+                        Column(
+                            modifier = Modifier.fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(24.dp)
+                        ) {
+                            when (settingsTabs[page]) {
+                                SettingsTab.General -> {
+                                    ThemeSettingsSection(
+                                        selected = appSettings.themeMode,
+                                        onSelect = appSettingsViewModel::setThemeMode
+                                    )
+                                    HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                                    Text(
+                                        stringResource(R.string.settings_system_albums),
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.albums_recently_added),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Switch(
+                                            checked = appSettings.showRecentlyAddedAlbum,
+                                            onCheckedChange = appSettingsViewModel::setRecentlyAddedAlbumVisible
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.albums_recently_used),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Switch(
+                                            checked = appSettings.showRecentlyUsedAlbum,
+                                            onCheckedChange = appSettingsViewModel::setRecentlyUsedAlbumVisible
+                                        )
+                                    }
+                                }
+                                SettingsTab.Updates -> {
+                                    Text(
+                                        stringResource(R.string.settings_app_updates),
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.settings_automatic_update_checks),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Switch(
+                                            checked = appSettings.automaticUpdateChecksEnabled,
+                                            onCheckedChange = appSettingsViewModel::setAutomaticUpdateChecksEnabled
+                                        )
+                                    }
+                                    Text(stringResource(R.string.settings_automatic_update_checks_description))
+                                    TextButton(
+                                        onClick = { appUpdateViewModel.checkForUpdates() },
+                                        enabled = !appUpdateState.checking && appUpdateState.downloadProgress == null,
+                                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 10.dp)
+                                    ) { Text(stringResource(R.string.settings_app_check_update)) }
+                                    val appUpdateNotice = when (appUpdateState.notice) {
+                                        AppUpdateNotice.None -> null
+                                        AppUpdateNotice.UpToDate -> R.string.settings_app_update_up_to_date
+                                        AppUpdateNotice.Offline -> R.string.settings_model_update_offline
+                                        AppUpdateNotice.Incompatible -> R.string.settings_app_update_incompatible
+                                        AppUpdateNotice.PermissionDenied -> R.string.settings_app_update_permission_denied
+                                        AppUpdateNotice.Error -> R.string.settings_app_update_error
+                                    }
+                                    if (appUpdateState.checking) Text(stringResource(R.string.settings_model_update_checking))
+                                    if (appUpdateNotice != null) Text(stringResource(appUpdateNotice))
+                                    HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                                    Text(
+                                        stringResource(R.string.settings_text_model),
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        stringResource(
+                                            when (modelStatus) {
+                                                ModelStatus.Checking -> R.string.settings_model_checking
+                                                ModelStatus.NotInstalled -> R.string.settings_model_not_installed
+                                                ModelStatus.Installing -> R.string.settings_model_installing
+                                                ModelStatus.Installed -> R.string.settings_model_installed
+                                                ModelStatus.InsufficientStorage -> R.string.settings_model_storage_error
+                                                ModelStatus.Error -> R.string.settings_model_error
+                                            }
+                                        )
+                                    )
+                                    if (modelStatus == ModelStatus.Installing || modelStatus == ModelStatus.Checking) {
+                                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                                    }
+                                    Button(
+                                        onClick = {
+                                            modelPicker.launch(
+                                                arrayOf(
+                                                    "application/gzip",
+                                                    "application/x-gzip",
+                                                    "application/octet-stream",
+                                                    "application/x-tar",
+                                                    "*/*"
+                                                )
+                                            )
+                                        },
+                                        enabled = modelStatus != ModelStatus.Installing && modelStatus != ModelStatus.Checking
+                                    ) {
+                                        Text(stringResource(R.string.settings_model_choose))
+                                    }
+                                    TextButton(
+                                        onClick = { modelUpdateViewModel.checkForUpdates() },
+                                        enabled = !modelUpdateState.checking && modelUpdateState.progress == null,
+                                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(stringResource(R.string.settings_model_check_update))
+                                    }
+                                    val updateNotice = when (modelUpdateState.notice) {
+                                        ModelUpdateNotice.None -> null
+                                        ModelUpdateNotice.UpToDate -> R.string.settings_model_update_up_to_date
+                                        ModelUpdateNotice.Offline -> R.string.settings_model_update_offline
+                                        ModelUpdateNotice.Installed -> R.string.settings_model_update_installed
+                                        ModelUpdateNotice.InsufficientStorage -> R.string.settings_model_storage_error
+                                        ModelUpdateNotice.Error -> R.string.settings_model_update_error
+                                    }
+                                    if (modelUpdateState.checking) Text(stringResource(R.string.settings_model_update_checking))
+                                    if (updateNotice != null) Text(stringResource(updateNotice))
+                                }
+                                SettingsTab.Backup -> {
+                                    LibraryBackupSection(libraryBackupViewModel)
+                                    HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                                    AutomaticBackupSection(automaticBackupViewModel)
+                                }
+                                SettingsTab.Other -> {
+                                    if (appSettings.developerModeEnabled) {
+                                        TextButton(onClick = { navController.navigate("developer") }) {
+                                            Text(stringResource(R.string.settings_developer))
+                                        }
+                                    }
+                                    TextButton(onClick = { navController.navigate("components") }) {
+                                        Text(stringResource(R.string.settings_theme_components))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
             composable("components") {
-                val appSettingsViewModel: AppSettingsViewModel = hiltViewModel()
                 ComponentGallery(
-                    initialDark = isSystemInDarkTheme(),
+                    initialDark = darkTheme,
+                    developerModeEnabled = rootSettings.developerModeEnabled,
                     onBack = { navController.popBackStack() },
-                    onEnableDeveloperMode = appSettingsViewModel::enableDeveloperMode
+                    onEnableDeveloperMode = rootSettingsViewModel::enableDeveloperMode
                 )
             }
             composable("developer") {
                 val developerViewModel: DeveloperViewModel = hiltViewModel()
-                DeveloperScreen(developerViewModel) { navController.popBackStack() }
+                DeveloperScreen(
+                    viewModel = developerViewModel,
+                    onDisableDeveloperMode = {
+                        rootSettingsViewModel.disableDeveloperMode()
+                        navController.popBackStack()
+                    },
+                    onBack = { navController.popBackStack() }
+                )
             }
             composable("import") {
                 ImportScreen(importState, importViewModel, onClose = {
@@ -551,6 +632,53 @@ fun AppRoot(sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emp
                         navController.popBackStack("library", inclusive = false)
                     }
                 })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AlbumGridItem(
+    name: String,
+    cover: Meme?,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
+    val context = LocalContext.current
+    Card(
+        modifier = Modifier.fillMaxWidth().combinedClickable(
+            onClick = onClick,
+            onLongClick = onLongClick
+        )
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
+            if (cover != null) {
+                MediaThumbnail(
+                    uri = Uri.fromFile(File(context.filesDir, "memes/${cover.storedFileName}")),
+                    mimeType = cover.mimeType,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    Icons.Default.Collections,
+                    contentDescription = null,
+                    modifier = Modifier.align(Alignment.Center).size(48.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            Surface(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -726,52 +854,6 @@ private fun MainTabsScreen(
         )
         return
     }
-    if (openedAlbum != null) {
-        AlbumContentsScreen(
-            title = openedAlbum.name,
-            memes = albumMemes,
-            loading = albumMemesState.albumId != openedAlbum.id || albumMemesState.memes == null,
-            indexingStatuses = indexingStatuses,
-            onBack = {
-                openedAlbumId = null
-                openedFromAlbum = false
-            },
-            onMemeClick = { meme ->
-                openedFromAlbum = true
-                openedFromFavorites = false
-                openedId = meme.id
-            },
-            onIndexingFailure = libraryViewModel::openIndexingFailure,
-            onRemoveMemes = { memeIds ->
-                libraryViewModel.removeMemesFromAlbum(openedAlbum.id, memeIds)
-            },
-            onProcessAll = { requestIndexing(albumMemes.map(Meme::id)) },
-            onProcessSelected = { requestIndexing(it, selectedOnly = true) },
-            processingEnabled = processingEnabled
-        )
-        return
-    }
-    if (openedSystemAlbum != null) {
-        AlbumContentsScreen(
-            title = stringResource(openedSystemAlbum!!.title),
-            memes = systemAlbumMemes,
-            indexingStatuses = indexingStatuses,
-            onBack = {
-                openedSystemAlbum = null
-                openedFromAlbum = false
-            },
-            onMemeClick = { meme ->
-                openedFromAlbum = false
-                openedFromFavorites = false
-                openedId = meme.id
-            },
-            onIndexingFailure = libraryViewModel::openIndexingFailure,
-            onProcessAll = { requestIndexing(systemAlbumMemes.map(Meme::id)) },
-            onProcessSelected = { requestIndexing(it, selectedOnly = true) },
-            processingEnabled = processingEnabled
-        )
-        return
-    }
     if (albumDialogVisible) {
         val errorText = when (albumCreationError) {
             AlbumNameError.EmptyName -> R.string.albums_create_error_empty
@@ -801,25 +883,66 @@ private fun MainTabsScreen(
         )
     }
     if (albumWithOptions != null) {
-        AlertDialog(
-            onDismissRequest = { albumOptionsId = null },
-            title = { Text(stringResource(R.string.albums_manage)) },
-            text = { Text(albumWithOptions.name) },
-            confirmButton = {
-                TextButton(onClick = {
-                    renamedAlbumName = albumWithOptions.name
-                    libraryViewModel.clearAlbumRenameError()
-                    albumRenameId = albumWithOptions.id
-                    albumOptionsId = null
-                }) { Text(stringResource(R.string.albums_rename)) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    albumDeleteId = albumWithOptions.id
-                    albumOptionsId = null
-                }) { Text(stringResource(R.string.albums_delete)) }
+        Dialog(onDismissRequest = { albumOptionsId = null }) {
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Column(Modifier.fillMaxWidth().padding(24.dp)) {
+                    Text(
+                        text = stringResource(R.string.albums_manage),
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        text = albumWithOptions.name,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    TextButton(
+                        onClick = {
+                            renamedAlbumName = albumWithOptions.name
+                            libraryViewModel.clearAlbumRenameError()
+                            albumRenameId = albumWithOptions.id
+                            albumOptionsId = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = null)
+                            Text(stringResource(R.string.albums_rename))
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            albumDeleteId = albumWithOptions.id
+                            albumOptionsId = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = null)
+                            Text(stringResource(R.string.albums_delete))
+                        }
+                    }
+                }
             }
-        )
+        }
     }
     if (albumToRename != null) {
         val errorText = when (albumRenameError) {
@@ -860,6 +983,53 @@ private fun MainTabsScreen(
             },
             onDismiss = { albumDeleteId = null }
         )
+    }
+    if (openedAlbum != null) {
+        AlbumContentsScreen(
+            title = openedAlbum.name,
+            memes = albumMemes,
+            loading = albumMemesState.albumId != openedAlbum.id || albumMemesState.memes == null,
+            indexingStatuses = indexingStatuses,
+            onBack = {
+                openedAlbumId = null
+                openedFromAlbum = false
+            },
+            onMemeClick = { meme ->
+                openedFromAlbum = true
+                openedFromFavorites = false
+                openedId = meme.id
+            },
+            onIndexingFailure = libraryViewModel::openIndexingFailure,
+            onManageAlbum = { albumOptionsId = openedAlbum.id },
+            onRemoveMemes = { memeIds ->
+                libraryViewModel.removeMemesFromAlbum(openedAlbum.id, memeIds)
+            },
+            onProcessAll = { requestIndexing(albumMemes.map(Meme::id)) },
+            onProcessSelected = { requestIndexing(it, selectedOnly = true) },
+            processingEnabled = processingEnabled
+        )
+        return
+    }
+    if (openedSystemAlbum != null) {
+        AlbumContentsScreen(
+            title = stringResource(openedSystemAlbum!!.title),
+            memes = systemAlbumMemes,
+            indexingStatuses = indexingStatuses,
+            onBack = {
+                openedSystemAlbum = null
+                openedFromAlbum = false
+            },
+            onMemeClick = { meme ->
+                openedFromAlbum = false
+                openedFromFavorites = false
+                openedId = meme.id
+            },
+            onIndexingFailure = libraryViewModel::openIndexingFailure,
+            onProcessAll = { requestIndexing(systemAlbumMemes.map(Meme::id)) },
+            onProcessSelected = { requestIndexing(it, selectedOnly = true) },
+            processingEnabled = processingEnabled
+        )
+        return
     }
     if (albumPickerVisible) {
         AlbumPickerDialog(
@@ -925,7 +1095,10 @@ private fun MainTabsScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            CenterAlignedTopAppBar(title = {
+            CenterAlignedTopAppBar(colors = TopAppBarDefaults.topAppBarColors(
+                navigationIconContentColor = MaterialTheme.colorScheme.primary,
+                actionIconContentColor = MaterialTheme.colorScheme.primary
+            ), title = {
                 if (selected.isNotEmpty()) {
                     Text(stringResource(R.string.import_selected_count, selected.size))
                 }
@@ -978,7 +1151,8 @@ private fun MainTabsScreen(
                                                             ) {
                                                                 Icon(
                                                                     Icons.Default.Check,
-                                                                    contentDescription = null
+                                                                    contentDescription = null,
+                                                                    tint = MaterialTheme.colorScheme.primary
                                                                 )
                                                             }
                                                         }
@@ -1087,7 +1261,14 @@ private fun MainTabsScreen(
                         selected = pagerState.currentPage == index,
                         onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
                         icon = { Icon(tab.icon, contentDescription = null) },
-                        label = { Text(stringResource(tab.title)) }
+                        label = { Text(stringResource(tab.title)) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = MaterialTheme.colorScheme.primary,
+                            unselectedTextColor = MaterialTheme.colorScheme.primary
+                        )
                     )
                 }
             }
@@ -1162,51 +1343,39 @@ private fun MainTabsScreen(
                     style = MaterialTheme.typography.titleLarge
                 )
             } else if (tabs[page] == MainTab.Albums) {
-                LazyColumn(
+                val memesById = remember(memes) { memes.associateBy(Meme::id) }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    lazyItems(visibleSystemAlbums, key = { it.name }) { album ->
-                        Card(
-                            Modifier.fillMaxWidth().combinedClickable(
-                                onClick = {
-                                    openedSystemAlbum = album
-                                    openedAlbumId = null
-                                }
-                            )
-                        ) {
-                            Text(
-                                text = stringResource(album.title),
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(16.dp)
-                            )
+                    items(visibleSystemAlbums, key = { "system_${it.name}" }) { album ->
+                        val cover = when (album) {
+                            SystemAlbum.RecentlyAdded -> memes
+                                .filter { it.addedAt.toEpochMilli() >= recentStartMillis }
+                                .maxByOrNull { it.addedAt }
+                            SystemAlbum.RecentlyUsed -> memes
+                                .filter { (it.lastUsedAt?.toEpochMilli() ?: 0L) >= recentStartMillis }
+                                .maxByOrNull { it.lastUsedAt ?: java.time.Instant.MIN }
                         }
-                    }
-                    lazyItems(albums, key = { it.id }) { album ->
-                        Card(
-                            Modifier.fillMaxWidth().combinedClickable(
-                                onClick = { openedAlbumId = album.id },
-                                onLongClick = { albumOptionsId = album.id }
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = album.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.weight(1f).padding(16.dp)
-                                )
-                                IconButton(onClick = { albumOptionsId = album.id }) {
-                                    Icon(
-                                        imageVector = Icons.Default.MoreVert,
-                                        contentDescription = stringResource(R.string.albums_manage)
-                                    )
-                                }
+                        AlbumGridItem(
+                            name = stringResource(album.title),
+                            cover = cover,
+                            onClick = {
+                                openedSystemAlbum = album
+                                openedAlbumId = null
                             }
-                        }
+                        )
+                    }
+                    items(albums, key = { "album_${it.id}" }) { album ->
+                        AlbumGridItem(
+                            name = album.name,
+                            cover = album.coverMemeId?.let(memesById::get),
+                            onClick = { openedAlbumId = album.id },
+                            onLongClick = { albumOptionsId = album.id }
+                        )
                     }
                 }
             } else if (pageMemes.isNotEmpty()) {

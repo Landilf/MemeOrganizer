@@ -170,6 +170,10 @@ fun LibraryViewer(
                 TopAppBar(
                     modifier = Modifier.align(Alignment.TopCenter),
                     windowInsets = WindowInsets(0, 0, 0, 0),
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        navigationIconContentColor = MaterialTheme.colorScheme.primary,
+                        actionIconContentColor = MaterialTheme.colorScheme.primary
+                    ),
                     title = {},
                     navigationIcon = {
                         IconButton(onClick = onBack) {
@@ -190,7 +194,8 @@ fun LibraryViewer(
                     })
                 BottomAppBar(
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    windowInsets = WindowInsets(0, 0, 0, 0)
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    contentColor = MaterialTheme.colorScheme.primary
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         IconButton(onClick = {

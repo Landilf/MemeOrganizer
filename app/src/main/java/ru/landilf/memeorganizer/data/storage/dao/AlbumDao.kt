@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.data.storage.dao
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -10,16 +11,26 @@ import ru.landilf.memeorganizer.data.storage.entities.album.AlbumMemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 
 data class AlbumMemeSnapshot(val albumId: Long, val memeId: Long)
+data class AlbumWithCover(@Embedded val album: AlbumEntity, val coverMemeId: Long?)
 
 @Dao
 interface AlbumDao {
-    @Query("SELECT * FROM albums ORDER BY createdAtMillis DESC, id DESC")
-    fun observeAlbums(): Flow<List<AlbumEntity>>
+    @Query(
+        """
+        SELECT albums.*, (
+            SELECT memeId FROM album_memes
+            WHERE albumId = albums.id
+            ORDER BY rowid DESC LIMIT 1
+        ) AS coverMemeId
+        FROM albums ORDER BY createdAtMillis DESC, id DESC
+        """
+    )
+    fun observeAlbums(): Flow<List<AlbumWithCover>>
 
     @Query("SELECT * FROM albums ORDER BY id")
     suspend fun getAll(): List<AlbumEntity>
 
-    @Query("SELECT albumId, memeId FROM album_memes ORDER BY albumId, memeId")
+    @Query("SELECT albumId, memeId FROM album_memes ORDER BY albumId, rowid")
     suspend fun getAllMemeLinks(): List<AlbumMemeSnapshot>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)

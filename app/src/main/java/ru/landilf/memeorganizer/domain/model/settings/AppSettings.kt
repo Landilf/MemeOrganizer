@@ -11,6 +11,12 @@ enum class SortDirection {
     Ascending
 }
 
+enum class ThemeMode {
+    System,
+    Light,
+    Dark
+}
+
 enum class AutomaticBackupPeriod(val days: Long) {
     Every3Days(3),
     Weekly(7),
@@ -18,6 +24,7 @@ enum class AutomaticBackupPeriod(val days: Long) {
 }
 
 data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.System,
     val librarySort: LibrarySort = LibrarySort.AddedAt,
     val librarySortDirection: SortDirection = SortDirection.Descending,
     val showRecentlyAddedAlbum: Boolean = true,

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -31,6 +32,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +65,7 @@ fun AlbumContentsScreen(
     onRemoveMemes: ((Set<Long>) -> Unit)? = null,
     onProcessAll: (() -> Unit)? = null,
     onProcessSelected: ((Set<Long>) -> Unit)? = null,
+    onManageAlbum: (() -> Unit)? = null,
     processingEnabled: Boolean = true
 ) {
     val context = LocalContext.current
@@ -75,6 +78,10 @@ fun AlbumContentsScreen(
             if (selected.isNotEmpty()) {
                 CenterAlignedTopAppBar(
                     title = { Text(stringResource(R.string.import_selected_count, selected.size)) },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        navigationIconContentColor = MaterialTheme.colorScheme.primary,
+                        actionIconContentColor = MaterialTheme.colorScheme.primary
+                    ),
                     navigationIcon = { CancelSelectionButton { selected = emptySet() } },
                     actions = {
                         if (onProcessSelected != null) {
@@ -89,6 +96,10 @@ fun AlbumContentsScreen(
                 )
             } else TopAppBar(
                 title = { Text(title) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    navigationIconContentColor = MaterialTheme.colorScheme.primary,
+                    actionIconContentColor = MaterialTheme.colorScheme.primary
+                ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -98,6 +109,11 @@ fun AlbumContentsScreen(
                     }
                 },
                 actions = {
+                    if (onManageAlbum != null) {
+                        IconButton(onClick = onManageAlbum) {
+                            Icon(Icons.Default.MoreVert, stringResource(R.string.albums_manage))
+                        }
+                    }
                     if (onProcessAll != null) {
                         IconButton(
                             onClick = onProcessAll,

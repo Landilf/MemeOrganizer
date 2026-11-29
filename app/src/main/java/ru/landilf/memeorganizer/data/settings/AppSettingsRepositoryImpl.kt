@@ -14,6 +14,7 @@ import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
+import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,6 +27,9 @@ class AppSettingsRepositoryImpl @Inject constructor(
 ) : AppSettingsRepository {
     override fun observeSettings(): Flow<AppSettings> = context.appSettingsDataStore.data.map { values ->
         AppSettings(
+            themeMode = values[THEME_MODE]
+                ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
+                ?: ThemeMode.System,
             librarySort = values[LIBRARY_SORT]
                 ?.let { name -> LibrarySort.entries.firstOrNull { it.name == name } }
                 ?: LibrarySort.AddedAt,
@@ -46,6 +50,10 @@ class AppSettingsRepositoryImpl @Inject constructor(
             automaticBackupLastSuccessAtMillis = values[AUTOMATIC_BACKUP_LAST_SUCCESS],
             automaticBackupLastError = values[AUTOMATIC_BACKUP_LAST_ERROR]
         )
+    }
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        context.appSettingsDataStore.edit { it[THEME_MODE] = mode.name }
     }
 
     override suspend fun setLibrarySort(sort: LibrarySort) {
@@ -116,6 +124,7 @@ class AppSettingsRepositoryImpl @Inject constructor(
 
     private companion object {
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val LIBRARY_SORT_DIRECTION = stringPreferencesKey("library_sort_direction")
         val SHOW_RECENTLY_ADDED = booleanPreferencesKey("show_recently_added_album")
         val SHOW_RECENTLY_USED = booleanPreferencesKey("show_recently_used_album")

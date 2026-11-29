@@ -15,10 +15,20 @@
     <string name="navigation_favorites">Избранное</string>
 
     <string name="settings_open">Настройки</string>
+    <string name="settings_tab_general">Общие</string>
+    <string name="settings_tab_updates">Обновление</string>
+    <string name="settings_tab_backup">Резервные копии</string>
+    <string name="settings_tab_other">Прочее</string>
     <string name="settings_empty">Настройки появятся позже</string>
     <string name="settings_theme_components">Посмотреть элементы темы</string>
     <string name="settings_developer">Для разработчиков</string>
+    <string name="settings_theme_title">Тема</string>
+    <string name="settings_theme_system">Системная</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="settings_theme_dark">Тёмная</string>
     <string name="developer_mode_enabled">Режим разработчика включён</string>
+    <string name="developer_mode_already_enabled">Режим разработчика уже включён</string>
+    <string name="developer_mode_disable">Отключить режим разработчика</string>
     <string name="settings_system_albums">Системные альбомы</string>
 
     <string name="library_add">Добавить мемы</string>

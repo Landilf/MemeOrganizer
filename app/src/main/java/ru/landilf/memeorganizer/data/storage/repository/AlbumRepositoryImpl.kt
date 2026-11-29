@@ -16,7 +16,9 @@ class AlbumRepositoryImpl @Inject constructor(
     private val memeMapper: MemeStorageMapper
 ) : AlbumRepository {
     override fun observeAlbums() = albumDao.observeAlbums().map { albums ->
-        albums.map(mapper::toDomain)
+        albums.map { album ->
+            mapper.toDomain(album.album).copy(coverMemeId = album.coverMemeId)
+        }
     }
 
     override suspend fun create(name: String): Boolean = albumDao.insert(

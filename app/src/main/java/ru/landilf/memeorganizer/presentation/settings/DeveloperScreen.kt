@@ -49,7 +49,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
+fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val status by viewModel.status.collectAsStateWithLifecycle()
     val reindexedCount by viewModel.reindexedCount.collectAsStateWithLifecycle()
@@ -144,6 +144,10 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
                 .padding(24.dp)
                 .verticalScroll(rememberScrollState())
         ) {
+            OutlinedButton(
+                onClick = onDisableDeveloperMode,
+                modifier = Modifier.padding(bottom = 16.dp)
+            ) { Text(stringResource(R.string.developer_mode_disable)) }
             Text(
                 stringResource(R.string.developer_indexing_parallelism, parallelism.roundToInt()),
                 style = MaterialTheme.typography.titleMedium

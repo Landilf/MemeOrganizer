@@ -4,11 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
+import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import javax.inject.Inject
 
@@ -18,6 +20,12 @@ class AppSettingsViewModel @Inject constructor(
 ) : ViewModel() {
     val settings = repository.observeSettings()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+    val loadedSettings: StateFlow<AppSettings?> = repository.observeSettings()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { repository.setThemeMode(mode) }
+    }
 
     fun setLibrarySort(sort: LibrarySort) {
         viewModelScope.launch { repository.setLibrarySort(sort) }
@@ -41,5 +49,9 @@ class AppSettingsViewModel @Inject constructor(
 
     fun enableDeveloperMode() {
         viewModelScope.launch { repository.setDeveloperModeEnabled(true) }
+    }
+
+    fun disableDeveloperMode() {
+        viewModelScope.launch { repository.setDeveloperModeEnabled(false) }
     }
 }

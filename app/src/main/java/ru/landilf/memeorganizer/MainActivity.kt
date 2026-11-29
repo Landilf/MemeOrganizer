@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.ViewTreeObserver
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -27,7 +28,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         publishSharedMedia(intent)
-        setContent { AppRoot(sharedMediaSources.asSharedFlow()) }
+        var firstFrameReady = false
+        val contentView = window.decorView
+        contentView.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (firstFrameReady) {
+                    contentView.viewTreeObserver.removeOnPreDrawListener(this)
+                }
+                return firstFrameReady
+            }
+        })
+        setContent {
+            AppRoot(sharedMediaSources.asSharedFlow()) { firstFrameReady = true }
+        }
         if (
             savedInstanceState == null &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

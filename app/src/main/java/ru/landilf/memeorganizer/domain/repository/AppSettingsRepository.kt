@@ -5,9 +5,11 @@ import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
+import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 
 interface AppSettingsRepository {
     fun observeSettings(): Flow<AppSettings>
+    suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setLibrarySort(sort: LibrarySort)
     suspend fun setLibrarySortDirection(direction: SortDirection)
     suspend fun setRecentlyAddedAlbumVisible(visible: Boolean)

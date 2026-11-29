@@ -6,7 +6,8 @@ import java.util.Locale
 data class Album(
     val id: Long,
     val name: String,
-    val createdAt: Instant
+    val createdAt: Instant,
+    val coverMemeId: Long? = null
 )
 
 object AlbumNameRules {
