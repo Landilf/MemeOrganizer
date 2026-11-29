@@ -1,7 +1,7 @@
 package ru.landilf.memeorganizer.presentation.common
 
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -66,18 +66,27 @@ fun MediaIndexingBadge(
         contentColor = appearance.contentColor,
         shape = MaterialTheme.shapes.small
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        if (status == MediaIndexingStatus.Failed) {
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = appearance.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = stringResource(appearance.label),
+                    modifier = Modifier.padding(start = 4.dp),
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        } else {
             Icon(
                 imageVector = appearance.icon,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp).padding(end = 3.dp)
-            )
-            Text(
-                text = stringResource(appearance.label),
-                style = MaterialTheme.typography.labelSmall
+                contentDescription = stringResource(appearance.label),
+                modifier = Modifier.padding(4.dp).size(16.dp)
             )
         }
     }

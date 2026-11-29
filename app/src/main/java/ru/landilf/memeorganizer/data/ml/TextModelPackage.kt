@@ -5,11 +5,14 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
+class IncompatibleModelException : IllegalArgumentException("Model is incompatible with this app version")
+
 data class ModelPackageComponent(
     val name: String,
     val modelFile: File,
     val runtime: String,
-    val auxiliaryFiles: Map<String, File>
+    val auxiliaryFiles: Map<String, File>,
+    val architecture: String? = null
 )
 
 data class TextModelPackage(
@@ -28,10 +31,23 @@ data class TextModelPackage(
 ) {
     companion object {
         /** Validates an already extracted package. This does not extract untrusted archives. */
-        fun load(directory: File): TextModelPackage {
+        fun load(directory: File, appVersionCode: Long? = null): TextModelPackage {
             val root = directory.canonicalFile
             val manifest = JSONObject(File(root, "preset_manifest.json").readText())
-            require(manifest.getString("schema_version") == "1.1.0") { "Unsupported manifest version" }
+            val schemaVersion = manifest.getString("schema_version")
+            require(schemaVersion in setOf("1.1.0", "1.2.0")) { "Unsupported manifest version" }
+            if (schemaVersion == "1.2.0") {
+                val compatibility = manifest.getJSONObject("compatibility")
+                val minVersion = compatibility.getLong("min_app_version_code")
+                val maxVersion = if (compatibility.isNull("max_app_version_code")) null
+                else compatibility.getLong("max_app_version_code")
+                require(minVersion > 0 && (maxVersion == null || maxVersion >= minVersion)) {
+                    "Invalid app version range"
+                }
+                if (appVersionCode != null &&
+                    (appVersionCode < minVersion || (maxVersion != null && appVersionCode > maxVersion))
+                ) throw IncompatibleModelException()
+            }
             require(manifest.getString("component") == "text_encoder") { "Expected text encoder" }
             fun asset(path: String): File {
                 val file = File(root, path).canonicalFile
@@ -66,6 +82,9 @@ data class TextModelPackage(
             val releaseTag = manifest.getString("release_tag")
             require(RELEASE_TAG.matches(releaseTag)) { "Invalid release tag" }
             val components = loadComponents(manifest.optJSONArray("components"), ::asset)
+            components["ocr_det"]?.let { detector ->
+                if (detector.architecture != "yolo11n-text") throw IncompatibleModelException()
+            }
             components[TEXT_ENCODER_COMPONENT]?.let { component ->
                 require(component.modelFile == model && component.runtime == ONNX_RUNTIME) {
                     "Invalid text encoder component"
@@ -91,8 +110,7 @@ data class TextModelPackage(
             json: JSONArray?,
             asset: (String) -> File
         ): Map<String, ModelPackageComponent> {
-            if (json == null) return emptyMap()
-            require(json.length() > 0) { "Model components must not be empty" }
+            if (json == null || json.length() == 0) return emptyMap()
             val components = buildMap {
                 repeat(json.length()) { index ->
                     val component = json.getJSONObject(index)
@@ -118,7 +136,9 @@ data class TextModelPackage(
                             }
                         }
                         .orEmpty()
-                    put(name, ModelPackageComponent(name, model, runtime, auxiliaryFiles))
+                    val architecture = component.getJSONObject("preprocessing")
+                        .optString("architecture").takeIf(String::isNotBlank)
+                    put(name, ModelPackageComponent(name, model, runtime, auxiliaryFiles, architecture))
                 }
             }
             require(components.keys == SUPPORTED_COMPONENTS) { "Incomplete multimodal package" }

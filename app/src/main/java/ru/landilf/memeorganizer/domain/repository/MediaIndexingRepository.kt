@@ -44,6 +44,9 @@ interface MediaIndexingRepository {
     /** Observes the current and recent background-processing runs. */
     fun observeRuns(): Flow<List<MediaIndexingRun>>
 
+    /** Removes completed and cancelled runs while preserving the active queue. */
+    suspend fun clearFinishedRuns()
+
     /** Whether scheduling is currently paused by the user. */
     fun observeQueuePaused(): Flow<Boolean>
 }

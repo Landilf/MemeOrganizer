@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
@@ -16,9 +17,10 @@ import ru.landilf.memeorganizer.data.ml.ModelRelease
 import ru.landilf.memeorganizer.data.ml.ModelUpdateCheck
 import ru.landilf.memeorganizer.data.ml.ModelUpdateOfflineException
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
+import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import javax.inject.Inject
 
-enum class ModelUpdateNotice { None, UpToDate, Offline, Installed, InsufficientStorage, Error }
+enum class ModelUpdateNotice { None, UpToDate, Offline, RateLimited, Installed, InsufficientStorage, Incompatible, Error }
 
 data class ModelUpdateUiState(
     val checking: Boolean = false,
@@ -30,14 +32,19 @@ data class ModelUpdateUiState(
 @HiltViewModel
 class ModelUpdateViewModel @Inject constructor(
     private val updater: GitHubModelUpdater,
-    private val mediaIndexingRepository: MediaIndexingRepository
+    private val mediaIndexingRepository: MediaIndexingRepository,
+    private val settingsRepository: AppSettingsRepository
 ) :
     ViewModel() {
     private val _state = MutableStateFlow(ModelUpdateUiState())
     val state = _state.asStateFlow()
 
     init {
-        checkForUpdates(manual = false)
+        viewModelScope.launch {
+            if (settingsRepository.observeSettings().first().automaticUpdateChecksEnabled) {
+                checkForUpdates(manual = false)
+            }
+        }
     }
 
     fun checkForUpdates(manual: Boolean = true) {
@@ -45,7 +52,8 @@ class ModelUpdateViewModel @Inject constructor(
         _state.update { it.copy(checking = true, notice = ModelUpdateNotice.None) }
         viewModelScope.launch {
             try {
-                when (val result = updater.checkForUpdate(manual)) {
+                val period = settingsRepository.observeSettings().first().updateCheckPeriod
+                when (val result = updater.checkForUpdate(manual, period.days * 24 * 60 * 60 * 1_000)) {
                     is ModelUpdateCheck.Available -> _state.update {
                         it.copy(
                             checking = false,
@@ -71,10 +79,13 @@ class ModelUpdateViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "update.check.failed" }
+                val notice = if (error is ru.landilf.memeorganizer.data.update.GitHubHttpException && error.rateLimited) {
+                    ModelUpdateNotice.RateLimited
+                } else ModelUpdateNotice.Error
                 _state.update {
                     it.copy(
                         checking = false,
-                        notice = if (manual) ModelUpdateNotice.Error else ModelUpdateNotice.None
+                        notice = if (manual) notice else ModelUpdateNotice.None
                     )
                 }
             }
@@ -122,6 +133,9 @@ class ModelUpdateViewModel @Inject constructor(
                 _state.update {
                     it.copy(progress = null, notice = ModelUpdateNotice.InsufficientStorage)
                 }
+            } catch (error: ru.landilf.memeorganizer.data.ml.IncompatibleModelException) {
+                AppLogger.mlError(error) { "update.install.incompatible" }
+                _state.update { it.copy(progress = null, notice = ModelUpdateNotice.Incompatible) }
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "update.install.failed" }
                 _state.update { it.copy(progress = null, notice = ModelUpdateNotice.Error) }

@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.library
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,11 +15,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
 
 @Composable
 fun AlbumNameDialog(
@@ -30,8 +34,14 @@ fun AlbumNameDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    fun hideKeyboard() {
+        keyboard?.hide()
+        focusManager.clearFocus()
+    }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { hideKeyboard(); onDismiss() },
         title = { Text(stringResource(title)) },
         text = {
             Column {
@@ -46,18 +56,18 @@ fun AlbumNameDialog(
                     Text(
                         text = stringResource(errorText),
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 8.dp)
+                        modifier = Modifier.padding(top = AppSpacing.element)
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(onClick = { if (name.isNotBlank()) hideKeyboard(); onConfirm() }) {
                 Text(stringResource(confirmLabel))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = { hideKeyboard(); onDismiss() }) {
                 Text(stringResource(R.string.cancel_button))
             }
         }
@@ -75,7 +85,7 @@ fun AlbumPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.albums_add_memes_title)) },
         text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+            LazyColumn(modifier = Modifier.heightIn(max = dialogListMaxHeight())) {
                 items(
                     items = albums.filterNot { it.id == excludedAlbumId },
                     key = Album::id

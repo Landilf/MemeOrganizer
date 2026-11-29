@@ -40,6 +40,7 @@ import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.presentation.common.FullMedia
+import ru.landilf.memeorganizer.presentation.common.observeViewerInteractions
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,6 +59,7 @@ fun LibraryViewer(
     val edit by viewModel.edit.collectAsStateWithLifecycle()
     val suggestions by viewModel.tags.collectAsStateWithLifecycle()
     var visible by rememberSaveable { mutableStateOf(true) }
+    var viewerInteraction by remember { mutableLongStateOf(0L) }
     var pendingDelete by rememberSaveable { mutableStateOf<Long?>(null) }
     var albumPickerVisible by rememberSaveable { mutableStateOf(false) }
     var secondaryMenuExpanded by rememberSaveable { mutableStateOf(false) }
@@ -146,7 +148,7 @@ fun LibraryViewer(
         )
     }
     Scaffold { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding).observeViewerInteractions { viewerInteraction++ }) {
             HorizontalPager(
                 state = pager,
                 modifier = Modifier.fillMaxSize(),
@@ -158,7 +160,9 @@ fun LibraryViewer(
                         meme.mimeType,
                         Modifier.fillMaxSize(),
                         page == pager.settledPage,
-                        visible
+                        visible,
+                        interactionVersion = viewerInteraction,
+                        autoHideEnabled = !secondaryMenuExpanded && edit == null && !albumPickerVisible && pendingDelete == null
                     ) { visible = !visible }
                 }
             }
@@ -166,6 +170,10 @@ fun LibraryViewer(
                 TopAppBar(
                     modifier = Modifier.align(Alignment.TopCenter),
                     windowInsets = WindowInsets(0, 0, 0, 0),
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        navigationIconContentColor = MaterialTheme.colorScheme.primary,
+                        actionIconContentColor = MaterialTheme.colorScheme.primary
+                    ),
                     title = {},
                     navigationIcon = {
                         IconButton(onClick = onBack) {
@@ -186,7 +194,8 @@ fun LibraryViewer(
                     })
                 BottomAppBar(
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    windowInsets = WindowInsets(0, 0, 0, 0)
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    contentColor = MaterialTheme.colorScheme.primary
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         IconButton(onClick = {

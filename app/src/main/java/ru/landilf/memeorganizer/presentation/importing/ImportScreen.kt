@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.importing
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,8 +38,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.common.CancelSelectionButton
 import ru.landilf.memeorganizer.presentation.common.FullMedia
 import ru.landilf.memeorganizer.presentation.common.MediaThumbnail
+import ru.landilf.memeorganizer.presentation.common.observeViewerInteractions
 import ru.landilf.memeorganizer.presentation.library.MemeDetailsEditorDialog
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -46,6 +50,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
     var confirmCancel by rememberSaveable { mutableStateOf(false) }
     var fullScreenSource by rememberSaveable { mutableStateOf<String?>(null) }
     var viewerControlsVisible by rememberSaveable { mutableStateOf(true) }
+    var viewerInteraction by remember { mutableLongStateOf(0L) }
     var pendingRemoval by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var editingSource by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -129,7 +134,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
         val start = state.sources.indexOf(fullScreenSource).coerceAtLeast(0)
         val pager = rememberPagerState(initialPage = start, pageCount = { state.sources.size })
         Scaffold { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            Box(Modifier.fillMaxSize().padding(padding).observeViewerInteractions { viewerInteraction++ }) {
                 HorizontalPager(
                     pager,
                     Modifier.fillMaxSize(),
@@ -145,6 +150,8 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                     if (mime != null) FullMedia(
                         uri, mime, Modifier.fillMaxSize(), active = page == pager.settledPage,
                         controlsVisible = viewerControlsVisible,
+                        interactionVersion = viewerInteraction,
+                        autoHideEnabled = editingSource == null && pendingRemoval == null,
                         onToggleControls = { viewerControlsVisible = !viewerControlsVisible }
                     )
                 }
@@ -210,9 +217,13 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    TextButton(onClick = {
-                        if (!state.importing) confirmCancel = true
-                    }) { Text(stringResource(R.string.cancel_button)) }
+                    if (state.selected.isNotEmpty() && !state.importing) {
+                        CancelSelectionButton(onClick = viewModel::clearSelection)
+                    } else {
+                        TextButton(onClick = {
+                            if (!state.importing) confirmCancel = true
+                        }) { Text(stringResource(R.string.cancel_button)) }
+                    }
                 },
                 actions = {
                     Text(
@@ -260,7 +271,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
             if (state.summary != null && !state.importing) {
                 Text(
                     state.summary.asText(),
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(AppSpacing.subsection),
                     color = MaterialTheme.colorScheme.error
                 )
             }
@@ -271,7 +282,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                 )
                 Text(
                     stringResource(R.string.import_progress, state.completed, state.total),
-                    modifier = Modifier.padding(12.dp)
+                    modifier = Modifier.padding(AppSpacing.subsection)
                 )
             }
             LazyVerticalGrid(

@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.widget.ImageView
@@ -15,20 +16,28 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
@@ -37,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -200,10 +210,12 @@ fun FullMedia(
     modifier: Modifier = Modifier,
     active: Boolean = true,
     controlsVisible: Boolean = true,
+    interactionVersion: Long = 0,
+    autoHideEnabled: Boolean = true,
     onToggleControls: () -> Unit = {}
 ) {
     if (mimeType?.startsWith("video/") == true) {
-        VideoPreview(uri, modifier, active, controlsVisible, onToggleControls)
+        VideoPreview(uri, modifier, active, controlsVisible, interactionVersion, autoHideEnabled, onToggleControls)
     } else if (Build.VERSION.SDK_INT >= 28) {
         val context = LocalContext.current
         val drawable by produceState<android.graphics.drawable.Drawable?>(null, uri) {
@@ -276,12 +288,15 @@ private fun ZoomableMedia(uri: Uri, modifier: Modifier, content: @Composable (Mo
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VideoPreview(
     uri: Uri,
     modifier: Modifier,
     active: Boolean,
     controlsVisible: Boolean,
+    interactionVersion: Long,
+    autoHideEnabled: Boolean,
     onToggleControls: () -> Unit
 ) {
     val context = LocalContext.current
@@ -290,17 +305,48 @@ private fun VideoPreview(
     var position by remember(uri) { mutableStateOf(0) }
     var duration by remember(uri) { mutableStateOf(0) }
     var playerView by remember(uri) { mutableStateOf<VideoView?>(null) }
+    var mediaPlayer by remember(uri) { mutableStateOf<MediaPlayer?>(null) }
+    var scrubbing by remember(uri) { mutableStateOf(false) }
+    var seekInFlight by remember(uri) { mutableStateOf(false) }
+    var queuedSeek by remember(uri) { mutableStateOf<Int?>(null) }
+    var lastInteraction by remember(uri) { mutableStateOf(0L) }
+    val sliderInteractions = remember(uri) { MutableInteractionSource() }
+    val sliderPressed by sliderInteractions.collectIsPressedAsState()
+    val sliderDragged by sliderInteractions.collectIsDraggedAsState()
+    val currentControlsVisible by rememberUpdatedState(controlsVisible)
+    val currentToggleControls by rememberUpdatedState(onToggleControls)
     val frame by produceState<Bitmap?>(null, uri) { value = loadVideoFrame(context, uri) }
 
-    LaunchedEffect(active) {
+    fun seekTo(target: Int) {
+        val player = mediaPlayer ?: return
+        position = target.coerceIn(0, duration)
+        if (seekInFlight) {
+            queuedSeek = position
+        } else {
+            seekInFlight = true
+            player.seekTo(position.toLong(), MediaPlayer.SEEK_CLOSEST)
+        }
+    }
+
+    LaunchedEffect(uri, active) {
         if (!active) {
             started = false; playing = false
+            scrubbing = false; seekInFlight = false; queuedSeek = null
+            position = 0; duration = 0
         }
     }
     LaunchedEffect(started, playing) {
         while (started && playing) {
-            position = playerView?.currentPosition ?: 0
+            if (!scrubbing && !seekInFlight) {
+                playerView?.let { position = it.currentPosition }
+            }
             delay(250)
+        }
+    }
+    LaunchedEffect(uri, active, started, playing, controlsVisible, scrubbing, sliderPressed, sliderDragged, lastInteraction, interactionVersion, autoHideEnabled) {
+        if (active && started && playing && controlsVisible && autoHideEnabled && !scrubbing && !sliderPressed && !sliderDragged) {
+            delay(2_000)
+            onToggleControls()
         }
     }
     Box(
@@ -309,16 +355,20 @@ private fun VideoPreview(
     ) {
         ZoomableMedia(uri, Modifier.fillMaxSize().pointerInput(uri, started, active, duration) {
             detectTapGestures(
-                onTap = { if (!started && active) started = true else onToggleControls() },
+                onTap = {
+                    lastInteraction++
+                    if (!started && active) started = true else onToggleControls()
+                },
                 onDoubleTap = { point ->
                     if (started && active && duration > 0) {
-                        val current = playerView?.currentPosition ?: position
-                        position =
+                        lastInteraction++
+                        val current = if (seekInFlight || scrubbing) position else playerView?.currentPosition ?: position
+                        val target =
                             (current + if (point.x < size.width / 2f) -5000 else 5000).coerceIn(
                                 0,
                                 duration
                             )
-                        playerView?.seekTo(position)
+                        seekTo(target)
                     }
                 }
             )
@@ -327,15 +377,39 @@ private fun VideoPreview(
                 AndroidView(modifier = Modifier.fillMaxSize().then(transform), factory = {
                     VideoView(it).apply {
                         playerView = this
-                        setOnPreparedListener { mediaPlayer ->
-                            duration = mediaPlayer.duration.coerceAtLeast(0)
+                        setOnPreparedListener { preparedPlayer ->
+                            mediaPlayer = preparedPlayer
+                            duration = preparedPlayer.duration.coerceAtLeast(0)
+                            preparedPlayer.setOnSeekCompleteListener {
+                                if (playerView === this) {
+                                    val next = queuedSeek
+                                    queuedSeek = null
+                                    seekInFlight = false
+                                    if (next != null) seekTo(next)
+                                }
+                            }
                             start()
                             playing = true
                         }
-                        setOnCompletionListener { playing = false; position = duration }
+                        setOnCompletionListener {
+                            if (playerView === this) {
+                                playing = false
+                                if (!scrubbing && !seekInFlight) position = duration
+                                if (!currentControlsVisible) currentToggleControls()
+                            }
+                        }
                         setVideoURI(uri)
                     }
-                }, onRelease = { it.stopPlayback(); playerView = null })
+                }, onRelease = {
+                    it.stopPlayback()
+                    if (playerView === it) {
+                        playerView = null
+                        mediaPlayer = null
+                        seekInFlight = false
+                        queuedSeek = null
+                        scrubbing = false
+                    }
+                })
             } else {
                 frame?.let {
                     Image(
@@ -349,6 +423,7 @@ private fun VideoPreview(
         }
         if ((controlsVisible || !started) && active) {
             IconButton(onClick = {
+                lastInteraction++
                 if (!started) started = true
                 else playerView?.let {
                     if (it.isPlaying) {
@@ -377,9 +452,29 @@ private fun VideoPreview(
                         0f,
                         1f
                     ) else 0f, onValueChange = {
+                        lastInteraction++
+                        scrubbing = true
                         position = (it * duration).toInt()
-                        playerView?.seekTo(position)
-                    }, modifier = Modifier.weight(1f), enabled = duration > 0
+                    }, onValueChangeFinished = {
+                        lastInteraction++
+                        scrubbing = false
+                        seekTo(position)
+                    }, modifier = Modifier.weight(1f), enabled = duration > 0,
+                    interactionSource = sliderInteractions,
+                    thumb = {
+                        Box(
+                            Modifier.size(20.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        )
+                    },
+                    track = { sliderState ->
+                        SliderDefaults.Track(
+                            sliderState = sliderState,
+                            modifier = Modifier.height(10.dp),
+                            enabled = duration > 0,
+                            thumbTrackGapSize = 0.dp
+                        )
+                    }
                 )
                 Text(
                     stringResource(

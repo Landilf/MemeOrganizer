@@ -14,6 +14,8 @@ import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
+import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
+import ru.landilf.memeorganizer.domain.model.settings.UpdateCheckPeriod
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,6 +28,9 @@ class AppSettingsRepositoryImpl @Inject constructor(
 ) : AppSettingsRepository {
     override fun observeSettings(): Flow<AppSettings> = context.appSettingsDataStore.data.map { values ->
         AppSettings(
+            themeMode = values[THEME_MODE]
+                ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
+                ?: ThemeMode.System,
             librarySort = values[LIBRARY_SORT]
                 ?.let { name -> LibrarySort.entries.firstOrNull { it.name == name } }
                 ?: LibrarySort.AddedAt,
@@ -34,6 +39,12 @@ class AppSettingsRepositoryImpl @Inject constructor(
                 ?: SortDirection.Descending,
             showRecentlyAddedAlbum = values[SHOW_RECENTLY_ADDED] ?: true,
             showRecentlyUsedAlbum = values[SHOW_RECENTLY_USED] ?: true,
+            automaticUpdateChecksEnabled = values[AUTOMATIC_UPDATE_CHECKS_ENABLED] ?: true,
+            updateCheckPeriod = values[UPDATE_CHECK_PERIOD_DAYS]
+                ?.let { days -> UpdateCheckPeriod.entries.firstOrNull { it.days == days.toLong() } }
+                ?: UpdateCheckPeriod.Weekly,
+            developerModeEnabled = values[DEVELOPER_MODE_ENABLED] ?: false,
+            indexingParallelism = (values[INDEXING_PARALLELISM] ?: 3).coerceIn(1, 7),
             automaticBackupEnabled = values[AUTOMATIC_BACKUP_ENABLED] ?: false,
             automaticBackupPeriod = values[AUTOMATIC_BACKUP_PERIOD_DAYS]
                 ?.let { days -> AutomaticBackupPeriod.entries.firstOrNull { it.days == days.toLong() } }
@@ -43,6 +54,10 @@ class AppSettingsRepositoryImpl @Inject constructor(
             automaticBackupLastSuccessAtMillis = values[AUTOMATIC_BACKUP_LAST_SUCCESS],
             automaticBackupLastError = values[AUTOMATIC_BACKUP_LAST_ERROR]
         )
+    }
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        context.appSettingsDataStore.edit { it[THEME_MODE] = mode.name }
     }
 
     override suspend fun setLibrarySort(sort: LibrarySort) {
@@ -62,6 +77,23 @@ class AppSettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setRecentlyUsedAlbumVisible(visible: Boolean) {
         context.appSettingsDataStore.edit { it[SHOW_RECENTLY_USED] = visible }
+    }
+
+    override suspend fun setAutomaticUpdateChecksEnabled(enabled: Boolean) {
+        context.appSettingsDataStore.edit { it[AUTOMATIC_UPDATE_CHECKS_ENABLED] = enabled }
+    }
+
+    override suspend fun setUpdateCheckPeriod(period: UpdateCheckPeriod) {
+        context.appSettingsDataStore.edit { it[UPDATE_CHECK_PERIOD_DAYS] = period.days.toInt() }
+    }
+
+    override suspend fun setDeveloperModeEnabled(enabled: Boolean) {
+        context.appSettingsDataStore.edit { it[DEVELOPER_MODE_ENABLED] = enabled }
+    }
+
+    override suspend fun setIndexingParallelism(value: Int) {
+        require(value in 1..7)
+        context.appSettingsDataStore.edit { it[INDEXING_PARALLELISM] = value }
     }
 
     override suspend fun setAutomaticBackupEnabled(enabled: Boolean) {
@@ -100,9 +132,14 @@ class AppSettingsRepositoryImpl @Inject constructor(
 
     private companion object {
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val LIBRARY_SORT_DIRECTION = stringPreferencesKey("library_sort_direction")
         val SHOW_RECENTLY_ADDED = booleanPreferencesKey("show_recently_added_album")
         val SHOW_RECENTLY_USED = booleanPreferencesKey("show_recently_used_album")
+        val AUTOMATIC_UPDATE_CHECKS_ENABLED = booleanPreferencesKey("automatic_update_checks_enabled")
+        val UPDATE_CHECK_PERIOD_DAYS = intPreferencesKey("update_check_period_days")
+        val DEVELOPER_MODE_ENABLED = booleanPreferencesKey("developer_mode_enabled")
+        val INDEXING_PARALLELISM = intPreferencesKey("indexing_parallelism")
         val AUTOMATIC_BACKUP_ENABLED = booleanPreferencesKey("automatic_backup_enabled")
         val AUTOMATIC_BACKUP_PERIOD_DAYS = intPreferencesKey("automatic_backup_period_days")
         val AUTOMATIC_BACKUP_DIRECTORY_URI = stringPreferencesKey("automatic_backup_directory_uri")

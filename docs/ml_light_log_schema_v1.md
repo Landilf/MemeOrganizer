@@ -176,6 +176,10 @@ val tb = minOf(
 
 Для каждой попытки обработки одного мема записывается `indexing_event`, включая ошибку OCR/ASR до запуска текстового индексатора. В `model_latency_ms` фиксируется время каждого реально вызванного компонента: `text_encoder`, `visual_encoder`, `ocr_engine`, `asr_engine`, `reranker`. Дополнительно сохраняются `database_write_ms` и `total_ms`.
 
+Для фоновой обработки `total_ms` измеряет время от начала обработки файла до завершения текстовой индексации, включая OCR, ASR и открытие моделей, но без ожидания в очереди. Ручная переиндексация только текстовых эмбеддингов фиксируется отдельно, и её `total_ms` относится к текстовому этапу. При отмене задачи событие не гарантируется. Старые события не пересчитываются.
+
+Поля `ocr.detector_ms` и `ocr.recognizer_ms` содержат суммарное время вызовов соответствующих ONNX-моделей для всех кадров файла; `ocr.model_open_ms` — загрузку OCR-моделей, `ocr.total_ms` — весь этап OCR, включая подготовку изображений и запись текста. `stats.ocr_frames` и `stats.ocr_text_blocks` показывают количество кадров и уникальных текстовых блоков, `stats.ocr_recognizer_cache_hits` — сколько раз распознавание пропущено из-за точного совпадения области с предыдущим кадром. В `asr.model_open_ms` и `text_encoder.model_open_ms` записывается время открытия моделей. `error_stage` указывает этап сбоя. При отсутствии или пропуске этапа его метрики равны `null`.
+
 Для ASR событие содержит три согласованных набора данных:
 
 - `step_latency_ms.extract_media`, `step_latency_ms.asr`, `step_latency_ms.text_encode` — время декодирования аудио, инференса ASR и построения текстового эмбеддинга;
@@ -194,12 +198,16 @@ val tb = minOf(
   "stats": {
     "asr_audio_chunks": 3,
     "asr_text_chunks": 3,
-    "asr_characters": 54
+    "asr_characters": 54,
+    "ocr_frames": null,
+    "ocr_text_blocks": null,
+    "ocr_recognizer_cache_hits": null
   },
   "step_latency_ms": {
     "extract_media": 182,
     "asr": 846,
-    "text_encode": 31
+    "text_encode": 31,
+    "ocr": null
   },
   "model_latency_ms": {
     "text_encoder": 31,
@@ -208,10 +216,21 @@ val tb = minOf(
     "asr_engine": 846,
     "reranker": null
   },
+  "ocr": {
+    "detector_architecture": "yolo11n-text",
+    "model_open_ms": null,
+    "detector_ms": null,
+    "recognizer_ms": null,
+    "total_ms": null
+  },
+  "text_encoder": {
+    "model_open_ms": 55
+  },
   "asr": {
     "runtime_available": true,
     "audio_track_found": true,
     "audio_decode_ms": 182,
+    "model_open_ms": 240,
     "inference_ms": 846,
     "audio_chunk_count": 3,
     "text_chunk_count": 3,
@@ -219,8 +238,9 @@ val tb = minOf(
     "total_ms": 1094
   },
   "database_write_ms": 4,
-  "total_ms": 1129,
+  "total_ms": 1400,
   "status": "done",
+  "error_stage": null,
   "error_type": null
 }
 ```

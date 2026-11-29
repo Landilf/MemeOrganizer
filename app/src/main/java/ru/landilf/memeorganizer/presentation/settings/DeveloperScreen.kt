@@ -24,12 +24,15 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -41,15 +44,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.BuildConfig
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
+fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val status by viewModel.status.collectAsStateWithLifecycle()
     val reindexedCount by viewModel.reindexedCount.collectAsStateWithLifecycle()
     val memes by viewModel.memes.collectAsStateWithLifecycle()
     val modelReleaseState by viewModel.modelReleaseState.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    var parallelism by remember(settings.indexingParallelism) {
+        mutableFloatStateOf(settings.indexingParallelism.toFloat())
+    }
     var includeMedia by rememberSaveable { mutableStateOf(true) }
     var clearConfirmationVisible by rememberSaveable { mutableStateOf(false) }
     var failurePickerVisible by rememberSaveable { mutableStateOf(false) }
@@ -67,6 +77,7 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
     DeveloperModelReleaseDialog(
         state = modelReleaseState,
         onDismiss = viewModel::dismissModelReleasePicker,
+        onRetry = viewModel::openModelReleasePicker,
         onSelect = viewModel::selectModelRelease,
         onConfirm = viewModel::installSelectedModelRelease,
         onDismissSelection = viewModel::dismissModelReleaseSelection
@@ -104,7 +115,7 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
                         Text(stringResource(R.string.developer_simulate_failure_empty))
                     } else {
                         Column(
-                            modifier = Modifier.heightIn(max = 360.dp).verticalScroll(
+                            modifier = Modifier.heightIn(max = dialogListMaxHeight()).verticalScroll(
                                 rememberScrollState()
                             )
                         ) {
@@ -132,27 +143,39 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
         Column(
             Modifier
                 .padding(padding)
-                .padding(24.dp)
+                .padding(AppSpacing.screen)
                 .verticalScroll(rememberScrollState())
         ) {
-            Text(
-                stringResource(R.string.developer_logs_description),
-                style = MaterialTheme.typography.bodyMedium
+            OutlinedButton(
+                onClick = onDisableDeveloperMode,
+                modifier = Modifier.padding(bottom = AppSpacing.section)
+            ) { Text(stringResource(R.string.developer_mode_disable)) }
+            SettingsSectionTitle(
+                stringResource(R.string.developer_indexing_parallelism, parallelism.roundToInt())
             )
+            Slider(
+                value = parallelism,
+                onValueChange = { parallelism = it },
+                onValueChangeFinished = { viewModel.setIndexingParallelism(parallelism.roundToInt()) },
+                valueRange = 1f..7f,
+                steps = 5
+            )
+            SettingsCaption(
+                stringResource(R.string.developer_indexing_parallelism_description),
+                modifier = Modifier.padding(bottom = AppSpacing.section)
+            )
+            SettingsDescription(stringResource(R.string.developer_logs_description))
             androidx.compose.foundation.layout.Row(
-                Modifier.padding(top = 16.dp),
+                Modifier.padding(top = AppSpacing.section),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
                 Checkbox(checked = includeMedia, onCheckedChange = { includeMedia = it })
                 Text(
                     stringResource(R.string.developer_include_media),
-                    modifier = Modifier.padding(start = 8.dp)
+                    modifier = Modifier.padding(start = AppSpacing.element)
                 )
             }
-            if (includeMedia) Text(
-                stringResource(R.string.developer_include_media_warning),
-                style = MaterialTheme.typography.bodySmall
-            )
+            if (includeMedia) SettingsCaption(stringResource(R.string.developer_include_media_warning))
             Button(
                 onClick = {
                     viewModel.clearStatus()
@@ -165,12 +188,12 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
                     )
                 },
                 enabled = !status.isBusy(),
-                modifier = Modifier.padding(top = 16.dp)
+                modifier = Modifier.padding(top = AppSpacing.section)
             ) { Text(stringResource(R.string.developer_export_logs)) }
             OutlinedButton(
                 onClick = { clearConfirmationVisible = true },
                 enabled = !status.isBusy(),
-                modifier = Modifier.padding(top = 12.dp)
+                modifier = Modifier.padding(top = AppSpacing.subsection)
             ) { Text(stringResource(R.string.developer_clear_logs)) }
             OutlinedButton(
                 onClick = {
@@ -187,38 +210,38 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
                     }
                 },
                 enabled = !status.isBusy(),
-                modifier = Modifier.padding(top = 12.dp)
+                modifier = Modifier.padding(top = AppSpacing.subsection)
             ) { Text(stringResource(R.string.developer_reindex_all)) }
             OutlinedButton(
                 onClick = viewModel::runFusionSmokeTest,
                 enabled = !status.isBusy(),
-                modifier = Modifier.padding(top = 12.dp)
+                modifier = Modifier.padding(top = AppSpacing.subsection)
             ) { Text(stringResource(R.string.developer_fusion_smoke_test)) }
             OutlinedButton(
                 onClick = viewModel::runOcrSmokeTest,
                 enabled = !status.isBusy(),
-                modifier = Modifier.padding(top = 12.dp)
+                modifier = Modifier.padding(top = AppSpacing.subsection)
             ) { Text(stringResource(R.string.developer_ocr_smoke_test)) }
             OutlinedButton(
                 onClick = viewModel::runAsrSmokeTest,
                 enabled = !status.isBusy(),
-                modifier = Modifier.padding(top = 12.dp)
+                modifier = Modifier.padding(top = AppSpacing.subsection)
             ) { Text(stringResource(R.string.developer_asr_smoke_test)) }
             OutlinedButton(
                 onClick = viewModel::openModelReleasePicker,
                 enabled = !status.isBusy() && modelReleaseState.progress == null,
-                modifier = Modifier.padding(top = 12.dp)
+                modifier = Modifier.padding(top = AppSpacing.subsection)
             ) { Text(stringResource(R.string.developer_model_release_picker)) }
             if (BuildConfig.DEBUG) {
                 OutlinedButton(
                     onClick = { failurePickerVisible = true },
                     enabled = !status.isBusy() && memes.isNotEmpty(),
-                    modifier = Modifier.padding(top = 12.dp)
+                    modifier = Modifier.padding(top = AppSpacing.subsection)
                 ) { Text(stringResource(R.string.developer_simulate_failure)) }
             }
             when (status) {
                 DebugExportStatus.Exporting, DebugExportStatus.Clearing -> LinearProgressIndicator(
-                    Modifier.fillMaxWidth().padding(top = 16.dp)
+                    Modifier.fillMaxWidth().padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.Reindexing -> DeveloperProgress(R.string.developer_reindexing)
@@ -237,83 +260,83 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
 
                 DebugExportStatus.ExportSuccess -> Text(
                     stringResource(R.string.developer_export_success),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.ExportError -> Text(
                     stringResource(R.string.developer_export_error),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.ClearSuccess -> Text(
                     stringResource(R.string.developer_clear_logs_success),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.ClearError -> Text(
                     stringResource(R.string.developer_clear_logs_error),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.ReindexSuccess -> Text(
                     stringResource(
                         R.string.developer_reindex_success,
                         reindexedCount
-                    ), Modifier.padding(top = 16.dp)
+                    ), Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.ReindexModelUnavailable -> Text(
                     stringResource(R.string.developer_reindex_model_unavailable),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.ReindexError -> Text(
                     stringResource(R.string.developer_reindex_error),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.FusionTestSuccess -> Text(
                     stringResource(R.string.developer_fusion_smoke_success),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.FusionTestUnavailable -> Text(
                     stringResource(R.string.developer_fusion_smoke_unavailable),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.FusionTestError -> Text(
                     stringResource(R.string.developer_fusion_smoke_error),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
-                DebugExportStatus.OcrTestSuccess -> Text(stringResource(R.string.developer_ocr_smoke_success), Modifier.padding(top = 16.dp))
-                DebugExportStatus.OcrTestUnavailable -> Text(stringResource(R.string.developer_ocr_smoke_unavailable), Modifier.padding(top = 16.dp))
-                DebugExportStatus.OcrTestError -> Text(stringResource(R.string.developer_ocr_smoke_error), Modifier.padding(top = 16.dp))
+                DebugExportStatus.OcrTestSuccess -> Text(stringResource(R.string.developer_ocr_smoke_success), Modifier.padding(top = AppSpacing.section))
+                DebugExportStatus.OcrTestUnavailable -> Text(stringResource(R.string.developer_ocr_smoke_unavailable), Modifier.padding(top = AppSpacing.section))
+                DebugExportStatus.OcrTestError -> Text(stringResource(R.string.developer_ocr_smoke_error), Modifier.padding(top = AppSpacing.section))
 
                 DebugExportStatus.AsrTestSuccess -> Text(
                     stringResource(R.string.developer_asr_smoke_success),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.AsrTestUnavailable -> Text(
                     stringResource(R.string.developer_asr_smoke_unavailable),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.AsrTestError -> Text(
                     stringResource(R.string.developer_asr_smoke_error),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.SimulatedIndexingFailure -> Text(
                     stringResource(R.string.developer_simulate_failure_success),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.SimulatedIndexingFailureError -> Text(
                     stringResource(R.string.developer_simulate_failure_error),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DebugExportStatus.Idle -> Unit
@@ -321,22 +344,30 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
             when (modelReleaseState.notice) {
                 DeveloperModelReleaseNotice.Installed -> Text(
                     stringResource(R.string.developer_model_release_installed_success),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DeveloperModelReleaseNotice.Offline -> Text(
                     stringResource(R.string.settings_model_update_offline),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
+                )
+                DeveloperModelReleaseNotice.RateLimited -> Text(
+                    stringResource(R.string.settings_update_rate_limited),
+                    color = MaterialTheme.colorScheme.error
                 )
 
                 DeveloperModelReleaseNotice.InsufficientStorage -> Text(
                     stringResource(R.string.settings_model_storage_error),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
+                DeveloperModelReleaseNotice.Incompatible -> Text(
+                    stringResource(R.string.settings_model_incompatible),
+                    color = MaterialTheme.colorScheme.error
+                )
                 DeveloperModelReleaseNotice.Error -> Text(
                     stringResource(R.string.developer_model_release_error),
-                    Modifier.padding(top = 16.dp)
+                    Modifier.padding(top = AppSpacing.section)
                 )
 
                 DeveloperModelReleaseNotice.None -> Unit
@@ -347,6 +378,6 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
 
 @Composable
 private fun DeveloperProgress(@StringRes messageRes: Int) {
-    Text(stringResource(messageRes), Modifier.padding(top = 16.dp))
-    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+    Text(stringResource(messageRes), Modifier.padding(top = AppSpacing.section))
+    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = AppSpacing.element))
 }

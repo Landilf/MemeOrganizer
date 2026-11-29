@@ -1,0 +1,35 @@
+package ru.landilf.memeorganizer.presentation.common
+
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun EmptyState(
+    message: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    supportingText: String? = null,
+    supportingStyle: TextStyle = style
+) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.padding(horizontal = AppSpacing.element),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(message, style = style, textAlign = TextAlign.Center)
+            if (supportingText != null) {
+                Text(supportingText, style = supportingStyle, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}

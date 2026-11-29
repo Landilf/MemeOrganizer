@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
+import ru.landilf.memeorganizer.presentation.common.AppSwitch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -9,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import java.text.DateFormat
 import java.util.Date
 
@@ -35,24 +35,20 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
     }
 
     Column {
-        Text(
-            stringResource(R.string.settings_automatic_backup),
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
+        SettingsSectionTitle(stringResource(R.string.settings_automatic_backup))
+        SettingsDescription(
             stringResource(R.string.settings_automatic_backup_description),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 4.dp)
+            modifier = Modifier.padding(top = AppSpacing.caption)
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+            modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection)
         ) {
             Text(
                 stringResource(R.string.settings_automatic_backup_enabled),
                 modifier = Modifier.weight(1f)
             )
-            Switch(
+            AppSwitch(
                 checked = settings.automaticBackupEnabled,
                 onCheckedChange = viewModel::setEnabled
             )
@@ -62,44 +58,33 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
                 viewModel.clearNotice()
                 directoryPicker.launch(null)
             },
-            modifier = Modifier.padding(top = 8.dp)
+            modifier = Modifier.padding(top = AppSpacing.element)
         ) {
             Text(stringResource(R.string.settings_automatic_backup_choose_directory))
         }
-        Text(
+        SettingsCaption(
             stringResource(
                 R.string.settings_automatic_backup_directory,
                 settings.automaticBackupDirectoryName
                     ?: stringResource(R.string.settings_automatic_backup_directory_not_selected)
             ),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 4.dp)
+            modifier = Modifier.padding(top = AppSpacing.caption)
         )
-        Text(
+        SettingsSubsectionTitle(
             stringResource(R.string.settings_automatic_backup_period),
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(top = 16.dp)
+            modifier = Modifier.padding(top = AppSpacing.section)
         )
-        AutomaticBackupPeriod.entries.forEach { period ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                RadioButton(
-                    selected = settings.automaticBackupPeriod == period,
-                    onClick = { viewModel.setPeriod(period) }
-                )
-                Text(
-                    stringResource(period.labelRes()),
-                    modifier = Modifier.padding(start = 8.dp)
-                )
-            }
-        }
+        SettingsRadioGroup(
+            options = AutomaticBackupPeriod.entries,
+            selected = settings.automaticBackupPeriod,
+            onSelect = viewModel::setPeriod,
+            label = { period -> stringResource(period.labelRes()) }
+        )
         Button(
             onClick = viewModel::runNow,
             enabled = settings.automaticBackupEnabled &&
                     settings.automaticBackupDirectoryUri != null,
-            modifier = Modifier.padding(top = 8.dp)
+            modifier = Modifier.padding(top = AppSpacing.element)
         ) {
             Text(stringResource(R.string.settings_automatic_backup_run_now))
         }
@@ -109,14 +94,14 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
                     R.string.settings_automatic_backup_last_success,
                     DateFormat.getDateTimeInstance().format(Date(timestamp))
                 ),
-                modifier = Modifier.padding(top = 12.dp)
+                modifier = Modifier.padding(top = AppSpacing.subsection)
             )
         }
         settings.automaticBackupLastError?.let { error ->
             Text(
                 stringResource(R.string.settings_automatic_backup_last_error, error),
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = AppSpacing.element)
             )
         }
         notice?.let { value ->
@@ -127,7 +112,7 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
                 } else {
                     MaterialTheme.colorScheme.primary
                 },
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = AppSpacing.element)
             )
         }
     }

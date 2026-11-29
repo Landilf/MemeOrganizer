@@ -46,6 +46,9 @@ class SearchViewModel @Inject constructor(
                         preparing = false
                     )
                 }
+                if (preparation.modelAvailable && _state.value.query.isNotBlank()) {
+                    updateQuery(_state.value.query)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -73,7 +76,7 @@ class SearchViewModel @Inject constructor(
             it.copy(
                 query = query,
                 results = emptyList(),
-                preparing = shouldSearch,
+                preparing = shouldSearch || (!it.modelAvailable && it.preparing),
                 error = false
             )
         }

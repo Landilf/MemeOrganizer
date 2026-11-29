@@ -1,5 +1,8 @@
 package ru.landilf.memeorganizer.presentation
 
+import ru.landilf.memeorganizer.presentation.common.AppSwitch
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,16 +14,24 @@ import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.presentation.theme.MemeOrganizerTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ComponentGallery(initialDark: Boolean, onBack: () -> Unit) {
+fun ComponentGallery(
+    initialDark: Boolean,
+    developerModeEnabled: Boolean,
+    onBack: () -> Unit,
+    onEnableDeveloperMode: () -> Unit
+) {
     var dark by rememberSaveable { mutableStateOf(initialDark) }
     var text by rememberSaveable { mutableStateOf("") }
     var checked by rememberSaveable { mutableStateOf(true) }
     var selected by rememberSaveable { mutableStateOf(true) }
+    var tagTapCount by rememberSaveable { mutableIntStateOf(0) }
+    val context = LocalContext.current
     MemeOrganizerTheme(darkTheme = dark) {
         Scaffold(topBar = {
             TopAppBar(title = {}, navigationIcon = {
@@ -34,7 +45,7 @@ fun ComponentGallery(initialDark: Boolean, onBack: () -> Unit) {
         }) { padding ->
             Column(
                 modifier = Modifier.fillMaxSize().padding(padding)
-                    .verticalScroll(rememberScrollState()).padding(24.dp),
+                    .verticalScroll(rememberScrollState()).padding(AppSpacing.screen),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -42,7 +53,7 @@ fun ComponentGallery(initialDark: Boolean, onBack: () -> Unit) {
                         stringResource(R.string.theme_preview_dark_theme),
                         modifier = Modifier.weight(1f)
                     )
-                    Switch(checked = dark, onCheckedChange = { dark = it })
+                    AppSwitch(checked = dark, onCheckedChange = { dark = it })
                 }
                 Text(
                     stringResource(R.string.theme_preview_title),
@@ -61,10 +72,23 @@ fun ComponentGallery(initialDark: Boolean, onBack: () -> Unit) {
                     label = { Text(stringResource(R.string.theme_preview_text_field)) })
                 FilterChip(
                     selected = selected,
-                    onClick = { selected = !selected },
+                    onClick = {
+                        selected = !selected
+                        tagTapCount++
+                        if (tagTapCount >= 5) {
+                            tagTapCount = 0
+                            val message = if (developerModeEnabled) {
+                                R.string.developer_mode_already_enabled
+                            } else {
+                                onEnableDeveloperMode()
+                                R.string.developer_mode_enabled
+                            }
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     label = { Text(stringResource(R.string.theme_preview_tag)) })
                 Card {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.padding(AppSpacing.section)) {
                         Text(
                             stringResource(R.string.theme_preview_card),
                             style = MaterialTheme.typography.titleMedium
@@ -74,7 +98,7 @@ fun ComponentGallery(initialDark: Boolean, onBack: () -> Unit) {
                 Row {
                     Checkbox(checked = checked, onCheckedChange = { checked = it }); Text(
                     stringResource(R.string.theme_preview_checkbox),
-                    modifier = Modifier.padding(top = 12.dp)
+                    modifier = Modifier.padding(top = AppSpacing.subsection)
                 )
                 }
                 LinearProgressIndicator(progress = { 0.6f }, modifier = Modifier.fillMaxWidth())

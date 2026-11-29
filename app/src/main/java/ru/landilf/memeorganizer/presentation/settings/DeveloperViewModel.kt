@@ -27,6 +27,8 @@ import ru.landilf.memeorganizer.data.ml.OcrSmokeTestResult
 import ru.landilf.memeorganizer.data.ml.OcrSmokeTestRunner
 import ru.landilf.memeorganizer.data.indexing.IndexingNotifier
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
+import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
+import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
 import ru.landilf.memeorganizer.domain.usecase.meme.ObserveMemesUseCase
 import javax.inject.Inject
@@ -60,7 +62,7 @@ enum class DebugExportStatus {
     SimulatedIndexingFailureError
 }
 
-enum class DeveloperModelReleaseNotice { None, Installed, Offline, InsufficientStorage, Error }
+enum class DeveloperModelReleaseNotice { None, Installed, Offline, RateLimited, InsufficientStorage, Incompatible, Error }
 
 data class DeveloperModelReleaseUiState(
     val visible: Boolean = false,
@@ -83,7 +85,8 @@ class DeveloperViewModel @Inject constructor(
     private val modelUpdater: GitHubModelUpdater,
     private val indexingNotifier: IndexingNotifier,
     observeMemes: ObserveMemesUseCase,
-    private val mediaIndexingRepository: MediaIndexingRepository
+    private val mediaIndexingRepository: MediaIndexingRepository,
+    private val settingsRepository: AppSettingsRepository
 ) : ViewModel() {
     private val _status = MutableStateFlow(DebugExportStatus.Idle)
     val status = _status.asStateFlow()
@@ -91,12 +94,18 @@ class DeveloperViewModel @Inject constructor(
     val reindexedCount = _reindexedCount.asStateFlow()
     private val _modelReleaseState = MutableStateFlow(DeveloperModelReleaseUiState())
     val modelReleaseState = _modelReleaseState.asStateFlow()
+    val settings = settingsRepository.observeSettings()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
     val memes = observeMemes()
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             emptyList()
         )
+
+    fun setIndexingParallelism(value: Int) {
+        viewModelScope.launch { settingsRepository.setIndexingParallelism(value) }
+    }
 
     fun export(destination: Uri, includeMedia: Boolean) {
         if (_status.value.isBusy()) return
@@ -250,12 +259,16 @@ class DeveloperViewModel @Inject constructor(
                 throw error
             } catch (_: ModelUpdateOfflineException) {
                 _modelReleaseState.value = DeveloperModelReleaseUiState(
+                    visible = true,
                     notice = DeveloperModelReleaseNotice.Offline
                 )
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "developer.model_releases.load.failed" }
                 _modelReleaseState.value = DeveloperModelReleaseUiState(
-                    notice = DeveloperModelReleaseNotice.Error
+                    visible = true,
+                    notice = if (error is ru.landilf.memeorganizer.data.update.GitHubHttpException && error.rateLimited) {
+                        DeveloperModelReleaseNotice.RateLimited
+                    } else DeveloperModelReleaseNotice.Error
                 )
             }
         }
@@ -272,7 +285,7 @@ class DeveloperViewModel @Inject constructor(
     fun dismissModelReleasePicker() {
         if (_modelReleaseState.value.progress != null) return
         _modelReleaseState.update {
-            it.copy(visible = false, selectedRelease = null, releases = emptyList())
+            it.copy(visible = false, selectedRelease = null, releases = emptyList(), notice = DeveloperModelReleaseNotice.None)
         }
     }
 
@@ -308,17 +321,22 @@ class DeveloperViewModel @Inject constructor(
                 throw error
             } catch (_: ModelUpdateOfflineException) {
                 _modelReleaseState.update {
-                    it.copy(progress = null, notice = DeveloperModelReleaseNotice.Offline)
+                    it.copy(visible = true, progress = null, notice = DeveloperModelReleaseNotice.Offline)
                 }
             } catch (error: InsufficientModelStorageException) {
                 AppLogger.mlError(error) { "developer.model_releases.install.storage_insufficient" }
                 _modelReleaseState.update {
-                    it.copy(progress = null, notice = DeveloperModelReleaseNotice.InsufficientStorage)
+                    it.copy(visible = true, progress = null, notice = DeveloperModelReleaseNotice.InsufficientStorage)
+                }
+            } catch (error: ru.landilf.memeorganizer.data.ml.IncompatibleModelException) {
+                AppLogger.mlError(error) { "developer.model_releases.install.incompatible" }
+                _modelReleaseState.update {
+                    it.copy(visible = true, progress = null, notice = DeveloperModelReleaseNotice.Incompatible)
                 }
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "developer.model_releases.install.failed" }
                 _modelReleaseState.update {
-                    it.copy(progress = null, notice = DeveloperModelReleaseNotice.Error)
+                    it.copy(visible = true, progress = null, notice = DeveloperModelReleaseNotice.Error)
                 }
             }
         }

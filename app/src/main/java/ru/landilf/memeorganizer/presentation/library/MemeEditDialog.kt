@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.library
 
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,7 +10,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -58,11 +62,15 @@ fun MemeDetailsEditorDialog(
     onSave: () -> Unit,
     onClose: () -> Unit
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     var input by rememberSaveable(editorKey) { mutableStateOf("") }
     var inputError by rememberSaveable(editorKey) { mutableStateOf(false) }
     var confirmClose by rememberSaveable(editorKey) { mutableStateOf(false) }
     fun close() {
         if (saving) return
+        keyboard?.hide()
+        focusManager.clearFocus()
         if (input.isNotBlank() || (original != null && MemeDetails(description, tags) != original)
         ) confirmClose = true else onClose()
     }
@@ -104,8 +112,8 @@ fun MemeDetailsEditorDialog(
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(AppSpacing.screen),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.subsection)
             ) {
                 Text(
                     stringResource(R.string.edit_title),
@@ -121,7 +129,7 @@ fun MemeDetailsEditorDialog(
                         supportingText = {
                             Text(
                                 stringResource(
-                                    R.string.edit_description_count,
+                                    R.string.edit_character_count,
                                     description.length,
                                     MemeTextRules.MAX_DESCRIPTION_LENGTH
                                 )
@@ -130,26 +138,44 @@ fun MemeDetailsEditorDialog(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !saving
                     )
-                    Row(Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = input,
-                            onValueChange = {
-                                if (it.length <= MemeTextRules.MAX_TAG_LENGTH) {
-                                    input = it; inputError = false
-                                }
-                            },
-                            label = { Text(stringResource(R.string.edit_tag)) },
-                            isError = inputError,
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            enabled = !saving
-                        )
-                        IconButton(onClick = { addTag(input) }, enabled = !saving) {
-                            Icon(
-                                Icons.Default.Add,
-                                stringResource(R.string.edit_add_tag)
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = input,
+                                onValueChange = {
+                                    if (it.length <= MemeTextRules.MAX_TAG_LENGTH) {
+                                        input = it; inputError = false
+                                    }
+                                },
+                                label = { Text(stringResource(R.string.edit_tag)) },
+                                isError = inputError,
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                enabled = !saving
                             )
+                            IconButton(onClick = { addTag(input) }, enabled = !saving) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    stringResource(R.string.edit_add_tag)
+                                )
+                            }
                         }
+                        Text(
+                            text = stringResource(
+                                R.string.edit_character_count,
+                                input.length,
+                                MemeTextRules.MAX_TAG_LENGTH
+                            ),
+                            modifier = Modifier.padding(
+                                start = AppSpacing.section,
+                                top = AppSpacing.caption
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     if (inputError) Text(
                         stringResource(R.string.edit_invalid_tag),
@@ -165,7 +191,7 @@ fun MemeDetailsEditorDialog(
                             enabled = !saving
                         ) { Text(suggestion.name) }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.element)) {
                         tags.forEach { tag ->
                             InputChip(
                                 selected = true,
@@ -192,7 +218,13 @@ fun MemeDetailsEditorDialog(
                         enabled = !saving
                     ) { Text(stringResource(R.string.cancel_button)) }
                     TextButton(
-                        onClick = { if (input.isNotBlank()) inputError = true else onSave() },
+                        onClick = {
+                            if (input.isNotBlank()) inputError = true else {
+                                keyboard?.hide()
+                                focusManager.clearFocus()
+                                onSave()
+                            }
+                        },
                         enabled = !loading && !saving && original != null
                     ) { Text(stringResource(R.string.edit_save)) }
                 }

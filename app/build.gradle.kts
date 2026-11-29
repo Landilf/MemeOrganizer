@@ -93,6 +93,15 @@ android {
     }
 }
 
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.outputs.forEach { output ->
+            output.versionCode.set(2001000)
+            output.versionName.set("2.1.0-dev")
+        }
+    }
+}
+
 dependencies {
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)
@@ -123,7 +132,6 @@ dependencies {
             type = "aar"
         }
     }
-    implementation(libs.opencv)
     implementation(libs.commons.compress)
     implementation(libs.djl.tokenizers)
     runtimeOnly(libs.djl.tokenizer.native)

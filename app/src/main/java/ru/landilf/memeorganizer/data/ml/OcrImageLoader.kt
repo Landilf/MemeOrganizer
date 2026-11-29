@@ -9,7 +9,15 @@ import ru.landilf.memeorganizer.domain.model.ml.OcrImage
 
 internal object OcrImageLoader {
     fun load(file: File): OcrImage {
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Cannot decode image bounds" }
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > MAX_IMAGE_SIDE) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath, options)
             ?: error("Cannot decode image")
         val oriented = bitmap.withExifOrientation(file)
         try {
@@ -53,4 +61,6 @@ internal object OcrImageLoader {
         }
         return Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { postRotate(degrees) }, true)
     }
+
+    const val MAX_IMAGE_SIDE = 2048
 }

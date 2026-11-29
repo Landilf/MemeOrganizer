@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,8 +18,12 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,6 +32,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +48,8 @@ import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 import ru.landilf.memeorganizer.presentation.common.MediaIndexingBadge
 import ru.landilf.memeorganizer.presentation.common.MediaThumbnail
+import ru.landilf.memeorganizer.presentation.common.EmptyState
+import ru.landilf.memeorganizer.presentation.common.CancelSelectionButton
 import java.io.File
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -49,24 +57,49 @@ import java.io.File
 fun AlbumContentsScreen(
     title: String,
     memes: List<Meme>,
+    loading: Boolean = false,
     indexingStatuses: Map<Long, MediaIndexingStatus>,
     onBack: () -> Unit,
     onMemeClick: (Meme) -> Unit,
     onIndexingFailure: (Long) -> Unit = {},
-    onRemoveMemes: ((Set<Long>) -> Unit)? = null
+    onRemoveMemes: ((Set<Long>) -> Unit)? = null,
+    onProcessAll: (() -> Unit)? = null,
+    onProcessSelected: ((Set<Long>) -> Unit)? = null,
+    onManageAlbum: (() -> Unit)? = null,
+    processingEnabled: Boolean = true
 ) {
     val context = LocalContext.current
-    val supportsSelection = onRemoveMemes != null
+    val supportsSelection = onRemoveMemes != null || onProcessSelected != null
     var selected by remember { mutableStateOf(setOf<Long>()) }
     BackHandler(enabled = supportsSelection && selected.isNotEmpty()) { selected = emptySet() }
     BackHandler(enabled = !supportsSelection || selected.isEmpty(), onBack = onBack)
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    if (!supportsSelection || selected.isEmpty()) Text(title)
-                    else Text(stringResource(R.string.import_selected_count, selected.size))
-                },
+            if (selected.isNotEmpty()) {
+                CenterAlignedTopAppBar(
+                    title = { Text(stringResource(R.string.import_selected_count, selected.size)) },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        navigationIconContentColor = MaterialTheme.colorScheme.primary,
+                        actionIconContentColor = MaterialTheme.colorScheme.primary
+                    ),
+                    navigationIcon = { CancelSelectionButton { selected = emptySet() } },
+                    actions = {
+                        if (onProcessSelected != null) {
+                            IconButton(
+                                onClick = { onProcessSelected(selected) },
+                                enabled = processingEnabled
+                            ) {
+                                Icon(Icons.Default.Refresh, stringResource(R.string.library_reprocess))
+                            }
+                        }
+                    }
+                )
+            } else TopAppBar(
+                title = { Text(title) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    navigationIconContentColor = MaterialTheme.colorScheme.primary,
+                    actionIconContentColor = MaterialTheme.colorScheme.primary
+                ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -74,36 +107,53 @@ fun AlbumContentsScreen(
                             contentDescription = stringResource(R.string.back_button)
                         )
                     }
+                },
+                actions = {
+                    if (onManageAlbum != null) {
+                        IconButton(onClick = onManageAlbum) {
+                            Icon(Icons.Default.MoreVert, stringResource(R.string.albums_manage))
+                        }
+                    }
+                    if (onProcessAll != null) {
+                        IconButton(
+                            onClick = onProcessAll,
+                            enabled = processingEnabled && !loading && memes.isNotEmpty()
+                        ) {
+                            Icon(Icons.Default.Refresh, stringResource(R.string.library_reprocess))
+                        }
+                    }
                 }
             )
         },
         bottomBar = {
-            if (supportsSelection && selected.isNotEmpty()) {
+            if (onRemoveMemes != null && selected.isNotEmpty()) {
                 BottomAppBar {
-                    TextButton(
-                        onClick = {
-                            onRemoveMemes?.invoke(selected)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = {
+                            onRemoveMemes(selected)
                             selected = emptySet()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Delete, null)
-                        Text(stringResource(R.string.albums_remove_memes))
+                        }) {
+                            Icon(Icons.Default.Delete, null)
+                            Text(stringResource(R.string.albums_remove_memes))
+                        }
                     }
                 }
             }
         }
     ) { padding ->
-        if (memes.isEmpty()) {
+        if (loading) {
             Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.padding(padding).fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    stringResource(R.string.albums_contents_empty),
-                    style = MaterialTheme.typography.titleLarge
-                )
+                CircularProgressIndicator()
             }
+        } else if (memes.isEmpty()) {
+            EmptyState(
+                message = stringResource(R.string.albums_contents_empty),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(padding)
+            )
         } else {
             LazyVerticalGrid(
                 modifier = Modifier.fillMaxSize().padding(padding),
@@ -139,7 +189,7 @@ fun AlbumContentsScreen(
                         )
                         MediaIndexingBadge(
                             status = indexingStatuses[meme.id],
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(4.dp),
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
                             onClick = if (
                                 indexingStatuses[meme.id] == MediaIndexingStatus.Failed
                             ) {

@@ -9,26 +9,30 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import androidx.compose.ui.window.PopupProperties
 
 const val DROPDOWN_MENU_ANIMATION_DURATION_MILLIS = 300
+internal val LocalDropdownMenuVisible = staticCompositionLocalOf { false }
 
 @Composable
 fun AnimatedDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    showContainer: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var popupExpanded by remember { mutableStateOf(expanded) }
@@ -36,13 +40,13 @@ fun AnimatedDropdownMenu(
 
     LaunchedEffect(expanded) {
         if (expanded) {
-            popupExpanded = true
-            menuVisible = false
-            withFrameNanos { }
+            if (!popupExpanded) {
+                popupExpanded = true
+                withFrameNanos { }
+            }
             menuVisible = true
         } else if (popupExpanded) {
             menuVisible = false
-            delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.toLong())
             popupExpanded = false
         }
     }
@@ -61,6 +65,10 @@ fun AnimatedDropdownMenu(
     DropdownMenu(
         expanded = popupExpanded,
         onDismissRequest = onDismissRequest,
+        properties = PopupProperties(
+            focusable = expanded,
+            dismissOnClickOutside = true
+        ),
         modifier = modifier,
         shape = RectangleShape,
         containerColor = Color.Transparent,
@@ -69,16 +77,18 @@ fun AnimatedDropdownMenu(
     ) {
         Surface(
             modifier = Modifier.graphicsLayer {
-                this.alpha = alpha
-                scaleX = scale
-                scaleY = scale
+                this.alpha = if (showContainer) alpha else 1f
+                scaleX = if (showContainer) scale else 1f
+                scaleY = if (showContainer) scale else 1f
             },
-            shape = MenuDefaults.shape,
-            color = MenuDefaults.containerColor,
-            tonalElevation = MenuDefaults.TonalElevation,
-            shadowElevation = MenuDefaults.ShadowElevation
+            shape = if (showContainer) MenuDefaults.shape else RectangleShape,
+            color = if (showContainer) MenuDefaults.containerColor else Color.Transparent,
+            tonalElevation = if (showContainer) MenuDefaults.TonalElevation else 0.dp,
+            shadowElevation = if (showContainer) MenuDefaults.ShadowElevation else 0.dp
         ) {
-            Column(Modifier.padding(vertical = 8.dp), content = content)
+            CompositionLocalProvider(LocalDropdownMenuVisible provides menuVisible) {
+                Column(Modifier.padding(vertical = 8.dp), content = content)
+            }
         }
     }
 }
