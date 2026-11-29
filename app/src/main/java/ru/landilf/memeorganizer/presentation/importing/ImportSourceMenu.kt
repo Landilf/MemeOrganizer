@@ -43,8 +43,7 @@ fun ImportSourceMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(min = 240.dp),
-        showContainer = false,
-        allowOutsideInteraction = true
+        showContainer = false
     ) {
         StaggeredMenuItem(order = 1, itemCount = 2, fromBelow = true) {
             ImportSourceItem(

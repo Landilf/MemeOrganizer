@@ -34,7 +34,6 @@ fun AnimatedDropdownMenu(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     showContainer: Boolean = true,
-    allowOutsideInteraction: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var popupExpanded by remember { mutableStateOf(expanded) }
@@ -69,8 +68,8 @@ fun AnimatedDropdownMenu(
         expanded = popupExpanded,
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(
-            focusable = expanded && !allowOutsideInteraction,
-            dismissOnClickOutside = !allowOutsideInteraction
+            focusable = expanded,
+            dismissOnClickOutside = true
         ),
         modifier = modifier,
         shape = RectangleShape,

@@ -79,7 +79,6 @@ import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
 import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
 import ru.landilf.memeorganizer.presentation.common.StaggeredMenuItem
 import ru.landilf.memeorganizer.presentation.common.EmptyState
-import ru.landilf.memeorganizer.presentation.common.dismissOnSwipe
 import ru.landilf.memeorganizer.presentation.common.CancelSelectionButton
 import ru.landilf.memeorganizer.presentation.common.DROPDOWN_MENU_ANIMATION_DURATION_MILLIS
 import ru.landilf.memeorganizer.presentation.importing.ImportSummary
@@ -1161,7 +1160,6 @@ private fun MainTabsScreen(
                                 expanded = sortMenuExpanded,
                                 modifier = Modifier.widthIn(min = 240.dp),
                                 showContainer = false,
-                                allowOutsideInteraction = true,
                                 onDismissRequest = { sortMenuExpanded = false }
                             ) {
                                 LibrarySort.entries.forEachIndexed { index, sort ->
@@ -1242,6 +1240,8 @@ private fun MainTabsScreen(
                             CircularProgressIndicator(
                                 progress = { progress.fraction },
                                 modifier = Modifier.size(32.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.inversePrimary,
                                 strokeWidth = 2.dp
                             )
                         }
@@ -1358,10 +1358,6 @@ private fun MainTabsScreen(
             state = pagerState,
             userScrollEnabled = selected.isEmpty(),
             modifier = Modifier.fillMaxSize().padding(padding)
-                .dismissOnSwipe(enabled = sortMenuExpanded || menuExpanded) {
-                    sortMenuExpanded = false
-                    menuExpanded = false
-                }
         ) { page ->
             val pageMemes = when (tabs[page]) {
                 MainTab.Home -> sortedMemes

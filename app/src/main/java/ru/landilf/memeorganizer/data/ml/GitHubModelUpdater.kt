@@ -60,11 +60,11 @@ class GitHubModelUpdater @Inject constructor(
         }
         val preferences = context.modelUpdateDataStore.data.first()
         val lastCheck = preferences[LAST_SUCCESSFUL_CHECK]
-        if (!manual && preferences[PENDING_CHECK] != true && lastCheck != null &&
+        val installedTag = installer.activePackage()?.releaseTag
+        if (!manual && installedTag != null && preferences[PENDING_CHECK] != true && lastCheck != null &&
             System.currentTimeMillis() - lastCheck in 0 until intervalMillis
         ) return@withContext ModelUpdateCheck.UpToDate
         val release = latestRelease()
-        val installedTag = installer.activePackage()?.releaseTag
         context.modelUpdateDataStore.edit { stored ->
             stored[LAST_SUCCESSFUL_CHECK] = System.currentTimeMillis()
             stored.remove(PENDING_CHECK)

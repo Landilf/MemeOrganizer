@@ -132,7 +132,6 @@ dependencies {
             type = "aar"
         }
     }
-    implementation(libs.opencv)
     implementation(libs.commons.compress)
     implementation(libs.djl.tokenizers)
     runtimeOnly(libs.djl.tokenizer.native)

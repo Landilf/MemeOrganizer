@@ -82,6 +82,9 @@ data class TextModelPackage(
             val releaseTag = manifest.getString("release_tag")
             require(RELEASE_TAG.matches(releaseTag)) { "Invalid release tag" }
             val components = loadComponents(manifest.optJSONArray("components"), ::asset)
+            components["ocr_det"]?.let { detector ->
+                if (detector.architecture != "yolo11n-text") throw IncompatibleModelException()
+            }
             components[TEXT_ENCODER_COMPONENT]?.let { component ->
                 require(component.modelFile == model && component.runtime == ONNX_RUNTIME) {
                     "Invalid text encoder component"
