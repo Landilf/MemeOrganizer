@@ -44,6 +44,7 @@ class IndexingEventLogger @Inject constructor(
                         .put("asr_characters", asrMetrics?.textCharacterCount ?: JSONObject.NULL)
                         .put("ocr_frames", ocr?.frames ?: JSONObject.NULL)
                         .put("ocr_text_blocks", ocr?.textBlocks ?: JSONObject.NULL)
+                        .put("ocr_recognizer_cache_hits", ocr?.recognizerCacheHits ?: JSONObject.NULL)
                 )
                 .put(
                     "step_latency_ms", JSONObject()

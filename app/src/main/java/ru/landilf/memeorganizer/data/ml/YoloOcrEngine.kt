@@ -10,12 +10,14 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.domain.model.ml.OcrEngine
 import ru.landilf.memeorganizer.domain.model.ml.OcrImage
 import ru.landilf.memeorganizer.domain.model.ml.OcrTextBlock
 import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
 import java.nio.FloatBuffer
+import java.security.MessageDigest
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.min
@@ -29,6 +31,8 @@ internal class YoloOcrEngine private constructor(
     private val dictionary: List<String>,
     private val profile: OcrProfile?
 ) : OcrEngine {
+    private var previousFrameText = emptyMap<String, String>()
+
     override suspend fun recognize(image: OcrImage): List<OcrTextBlock> = withContext(Dispatchers.Default) {
         val source = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
         try {
@@ -44,8 +48,14 @@ internal class YoloOcrEngine private constructor(
                 }
                 source.setPixels(row, 0, image.width, 0, y, image.width, 1)
             }
-            detect(source).mapNotNull { box ->
-                val text = recognizeBox(source, box) ?: return@mapNotNull null
+            val currentFrameText = mutableMapOf<String, String>()
+            val blocks = detect(source).mapNotNull { box ->
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val key = cropDigest(source, box)
+                val cached = previousFrameText[key]
+                if (cached != null) profile?.let { it.recognizerCacheHits++ }
+                val text = cached ?: recognizeBox(source, box) ?: return@mapNotNull null
+                currentFrameText[key] = text
                 OcrTextBlock(
                     text = text,
                     left = box.left / image.width,
@@ -55,9 +65,36 @@ internal class YoloOcrEngine private constructor(
                     confidence = box.score
                 )
             }
+            previousFrameText = currentFrameText
+            blocks
         } finally {
             source.recycle()
         }
+    }
+
+    private fun cropDigest(source: Bitmap, box: YoloTextBox): String {
+        val left = floor(box.left).toInt().coerceIn(0, source.width - 1)
+        val top = floor(box.top).toInt().coerceIn(0, source.height - 1)
+        val right = ceil(box.right).toInt().coerceIn(left + 1, source.width)
+        val bottom = ceil(box.bottom).toInt().coerceIn(top + 1, source.height)
+        val width = right - left
+        val height = bottom - top
+        val digest = MessageDigest.getInstance("SHA-256")
+        val row = IntArray(width)
+        val bytes = ByteArray(width * 4)
+        digest.update("$width:$height:".toByteArray(Charsets.US_ASCII))
+        for (y in top until bottom) {
+            source.getPixels(row, 0, width, left, y, width, 1)
+            row.forEachIndexed { index, color ->
+                val offset = index * 4
+                bytes[offset] = (color ushr 24).toByte()
+                bytes[offset + 1] = (color ushr 16).toByte()
+                bytes[offset + 2] = (color ushr 8).toByte()
+                bytes[offset + 3] = color.toByte()
+            }
+            digest.update(bytes)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     private fun detect(source: Bitmap): List<YoloTextBox> {

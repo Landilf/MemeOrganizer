@@ -17,4 +17,5 @@ class OcrProfile {
     var totalMs: Long? = null
     var frames: Int = 0
     var textBlocks: Int = 0
+    var recognizerCacheHits: Int = 0
 }

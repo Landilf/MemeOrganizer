@@ -24,6 +24,7 @@ data class AppSettings(
     val showRecentlyUsedAlbum: Boolean = true,
     val automaticUpdateChecksEnabled: Boolean = true,
     val developerModeEnabled: Boolean = false,
+    val indexingParallelism: Int = 3,
     val automaticBackupEnabled: Boolean = false,
     val automaticBackupPeriod: AutomaticBackupPeriod = AutomaticBackupPeriod.Weekly,
     val automaticBackupDirectoryUri: String? = null,

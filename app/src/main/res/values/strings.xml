@@ -219,6 +219,8 @@
     <string name="model_update_installing">Проверка и установка модели…</string>
     <string name="model_update_progress_percent">%1$d%%</string>
     <string name="developer_title">Для разработчиков</string>
+    <string name="developer_indexing_parallelism">Одновременная обработка: %1$d</string>
+    <string name="developer_indexing_parallelism_description">От 1 до 7 файлов. При уменьшении текущие задачи завершатся; новые начнутся, когда освободится место.</string>
     <string name="developer_logs_description">Экспорт содержит события поиска и индексации, поисковые запросы, описания и теги. Медиафайлы добавляются только в полный Debug Bundle.</string>
     <string name="developer_include_media">Включить копии мемов</string>
     <string name="developer_include_media_warning">Копии мемов включены по умолчанию. Полный Debug Bundle может быть большим и содержит ваши медиафайлы. Передавайте его только тем, кому доверяете.</string>

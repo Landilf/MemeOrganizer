@@ -36,6 +36,7 @@ class AppSettingsRepositoryImpl @Inject constructor(
             showRecentlyUsedAlbum = values[SHOW_RECENTLY_USED] ?: true,
             automaticUpdateChecksEnabled = values[AUTOMATIC_UPDATE_CHECKS_ENABLED] ?: true,
             developerModeEnabled = values[DEVELOPER_MODE_ENABLED] ?: false,
+            indexingParallelism = (values[INDEXING_PARALLELISM] ?: 3).coerceIn(1, 7),
             automaticBackupEnabled = values[AUTOMATIC_BACKUP_ENABLED] ?: false,
             automaticBackupPeriod = values[AUTOMATIC_BACKUP_PERIOD_DAYS]
                 ?.let { days -> AutomaticBackupPeriod.entries.firstOrNull { it.days == days.toLong() } }
@@ -72,6 +73,11 @@ class AppSettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setDeveloperModeEnabled(enabled: Boolean) {
         context.appSettingsDataStore.edit { it[DEVELOPER_MODE_ENABLED] = enabled }
+    }
+
+    override suspend fun setIndexingParallelism(value: Int) {
+        require(value in 1..7)
+        context.appSettingsDataStore.edit { it[INDEXING_PARALLELISM] = value }
     }
 
     override suspend fun setAutomaticBackupEnabled(enabled: Boolean) {
@@ -115,6 +121,7 @@ class AppSettingsRepositoryImpl @Inject constructor(
         val SHOW_RECENTLY_USED = booleanPreferencesKey("show_recently_used_album")
         val AUTOMATIC_UPDATE_CHECKS_ENABLED = booleanPreferencesKey("automatic_update_checks_enabled")
         val DEVELOPER_MODE_ENABLED = booleanPreferencesKey("developer_mode_enabled")
+        val INDEXING_PARALLELISM = intPreferencesKey("indexing_parallelism")
         val AUTOMATIC_BACKUP_ENABLED = booleanPreferencesKey("automatic_backup_enabled")
         val AUTOMATIC_BACKUP_PERIOD_DAYS = intPreferencesKey("automatic_backup_period_days")
         val AUTOMATIC_BACKUP_DIRECTORY_URI = stringPreferencesKey("automatic_backup_directory_uri")

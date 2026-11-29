@@ -27,6 +27,8 @@ import ru.landilf.memeorganizer.data.ml.OcrSmokeTestResult
 import ru.landilf.memeorganizer.data.ml.OcrSmokeTestRunner
 import ru.landilf.memeorganizer.data.indexing.IndexingNotifier
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
+import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
+import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
 import ru.landilf.memeorganizer.domain.usecase.meme.ObserveMemesUseCase
 import javax.inject.Inject
@@ -83,7 +85,8 @@ class DeveloperViewModel @Inject constructor(
     private val modelUpdater: GitHubModelUpdater,
     private val indexingNotifier: IndexingNotifier,
     observeMemes: ObserveMemesUseCase,
-    private val mediaIndexingRepository: MediaIndexingRepository
+    private val mediaIndexingRepository: MediaIndexingRepository,
+    private val settingsRepository: AppSettingsRepository
 ) : ViewModel() {
     private val _status = MutableStateFlow(DebugExportStatus.Idle)
     val status = _status.asStateFlow()
@@ -91,12 +94,18 @@ class DeveloperViewModel @Inject constructor(
     val reindexedCount = _reindexedCount.asStateFlow()
     private val _modelReleaseState = MutableStateFlow(DeveloperModelReleaseUiState())
     val modelReleaseState = _modelReleaseState.asStateFlow()
+    val settings = settingsRepository.observeSettings()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
     val memes = observeMemes()
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             emptyList()
         )
+
+    fun setIndexingParallelism(value: Int) {
+        viewModelScope.launch { settingsRepository.setIndexingParallelism(value) }
+    }
 
     fun export(destination: Uri, includeMedia: Boolean) {
         if (_status.value.isBusy()) return

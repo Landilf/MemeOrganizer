@@ -10,8 +10,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.flow.map
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.logging.IndexingEventLogger
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
@@ -24,6 +23,7 @@ import ru.landilf.memeorganizer.domain.model.ml.IndexingProfile
 import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
 import ru.landilf.memeorganizer.domain.model.ml.AsrIndexingMetrics
 import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
+import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -38,7 +38,7 @@ class MediaIndexingWorker(
             applicationContext,
             MediaIndexingWorkerEntryPoint::class.java
         )
-        return dependencies.executionLock().semaphore.withPermit { processWork(dependencies) }
+        return dependencies.executionLock().withPermit { processWork(dependencies) }
     }
 
     private suspend fun processWork(dependencies: MediaIndexingWorkerEntryPoint): Result {
@@ -76,7 +76,9 @@ class MediaIndexingWorker(
         val profile = IndexingProfile()
         val processingStarted = android.os.SystemClock.elapsedRealtime()
         return try {
-            if (meme.mimeType.startsWith("image/")) {
+            if (meme.mimeType.startsWith("image/") ||
+                (meme.mimeType.startsWith("video/") && modelPackage.components["ocr_det"]?.architecture == "yolo11n-text")
+            ) {
                 profile.ocr = OcrProfile()
                 dependencies.ocrMediaProcessor().process(meme, modelPackage, requireNotNull(profile.ocr))
             } else {
@@ -199,8 +201,10 @@ class MediaIndexingWorker(
 }
 
 @Singleton
-class IndexingExecutionLock @Inject constructor() {
-    val semaphore = Semaphore(5)
+class IndexingExecutionLock @Inject constructor(private val settings: AppSettingsRepository) {
+    private val gate = AdjustableConcurrencyGate(settings.observeSettings().map { it.indexingParallelism })
+
+    suspend fun <T> withPermit(block: suspend () -> T): T = gate.withPermit(block)
 }
 
 private suspend fun notifyRunProgress(

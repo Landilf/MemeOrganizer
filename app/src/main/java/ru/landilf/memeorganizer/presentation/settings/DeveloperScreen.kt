@@ -24,12 +24,15 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -41,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.BuildConfig
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +54,10 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
     val reindexedCount by viewModel.reindexedCount.collectAsStateWithLifecycle()
     val memes by viewModel.memes.collectAsStateWithLifecycle()
     val modelReleaseState by viewModel.modelReleaseState.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    var parallelism by remember(settings.indexingParallelism) {
+        mutableFloatStateOf(settings.indexingParallelism.toFloat())
+    }
     var includeMedia by rememberSaveable { mutableStateOf(true) }
     var clearConfirmationVisible by rememberSaveable { mutableStateOf(false) }
     var failurePickerVisible by rememberSaveable { mutableStateOf(false) }
@@ -135,6 +143,22 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onBack: () -> Unit) {
                 .padding(24.dp)
                 .verticalScroll(rememberScrollState())
         ) {
+            Text(
+                stringResource(R.string.developer_indexing_parallelism, parallelism.roundToInt()),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Slider(
+                value = parallelism,
+                onValueChange = { parallelism = it },
+                onValueChangeFinished = { viewModel.setIndexingParallelism(parallelism.roundToInt()) },
+                valueRange = 1f..7f,
+                steps = 5
+            )
+            Text(
+                stringResource(R.string.developer_indexing_parallelism_description),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
             Text(
                 stringResource(R.string.developer_logs_description),
                 style = MaterialTheme.typography.bodyMedium
