@@ -11,6 +11,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import ru.landilf.memeorganizer.core.logging.AppLogger
+import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
 import java.io.File
 import java.io.InputStream
 import java.io.IOException
@@ -27,7 +28,10 @@ class InsufficientModelStorageException(
 ) : IOException("Insufficient storage for model package")
 
 @Singleton
-class LocalModelInstaller @Inject constructor(@param:ApplicationContext private val context: Context) {
+class LocalModelInstaller @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val queryCache: QueryEmbeddingCache
+) {
     private val directory get() = File(context.filesDir, "models/text")
     private val pointer get() = AtomicFile(File(directory, "active"))
 
@@ -147,6 +151,11 @@ class LocalModelInstaller @Inject constructor(@param:ApplicationContext private 
                 pointer.failWrite(output); throw e
             }
             activated = true
+            try {
+                queryCache.clear()
+            } catch (error: Exception) {
+                AppLogger.mlError(error) { "model.query_cache.clear_failed" }
+            }
             removeInactivePackages(activeId = id)
             AppLogger.ml {
                 "model.install.done tag=${model.releaseTag} sha=${

@@ -371,9 +371,12 @@ fun AppRoot(
                 val searchId = entry.arguments?.getString("searchId")
                 val rank = entry.arguments?.getInt("rank") ?: -1
                 val impressionAtMs = entry.arguments?.getLong("impressionAtMs") ?: -1L
-                val searchCandidateIds = navController.previousBackStackEntry
-                    ?.savedStateHandle
-                    ?.get<ArrayList<Long>>(SEARCH_CANDIDATE_IDS_KEY)
+                val searchCandidateIds = remember(entry) {
+                    navController.previousBackStackEntry
+                        ?.savedStateHandle
+                        ?.get<ArrayList<Long>>(SEARCH_CANDIDATE_IDS_KEY)
+                        ?.toList()
+                }
                 val memesById = memes.associateBy(Meme::id)
                 val candidateMemes = searchCandidateIds?.mapNotNull { candidateId ->
                     memesById[candidateId]
@@ -382,7 +385,7 @@ fun AppRoot(
                     ?.mapIndexed { index, candidateId -> candidateId to index + 1 }
                     ?.toMap()
                 if (memeId != null) LibraryViewer(
-                    memes = candidateMemes ?: memes,
+                    memes = if (searchId != null) candidateMemes.orEmpty() else memes,
                     albums = albums,
                     initialId = memeId,
                     viewModel = libraryViewModel,

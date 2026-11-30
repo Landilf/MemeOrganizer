@@ -14,6 +14,7 @@ import ru.landilf.memeorganizer.data.search.ExpandedSearchQuery
 import ru.landilf.memeorganizer.data.search.SearchRelevance
 import ru.landilf.memeorganizer.data.search.SearchRelevanceDecision
 import ru.landilf.memeorganizer.data.search.SearchQueryExpansion
+import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
 import ru.landilf.memeorganizer.data.search.SimpleBm25
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
 import ru.landilf.memeorganizer.data.storage.dao.SearchDocumentRow
@@ -50,7 +51,8 @@ class MemeSearchRepositoryImpl @Inject constructor(
     private val extractedTextChunkDao: ExtractedTextChunkDao,
     private val mapper: MemeStorageMapper,
     private val lightLog: LightLogStore,
-    private val indexingEventLogger: IndexingEventLogger
+    private val indexingEventLogger: IndexingEventLogger,
+    private val queryCache: QueryEmbeddingCache
 ) : MemeSearchRepository {
     override suspend fun prepare(): SearchPreparation = withContext(Dispatchers.IO) {
         // Indexing is scheduled through WorkManager. Opening search must never synchronously load
@@ -113,10 +115,27 @@ class MemeSearchRepositoryImpl @Inject constructor(
 
             val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
             AppLogger.ml { "search.start query_length=${query.length} candidates=${indexed.size}" }
+            val cacheStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
+            val cachedEmbedding = try {
+                queryCache.get(modelPackage, expandedQuery)
+            } catch (error: Exception) {
+                AppLogger.mlError(error) { "search.query_cache.read_failed" }
+                null
+            }
+            val cacheMs = elapsedMs(cacheStartedAt)
             val encodeStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
-            val queryEmbedding =
-                TextEmbeddingEngine.open(modelPackage).use { it.encodeQuery(expandedQuery.value) }
-            val encodeMs = elapsedMs(encodeStartedAt)
+            val queryEmbedding = cachedEmbedding ?: TextEmbeddingEngine.open(modelPackage).use {
+                it.encodeQuery(expandedQuery.value)
+            }
+            val encodeMs = if (cachedEmbedding == null) elapsedMs(encodeStartedAt) else null
+            if (cachedEmbedding == null) {
+                try {
+                    queryCache.put(modelPackage, expandedQuery, queryEmbedding)
+                } catch (error: Exception) {
+                    AppLogger.mlError(error) { "search.query_cache.write_failed" }
+                }
+            }
+            AppLogger.ml { "search.query_cache hit=${cachedEmbedding != null} lookup_ms=$cacheMs" }
             val documentsText = indexed.map { documentText(it.first) }
             val denseStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
             val denseScores = indexed.map {
@@ -153,6 +172,8 @@ class MemeSearchRepositoryImpl @Inject constructor(
                     corpusSize = corpusSize,
                     bm25Threshold = bm25Threshold,
                     expandedQuery = expandedQuery,
+                    cacheHit = cachedEmbedding != null,
+                    cacheMs = cacheMs,
                     candidates = candidatesJson(
                         indexed = indexed,
                         denseScores = denseScores,
@@ -212,6 +233,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
                 .put("expanded_query", expandedQuery.value)
                 .put("query_expansion_version", expandedQuery.version)
                 .put("model_release_tag", modelPackage.releaseTag)
+                .put("query_embedding_cache_hit", cachedEmbedding != null)
                 .put(
                     "relevance_filter",
                     relevanceFilterJson(corpusSize, bm25Threshold)
@@ -220,14 +242,14 @@ class MemeSearchRepositoryImpl @Inject constructor(
                     "latency_ms",
                     JSONObject().put("database_search", databaseMs).put(
                         "model",
-                        JSONObject().put("text_encoder", encodeMs)
+                        JSONObject().put("text_encoder", encodeMs ?: JSONObject.NULL)
                             .put("visual_text_encoder", JSONObject.NULL)
                             .put("reranker", JSONObject.NULL)
                     ).put(
                         "scoring",
                         JSONObject().put("dense", denseMs).put("bm25", bm25Ms)
                             .put("fusion", fusionMs)
-                    ).put("total", elapsedMs(totalStartedAt))
+                    ).put("query_embedding_cache_lookup", cacheMs).put("total", elapsedMs(totalStartedAt))
                 )
                 .put(
                     "candidates",
@@ -476,6 +498,8 @@ class MemeSearchRepositoryImpl @Inject constructor(
         corpusSize: Int,
         bm25Threshold: Float,
         expandedQuery: ExpandedSearchQuery,
+        cacheHit: Boolean? = null,
+        cacheMs: Long? = null,
         candidates: JSONArray = JSONArray()
     ) {
         lightLog.record(
@@ -486,6 +510,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
                 .put("expanded_query", expandedQuery.value)
                 .put("query_expansion_version", expandedQuery.version)
                 .put("model_release_tag", modelPackage.releaseTag)
+                .put("query_embedding_cache_hit", cacheHit ?: JSONObject.NULL)
                 .put("relevance_filter", relevanceFilterJson(corpusSize, bm25Threshold))
                 .put(
                     "latency_ms", JSONObject()
@@ -502,6 +527,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
                                 .put("bm25", bm25Ms ?: JSONObject.NULL)
                                 .put("fusion", JSONObject.NULL)
                         )
+                        .put("query_embedding_cache_lookup", cacheMs ?: JSONObject.NULL)
                         .put("total", totalMs)
                 )
                 .put("candidates", candidates)
