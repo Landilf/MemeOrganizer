@@ -44,6 +44,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStage
+import ru.landilf.memeorganizer.data.indexing.IndexingStage
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingProgress
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingRun
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
@@ -57,6 +59,7 @@ fun IndexingHistoryScreen(
     progress: MediaIndexingProgress?,
     runs: List<MediaIndexingRun>,
     loading: Boolean,
+    activeStages: List<ActiveIndexingStage>,
     queuePaused: Boolean,
     waitingForModel: Boolean,
     onOpenModelSettings: () -> Unit,
@@ -156,6 +159,7 @@ fun IndexingHistoryScreen(
                     item {
                         IndexingProgressCard(
                             progress = current,
+                            activeStages = activeStages,
                             queuePaused = queuePaused,
                             waitingForModel = waitingForModel,
                             onOpenModelSettings = onOpenModelSettings,
@@ -187,6 +191,7 @@ fun IndexingHistoryScreen(
 @Composable
 fun IndexingProgressCard(
     progress: MediaIndexingProgress,
+    activeStages: List<ActiveIndexingStage>,
     queuePaused: Boolean,
     waitingForModel: Boolean,
     onOpenModelSettings: () -> Unit,
@@ -220,6 +225,19 @@ fun IndexingProgressCard(
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.inversePrimary
             )
+            activeStages.sortedBy { it.memeId }.forEach { active ->
+                Text(active.fileName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(when (active.stage) {
+                        IndexingStage.Ocr -> R.string.indexing_stage_ocr
+                        IndexingStage.PreparingAudio -> R.string.indexing_stage_preparing_audio
+                        IndexingStage.ExtractingAudio -> R.string.indexing_stage_extracting_audio
+                        IndexingStage.RecognizingSpeech -> R.string.indexing_stage_recognizing_speech
+                        IndexingStage.IndexingText -> R.string.indexing_stage_indexing_text
+                    }),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             Text(
                 stringResource(
                     R.string.indexing_progress_elapsed,

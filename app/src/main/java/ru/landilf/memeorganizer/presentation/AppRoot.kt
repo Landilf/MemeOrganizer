@@ -17,6 +17,8 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -332,10 +334,12 @@ fun AppRoot(
                 val queuePaused by libraryViewModel.indexingQueuePaused.collectAsStateWithLifecycle()
                 val clearError by libraryViewModel.indexingHistoryClearError.collectAsStateWithLifecycle()
                 val modelAvailable by libraryViewModel.modelAvailable.collectAsStateWithLifecycle()
+                val activeStages by libraryViewModel.indexingStages.collectAsStateWithLifecycle()
                 IndexingHistoryScreen(
                     progress = progress,
                     runs = runs.orEmpty(),
                     loading = runs == null,
+                    activeStages = activeStages.values.toList(),
                     queuePaused = queuePaused,
                     waitingForModel = modelAvailable == false && progress != null,
                     onOpenModelSettings = { navController.navigate("settings?tab=updates") },
@@ -780,6 +784,12 @@ private fun MainTabsScreen(
     var openedFromAlbum by rememberSaveable { mutableStateOf(false) }
     var openedAlbumId by rememberSaveable { mutableStateOf<Long?>(null) }
     var openedSystemAlbum by rememberSaveable { mutableStateOf<SystemAlbum?>(null) }
+    val homeGridState = rememberLazyGridState()
+    val favoritesGridState = rememberLazyGridState()
+    val albumsGridState = rememberLazyGridState()
+    val albumContentsGridState = rememberSaveable(
+        openedAlbumId, openedSystemAlbum, saver = LazyGridState.Saver
+    ) { LazyGridState() }
     var albumDialogVisible by rememberSaveable { mutableStateOf(false) }
     var albumPickerVisible by rememberSaveable { mutableStateOf(false) }
     var albumName by rememberSaveable { mutableStateOf("") }
@@ -1051,6 +1061,7 @@ private fun MainTabsScreen(
     if (openedAlbum != null) {
         AlbumContentsScreen(
             title = openedAlbum.name,
+            gridState = albumContentsGridState,
             memes = albumMemes,
             loading = albumMemesState.albumId != openedAlbum.id || albumMemesState.memes == null,
             indexingStatuses = indexingStatuses,
@@ -1077,6 +1088,7 @@ private fun MainTabsScreen(
     if (openedSystemAlbum != null) {
         AlbumContentsScreen(
             title = stringResource(openedSystemAlbum!!.title),
+            gridState = albumContentsGridState,
             memes = systemAlbumMemes,
             indexingStatuses = indexingStatuses,
             onBack = {
@@ -1437,6 +1449,7 @@ private fun MainTabsScreen(
                 val memesById = remember(memes) { memes.associateBy(Meme::id) }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
+                    state = albumsGridState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1472,6 +1485,7 @@ private fun MainTabsScreen(
             } else if (pageMemes.isNotEmpty()) {
                 LazyVerticalGrid(
                     modifier = Modifier.fillMaxSize(),
+                    state = if (tabs[page] == MainTab.Home) homeGridState else favoritesGridState,
                     columns = GridCells.Fixed(3),
                     contentPadding = PaddingValues(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.PlayCircle
@@ -53,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -67,6 +69,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
 private const val THUMBNAIL_SIZE_PX = 512
 
@@ -74,6 +77,34 @@ private val thumbnails = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
 }
 private val thumbnailDecodeSemaphore = Semaphore(permits = 2)
+private val videoDurations = LruCache<String, Long>(1024)
+private val videoMetadataSemaphore = Semaphore(permits = 2)
+
+private suspend fun loadVideoDuration(context: android.content.Context, uri: Uri): Long? =
+    withContext(Dispatchers.IO) {
+        val key = uri.toString()
+        videoDurations.get(key) ?: videoMetadataSemaphore.withPermit {
+            videoDurations.get(key) ?: runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, uri)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull()?.takeIf { it > 0 }
+                } finally {
+                    retriever.release()
+                }
+            }.getOrNull()?.also { videoDurations.put(key, it) }
+        }
+    }
+
+private fun formatVideoDuration(durationMillis: Long): String {
+    val seconds = durationMillis / 1000
+    return if (seconds >= 3600) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    } else {
+        String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
 
 private fun thumbnailKey(uri: Uri, video: Boolean) =
     if (video) "video:${uri}" else "image:${uri}"
@@ -160,6 +191,13 @@ fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
     val key = remember(uri, video) { thumbnailKey(uri, video) }
     val generatedFile = remember(uri) { generatedThumbnailFile(uri) }
     val generatedKey = generatedFile?.let { "thumbnail:${it.path}" }
+    val duration by produceState<Long?>(
+        initialValue = if (video) videoDurations.get(uri.toString()) else null,
+        key1 = uri,
+        key2 = video
+    ) {
+        value = if (video) loadVideoDuration(context, uri) else null
+    }
     val bitmap by produceState<Bitmap?>(
         initialValue = generatedKey?.let(thumbnails::get) ?: thumbnails.get(key),
         key1 = key,
@@ -200,6 +238,16 @@ fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
             contentDescription = stringResource(R.string.media_video_description),
             tint = androidx.compose.ui.graphics.Color.White
         )
+        if (video && duration != null) {
+            Text(
+                text = formatVideoDuration(requireNotNull(duration)),
+                modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
+                    .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
     }
 }
 

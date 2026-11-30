@@ -73,7 +73,11 @@ class MediaIndexingWorker(
         notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)
         val profile = IndexingProfile()
         val processingStarted = android.os.SystemClock.elapsedRealtime()
+        val stages = dependencies.activeIndexingStages()
+        val workerId = id.toString()
+        fun setStage(stage: IndexingStage) = stages.set(workerId, memeId, meme.fileName, stage)
         return try {
+            setStage(IndexingStage.Ocr)
             if (meme.mimeType.startsWith("image/") ||
                 (meme.mimeType.startsWith("video/") && modelPackage.components["ocr_det"]?.architecture == "yolo11n-text")
             ) {
@@ -84,10 +88,12 @@ class MediaIndexingWorker(
             }
             profile.stage = "asr"
             if (meme.mimeType.startsWith("video/")) {
+                setStage(IndexingStage.PreparingAudio)
                 profile.asr = AsrIndexingMetrics(runtimeAvailable = false)
-                dependencies.asrMediaProcessor().process(meme, modelPackage, requireNotNull(profile.asr))
+                dependencies.asrMediaProcessor().process(meme, modelPackage, requireNotNull(profile.asr), ::setStage)
             }
             profile.stage = "text_encode"
+            setStage(IndexingStage.IndexingText)
             dependencies.searchRepository().indexMeme(memeId, profile)
             currentCoroutineContext().ensureActive()
             val finishedAtMillis = System.currentTimeMillis()
@@ -159,6 +165,8 @@ class MediaIndexingWorker(
                 dependencies.indexingNotifier().failed()
             }
             if (finalFailure) Result.failure() else Result.retry()
+        } finally {
+            stages.remove(workerId)
         }
     }
 
@@ -215,4 +223,5 @@ interface MediaIndexingWorkerEntryPoint {
     fun indexingEventLogger(): IndexingEventLogger
     fun thumbnailCache(): ThumbnailCache
     fun executionLock(): IndexingExecutionLock
+    fun activeIndexingStages(): ActiveIndexingStages
 }

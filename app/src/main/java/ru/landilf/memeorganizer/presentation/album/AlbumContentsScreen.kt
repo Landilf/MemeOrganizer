@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -57,6 +59,7 @@ import java.io.File
 fun AlbumContentsScreen(
     title: String,
     memes: List<Meme>,
+    gridState: LazyGridState = rememberLazyGridState(),
     loading: Boolean = false,
     indexingStatuses: Map<Long, MediaIndexingStatus>,
     onBack: () -> Unit,
@@ -157,6 +160,7 @@ fun AlbumContentsScreen(
         } else {
             LazyVerticalGrid(
                 modifier = Modifier.fillMaxSize().padding(padding),
+                state = gridState,
                 columns = GridCells.Fixed(3),
                 contentPadding = PaddingValues(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),

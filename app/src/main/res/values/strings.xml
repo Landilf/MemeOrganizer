@@ -1,4 +1,9 @@
 <resources>
+    <string name="indexing_stage_ocr">Распознавание текста</string>
+    <string name="indexing_stage_preparing_audio">Подготовка распознавания речи</string>
+    <string name="indexing_stage_extracting_audio">Извлечение звука</string>
+    <string name="indexing_stage_recognizing_speech">Распознавание речи</string>
+    <string name="indexing_stage_indexing_text">Индексация текста</string>
     <string name="app_name">Meme Organizer</string>
 
     <string name="back_button">Назад</string>

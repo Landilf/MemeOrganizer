@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
+import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStages
 import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.album.Album
@@ -84,7 +85,8 @@ class LibraryViewModel @Inject constructor(
     private val mediaIndexingRepository: MediaIndexingRepository,
     private val memeThumbnailRepository: MemeThumbnailRepository,
     private val searchActionLog: SearchActionLogWriter,
-    private val modelInstaller: LocalModelInstaller
+    private val modelInstaller: LocalModelInstaller,
+    private val activeIndexingStages: ActiveIndexingStages
 ) : ViewModel() {
     init {
         viewModelScope.launch { memeThumbnailRepository.scheduleMissing() }
@@ -92,6 +94,7 @@ class LibraryViewModel @Inject constructor(
     }
 
     val modelAvailable = modelInstaller.modelAvailable
+    val indexingStages = activeIndexingStages.stages
 
     val memes: StateFlow<List<Meme>?> =
         observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
