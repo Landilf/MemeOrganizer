@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -38,6 +39,11 @@ class ModelUpdateViewModel @Inject constructor(
     ViewModel() {
     private val _state = MutableStateFlow(ModelUpdateUiState())
     val state = _state.asStateFlow()
+    private var installJob: Job? = null
+
+    fun cancelDownload() {
+        installJob?.cancel()
+    }
 
     init {
         viewModelScope.launch {
@@ -107,7 +113,7 @@ class ModelUpdateViewModel @Inject constructor(
                 ), notice = ModelUpdateNotice.None
             )
         }
-        viewModelScope.launch {
+        installJob = viewModelScope.launch {
             try {
                 updater.downloadAndInstall(release) { progress -> _state.update { it.copy(progress = progress) } }
                 try {
@@ -125,6 +131,7 @@ class ModelUpdateViewModel @Inject constructor(
                     )
                 }
             } catch (error: CancellationException) {
+                _state.update { it.copy(available = null, progress = null, notice = ModelUpdateNotice.None) }
                 throw error
             } catch (_: ModelUpdateOfflineException) {
                 _state.update { it.copy(progress = null, notice = ModelUpdateNotice.Offline) }

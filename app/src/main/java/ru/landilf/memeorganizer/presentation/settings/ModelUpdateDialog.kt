@@ -11,10 +11,11 @@ import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 fun ModelUpdateDialog(
     state: ModelUpdateUiState,
     onAccept: (ModelRelease) -> Unit,
-    onPostpone: (ModelRelease) -> Unit
+    onPostpone: (ModelRelease) -> Unit,
+    onCancel: () -> Unit
 ) {
     state.progress?.let { progress ->
-        ModelDownloadProgressDialog(progress)
+        ModelDownloadProgressDialog(progress, onCancel)
         return
     }
     val release = state.available ?: return

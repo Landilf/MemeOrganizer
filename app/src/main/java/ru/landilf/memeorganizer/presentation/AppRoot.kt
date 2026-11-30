@@ -1,5 +1,7 @@
 package ru.landilf.memeorganizer.presentation
 
+import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.AppSwitch
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.basicMarquee
@@ -69,6 +71,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import ru.landilf.memeorganizer.presentation.theme.MemeOrganizerTheme
+import ru.landilf.memeorganizer.presentation.theme.ThemeTransition
+import ru.landilf.memeorganizer.presentation.theme.rememberThemeTransitionState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -238,6 +242,15 @@ fun AppRoot(
         ThemeMode.Dark -> true
     }
     val view = LocalView.current
+    val themeTransition = rememberThemeTransitionState()
+    fun changeTheme(mode: ThemeMode) {
+        val targetDark = when (mode) {
+            ThemeMode.System -> systemDarkTheme
+            ThemeMode.Light -> false
+            ThemeMode.Dark -> true
+        }
+        themeTransition.change(darkTheme, targetDark) { rootSettingsViewModel.setThemeMode(mode) }
+    }
     SideEffect {
         (view.context as? Activity)?.window?.let { window ->
             WindowCompat.getInsetsController(window, view).apply {
@@ -270,9 +283,11 @@ fun AppRoot(
             ModelUpdateDialog(
                 modelUpdateState,
                 modelUpdateViewModel::install,
-                modelUpdateViewModel::postpone
+                modelUpdateViewModel::postpone,
+                modelUpdateViewModel::cancelDownload
             )
         }
+        ThemeTransition(themeTransition, darkTheme) {
         NavHost(navController = navController, startDestination = "library") {
             composable("library") {
                 val libraryViewModel: LibraryViewModel = hiltViewModel()
@@ -478,7 +493,7 @@ fun AppRoot(
                                 SettingsTab.General -> {
                                     ThemeSettingsSection(
                                         selected = appSettings.themeMode,
-                                        onSelect = appSettingsViewModel::setThemeMode
+                                        onSelect = ::changeTheme
                                     )
                                     HorizontalDivider(Modifier.padding(vertical = AppSpacing.section))
                                     SettingsSectionTitle(stringResource(R.string.settings_system_albums))
@@ -665,6 +680,8 @@ fun AppRoot(
                     }
                 })
             }
+        }
+
         }
     }
 }

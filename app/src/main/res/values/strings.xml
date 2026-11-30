@@ -246,6 +246,10 @@
     <string name="developer_logs_description">Экспорт содержит события поиска и индексации, поисковые запросы, описания и теги. Медиафайлы добавляются только в полный Debug Bundle.</string>
     <string name="developer_include_media">Включить копии мемов</string>
     <string name="developer_include_media_warning">Копии мемов включены по умолчанию. Полный Debug Bundle может быть большим и содержит ваши медиафайлы. Передавайте его только тем, кому доверяете.</string>
+    <string name="developer_operation_title">Операция</string>
+    <string name="operation_cancelling">Отмена операции…</string>
+    <string name="developer_export_in_progress">Выгрузка логов…</string>
+    <string name="developer_clear_logs_in_progress">Очистка логов…</string>
     <string name="developer_export_logs">Выгрузить логи</string>
     <string name="developer_export_success">Экспорт завершён.</string>
     <string name="developer_export_error">Не удалось выгрузить логи.</string>

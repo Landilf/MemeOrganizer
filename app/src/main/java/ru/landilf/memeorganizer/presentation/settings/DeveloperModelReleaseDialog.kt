@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
+import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,12 +28,13 @@ fun DeveloperModelReleaseDialog(
     onRetry: () -> Unit,
     onSelect: (ModelRelease) -> Unit,
     onConfirm: () -> Unit,
-    onDismissSelection: () -> Unit
+    onDismissSelection: () -> Unit,
+    onCancelInstall: () -> Unit
 ) {
     if (!state.visible) return
     val progress = state.progress
     if (progress != null) {
-        ModelDownloadProgressDialog(progress)
+        ModelDownloadProgressDialog(progress, onCancelInstall)
         return
     }
     val selectedRelease = state.selectedRelease

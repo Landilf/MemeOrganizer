@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -20,7 +21,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -53,6 +53,7 @@ import kotlin.math.roundToInt
 fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val cancelling by viewModel.cancelling.collectAsStateWithLifecycle()
     val reindexedCount by viewModel.reindexedCount.collectAsStateWithLifecycle()
     val memes by viewModel.memes.collectAsStateWithLifecycle()
     val modelReleaseState by viewModel.modelReleaseState.collectAsStateWithLifecycle()
@@ -80,7 +81,8 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () ->
         onRetry = viewModel::openModelReleasePicker,
         onSelect = viewModel::selectModelRelease,
         onConfirm = viewModel::installSelectedModelRelease,
-        onDismissSelection = viewModel::dismissModelReleaseSelection
+        onDismissSelection = viewModel::dismissModelReleaseSelection,
+        onCancelInstall = viewModel::cancelModelInstall
     )
     Scaffold(topBar = {
         TopAppBar(
@@ -239,139 +241,177 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () ->
                     modifier = Modifier.padding(top = AppSpacing.subsection)
                 ) { Text(stringResource(R.string.developer_simulate_failure)) }
             }
-            when (status) {
-                DebugExportStatus.Exporting, DebugExportStatus.Clearing -> LinearProgressIndicator(
-                    Modifier.fillMaxWidth().padding(top = AppSpacing.section)
+            if (status != DebugExportStatus.Idle) {
+                AlertDialog(
+                    onDismissRequest = { if (!status.isBusy()) viewModel.clearStatus() },
+                    title = { Text(stringResource(R.string.developer_operation_title)) },
+                    text = {
+                        Column {
+                            if (cancelling) Text(stringResource(R.string.operation_cancelling)) else {
+                            when (status) {
+                                DebugExportStatus.Exporting -> DeveloperProgress(R.string.developer_export_in_progress)
+                                DebugExportStatus.Clearing -> DeveloperProgress(R.string.developer_clear_logs_in_progress)
+
+                                DebugExportStatus.Reindexing -> DeveloperProgress(R.string.developer_reindexing)
+
+                                DebugExportStatus.TestingFusion -> DeveloperProgress(
+                                    R.string.developer_fusion_smoke_testing
+                                )
+
+                                DebugExportStatus.TestingOcr -> DeveloperProgress(R.string.developer_ocr_smoke_testing)
+
+                                DebugExportStatus.TestingAsr -> DeveloperProgress(R.string.developer_asr_smoke_testing)
+
+                                DebugExportStatus.SimulatingIndexingFailure -> DeveloperProgress(
+                                    R.string.developer_simulate_failure_running
+                                )
+
+                                DebugExportStatus.ExportSuccess -> Text(
+                                    stringResource(R.string.developer_export_success),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.ExportError -> Text(
+                                    stringResource(R.string.developer_export_error),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.ClearSuccess -> Text(
+                                    stringResource(R.string.developer_clear_logs_success),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.ClearError -> Text(
+                                    stringResource(R.string.developer_clear_logs_error),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.ReindexSuccess -> Text(
+                                    stringResource(
+                                        R.string.developer_reindex_success,
+                                        reindexedCount
+                                    ), Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.ReindexModelUnavailable -> Text(
+                                    stringResource(R.string.developer_reindex_model_unavailable),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.ReindexError -> Text(
+                                    stringResource(R.string.developer_reindex_error),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.FusionTestSuccess -> Text(
+                                    stringResource(R.string.developer_fusion_smoke_success),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.FusionTestUnavailable -> Text(
+                                    stringResource(R.string.developer_fusion_smoke_unavailable),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.FusionTestError -> Text(
+                                    stringResource(R.string.developer_fusion_smoke_error),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.OcrTestSuccess -> Text(stringResource(R.string.developer_ocr_smoke_success), Modifier.padding(top = AppSpacing.section))
+                                DebugExportStatus.OcrTestUnavailable -> Text(stringResource(R.string.developer_ocr_smoke_unavailable), Modifier.padding(top = AppSpacing.section))
+                                DebugExportStatus.OcrTestError -> Text(stringResource(R.string.developer_ocr_smoke_error), Modifier.padding(top = AppSpacing.section))
+
+                                DebugExportStatus.AsrTestSuccess -> Text(
+                                    stringResource(R.string.developer_asr_smoke_success),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.AsrTestUnavailable -> Text(
+                                    stringResource(R.string.developer_asr_smoke_unavailable),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.AsrTestError -> Text(
+                                    stringResource(R.string.developer_asr_smoke_error),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.SimulatedIndexingFailure -> Text(
+                                    stringResource(R.string.developer_simulate_failure_success),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.SimulatedIndexingFailureError -> Text(
+                                    stringResource(R.string.developer_simulate_failure_error),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
+                                DebugExportStatus.Idle -> Unit
+                            }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        if (status.isBusy()) {
+                            TextButton(onClick = viewModel::cancelOperation, enabled = !cancelling) {
+                                Text(stringResource(R.string.cancel_button))
+                            }
+                        } else {
+                            TextButton(onClick = viewModel::clearStatus) {
+                                Text(stringResource(R.string.ok_button))
+                            }
+                        }
+                    }
                 )
-
-                DebugExportStatus.Reindexing -> DeveloperProgress(R.string.developer_reindexing)
-
-                DebugExportStatus.TestingFusion -> DeveloperProgress(
-                    R.string.developer_fusion_smoke_testing
-                )
-
-                DebugExportStatus.TestingOcr -> DeveloperProgress(R.string.developer_ocr_smoke_testing)
-
-                DebugExportStatus.TestingAsr -> DeveloperProgress(R.string.developer_asr_smoke_testing)
-
-                DebugExportStatus.SimulatingIndexingFailure -> DeveloperProgress(
-                    R.string.developer_simulate_failure_running
-                )
-
-                DebugExportStatus.ExportSuccess -> Text(
-                    stringResource(R.string.developer_export_success),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.ExportError -> Text(
-                    stringResource(R.string.developer_export_error),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.ClearSuccess -> Text(
-                    stringResource(R.string.developer_clear_logs_success),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.ClearError -> Text(
-                    stringResource(R.string.developer_clear_logs_error),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.ReindexSuccess -> Text(
-                    stringResource(
-                        R.string.developer_reindex_success,
-                        reindexedCount
-                    ), Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.ReindexModelUnavailable -> Text(
-                    stringResource(R.string.developer_reindex_model_unavailable),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.ReindexError -> Text(
-                    stringResource(R.string.developer_reindex_error),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.FusionTestSuccess -> Text(
-                    stringResource(R.string.developer_fusion_smoke_success),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.FusionTestUnavailable -> Text(
-                    stringResource(R.string.developer_fusion_smoke_unavailable),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.FusionTestError -> Text(
-                    stringResource(R.string.developer_fusion_smoke_error),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.OcrTestSuccess -> Text(stringResource(R.string.developer_ocr_smoke_success), Modifier.padding(top = AppSpacing.section))
-                DebugExportStatus.OcrTestUnavailable -> Text(stringResource(R.string.developer_ocr_smoke_unavailable), Modifier.padding(top = AppSpacing.section))
-                DebugExportStatus.OcrTestError -> Text(stringResource(R.string.developer_ocr_smoke_error), Modifier.padding(top = AppSpacing.section))
-
-                DebugExportStatus.AsrTestSuccess -> Text(
-                    stringResource(R.string.developer_asr_smoke_success),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.AsrTestUnavailable -> Text(
-                    stringResource(R.string.developer_asr_smoke_unavailable),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.AsrTestError -> Text(
-                    stringResource(R.string.developer_asr_smoke_error),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.SimulatedIndexingFailure -> Text(
-                    stringResource(R.string.developer_simulate_failure_success),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.SimulatedIndexingFailureError -> Text(
-                    stringResource(R.string.developer_simulate_failure_error),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-
-                DebugExportStatus.Idle -> Unit
             }
-            when (modelReleaseState.notice) {
-                DeveloperModelReleaseNotice.Installed -> Text(
-                    stringResource(R.string.developer_model_release_installed_success),
-                    Modifier.padding(top = AppSpacing.section)
-                )
+            if (!modelReleaseState.visible && modelReleaseState.notice != DeveloperModelReleaseNotice.None) {
+                AlertDialog(
+                    onDismissRequest = viewModel::dismissModelReleasePicker,
+                    title = { Text(stringResource(R.string.developer_model_release_picker_title)) },
+                    text = {
+                        Column {
+                            when (modelReleaseState.notice) {
+                                DeveloperModelReleaseNotice.Installed -> Text(
+                                    stringResource(R.string.developer_model_release_installed_success),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
 
-                DeveloperModelReleaseNotice.Offline -> Text(
-                    stringResource(R.string.settings_model_update_offline),
-                    Modifier.padding(top = AppSpacing.section)
-                )
-                DeveloperModelReleaseNotice.RateLimited -> Text(
-                    stringResource(R.string.settings_update_rate_limited),
-                    color = MaterialTheme.colorScheme.error
-                )
+                                DeveloperModelReleaseNotice.Offline -> Text(
+                                    stringResource(R.string.settings_model_update_offline),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+                                DeveloperModelReleaseNotice.RateLimited -> Text(
+                                    stringResource(R.string.settings_update_rate_limited),
+                                    color = MaterialTheme.colorScheme.error
+                                )
 
-                DeveloperModelReleaseNotice.InsufficientStorage -> Text(
-                    stringResource(R.string.settings_model_storage_error),
-                    Modifier.padding(top = AppSpacing.section)
-                )
+                                DeveloperModelReleaseNotice.InsufficientStorage -> Text(
+                                    stringResource(R.string.settings_model_storage_error),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
 
-                DeveloperModelReleaseNotice.Incompatible -> Text(
-                    stringResource(R.string.settings_model_incompatible),
-                    color = MaterialTheme.colorScheme.error
-                )
-                DeveloperModelReleaseNotice.Error -> Text(
-                    stringResource(R.string.developer_model_release_error),
-                    Modifier.padding(top = AppSpacing.section)
-                )
+                                DeveloperModelReleaseNotice.Incompatible -> Text(
+                                    stringResource(R.string.settings_model_incompatible),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                DeveloperModelReleaseNotice.Error -> Text(
+                                    stringResource(R.string.developer_model_release_error),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
 
-                DeveloperModelReleaseNotice.None -> Unit
+                                DeveloperModelReleaseNotice.None -> Unit
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = viewModel::dismissModelReleasePicker) {
+                            Text(stringResource(R.string.ok_button))
+                        }
+                    }
+                )
             }
+
         }
     }
 }

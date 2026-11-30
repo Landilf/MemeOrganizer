@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.library
 
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState

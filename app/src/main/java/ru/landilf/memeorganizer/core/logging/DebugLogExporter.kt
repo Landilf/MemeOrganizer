@@ -5,6 +5,8 @@ import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import ru.landilf.memeorganizer.BuildConfig
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
@@ -51,7 +53,9 @@ class DebugLogExporter @Inject constructor(
                 }
                 zip.writeFileEntry("technical_events.jsonl", eventsFile())
                 val metadata = StringBuilder()
+                val exportContext = currentCoroutineContext()
                 memeDao.getAll().forEach { meme ->
+                    exportContext.ensureActive()
                     val media = File(File(context.filesDir, "memes"), meme.storedFileName)
                     metadata.append(
                         JSONObject()
@@ -65,7 +69,15 @@ class DebugLogExporter @Inject constructor(
                         .append('\n')
                     if (media.isFile) {
                         zip.putNextEntry(ZipEntry("media/${meme.contentHash}"))
-                        media.inputStream().buffered().use { it.copyTo(zip) }
+                        media.inputStream().buffered().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                exportContext.ensureActive()
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                zip.write(buffer, 0, count)
+                            }
+                        }
                         zip.closeEntry()
                     }
                 }
@@ -112,6 +124,7 @@ class DebugLogExporter @Inject constructor(
     private suspend fun writeLightLogEvents(writer: Appendable) {
         var afterId = 0L
         do {
+            currentCoroutineContext().ensureActive()
             val events = lightLogDao.getAfterId(afterId, EXPORT_PAGE_SIZE)
             events.forEach { writer.appendLine(it.payloadJson) }
             afterId = events.lastOrNull()?.id ?: afterId

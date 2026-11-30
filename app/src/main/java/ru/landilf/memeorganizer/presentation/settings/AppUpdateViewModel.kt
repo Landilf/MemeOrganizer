@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -38,6 +39,11 @@ class AppUpdateViewModel @Inject constructor(
 ) : ViewModel() {
     private val _state = MutableStateFlow(AppUpdateUiState())
     val state = _state.asStateFlow()
+    private var downloadJob: Job? = null
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+    }
 
     init {
         viewModelScope.launch {
@@ -82,13 +88,14 @@ class AppUpdateViewModel @Inject constructor(
     fun download(release: AppRelease) {
         if (_state.value.downloadProgress != null) return
         _state.update { it.copy(available = null, downloadProgress = 0f, failureVisible = false, notice = AppUpdateNotice.None) }
-        viewModelScope.launch {
+        downloadJob = viewModelScope.launch {
             try {
                 val apk = updater.download(release) { bytes, total ->
                     _state.update { it.copy(downloadProgress = (bytes.toFloat() / total).coerceIn(0f, 1f)) }
                 }
                 _state.update { it.copy(downloadProgress = null, downloadedApk = apk) }
             } catch (error: CancellationException) {
+                _state.update { it.copy(downloadProgress = null, available = null, notice = AppUpdateNotice.None) }
                 throw error
             } catch (_: AppUpdateOfflineException) {
                 _state.update { it.copy(downloadProgress = null, failureVisible = true, notice = AppUpdateNotice.Offline) }

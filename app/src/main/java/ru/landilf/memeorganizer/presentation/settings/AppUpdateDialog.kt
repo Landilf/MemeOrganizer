@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.content.Intent
 import android.net.Uri
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -105,12 +105,13 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
     }
 
     state.downloadProgress?.let { progress ->
+        var cancelling by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = {},
             title = { Text(stringResource(R.string.app_update_progress_title)) },
             text = {
                 Column {
-                    Text(stringResource(R.string.app_update_downloading))
+                    Text(stringResource(if (cancelling) R.string.operation_cancelling else R.string.app_update_downloading))
                     LinearProgressIndicator(
                         progress = { progress },
                         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.section)
@@ -118,7 +119,11 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
                     Text(stringResource(R.string.model_update_progress_percent, (progress * 100).toInt()))
                 }
             },
-            confirmButton = {}
+            confirmButton = {
+                TextButton(onClick = { cancelling = true; viewModel.cancelDownload() }, enabled = !cancelling) {
+                    Text(stringResource(R.string.cancel_button))
+                }
+            }
         )
         return
     }

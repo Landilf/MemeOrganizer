@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -90,6 +92,32 @@ class DeveloperViewModel @Inject constructor(
 ) : ViewModel() {
     private val _status = MutableStateFlow(DebugExportStatus.Idle)
     val status = _status.asStateFlow()
+    private var operationJob: Job? = null
+    private val _cancelling = MutableStateFlow(false)
+    val cancelling = _cancelling.asStateFlow()
+    private var modelInstallJob: Job? = null
+
+    private fun launchOperation(block: suspend CoroutineScope.() -> Unit) {
+        operationJob = viewModelScope.launch(block = block).also { job ->
+            job.invokeOnCompletion { cause ->
+                if (cause is CancellationException) {
+                    _status.value = DebugExportStatus.Idle
+                    _cancelling.value = false
+                }
+            }
+        }
+    }
+
+    fun cancelOperation() {
+        if (_status.value.isBusy() && !_cancelling.value) {
+            _cancelling.value = true
+            operationJob?.cancel()
+        }
+    }
+
+    fun cancelModelInstall() {
+        modelInstallJob?.cancel()
+    }
     private val _reindexedCount = MutableStateFlow(0)
     val reindexedCount = _reindexedCount.asStateFlow()
     private val _modelReleaseState = MutableStateFlow(DeveloperModelReleaseUiState())
@@ -110,7 +138,7 @@ class DeveloperViewModel @Inject constructor(
     fun export(destination: Uri, includeMedia: Boolean) {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.Exporting
-        viewModelScope.launch {
+        launchOperation {
             try {
                 if (includeMedia) exporter.exportFullBundle(destination) else exporter.exportLogs(
                     destination
@@ -132,7 +160,7 @@ class DeveloperViewModel @Inject constructor(
     fun clearLogs() {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.Clearing
-        viewModelScope.launch {
+        launchOperation {
             try {
                 exporter.clearLogs()
                 _status.value = DebugExportStatus.ClearSuccess
@@ -152,7 +180,7 @@ class DeveloperViewModel @Inject constructor(
     private fun reindexAll() {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.Reindexing
-        viewModelScope.launch {
+        launchOperation {
             try {
                 val result = searchRepository.reindexAll()
                 _reindexedCount.value = result.indexedCount
@@ -175,12 +203,12 @@ class DeveloperViewModel @Inject constructor(
     fun runFusionSmokeTest() {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.TestingFusion
-        viewModelScope.launch {
+        launchOperation {
             try {
                 val modelPackage = modelInstaller.activePackage()
                 if (modelPackage == null) {
                     _status.value = DebugExportStatus.FusionTestUnavailable
-                    return@launch
+                    return@launchOperation
                 }
                 _status.value = when (val result = fusionSmokeTestRunner.run(modelPackage)) {
                     is FusionSmokeTestResult.Passed -> {
@@ -202,7 +230,7 @@ class DeveloperViewModel @Inject constructor(
     fun runOcrSmokeTest() {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.TestingOcr
-        viewModelScope.launch {
+        launchOperation {
             try {
                 val modelPackage = modelInstaller.activePackage()
                 _status.value = when {
@@ -221,7 +249,7 @@ class DeveloperViewModel @Inject constructor(
     fun runAsrSmokeTest() {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.TestingAsr
-        viewModelScope.launch {
+        launchOperation {
             try {
                 val modelPackage = modelInstaller.activePackage()
                 _status.value = when {
@@ -299,7 +327,7 @@ class DeveloperViewModel @Inject constructor(
                 notice = DeveloperModelReleaseNotice.None
             )
         }
-        viewModelScope.launch {
+        modelInstallJob = viewModelScope.launch {
             try {
                 modelUpdater.downloadAndInstall(release) { progress ->
                     _modelReleaseState.update { it.copy(progress = progress) }
@@ -318,6 +346,7 @@ class DeveloperViewModel @Inject constructor(
                     notice = DeveloperModelReleaseNotice.Installed
                 )
             } catch (error: CancellationException) {
+                _modelReleaseState.value = DeveloperModelReleaseUiState()
                 throw error
             } catch (_: ModelUpdateOfflineException) {
                 _modelReleaseState.update {
@@ -345,7 +374,7 @@ class DeveloperViewModel @Inject constructor(
     fun simulateIndexingFailure(memeId: Long) {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.SimulatingIndexingFailure
-        viewModelScope.launch {
+        launchOperation {
             try {
                 mediaIndexingRepository.simulateFailureForDebug(memeId)
                 _status.value = DebugExportStatus.SimulatedIndexingFailure

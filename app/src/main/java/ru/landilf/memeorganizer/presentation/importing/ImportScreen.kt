@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.importing
 
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.net.Uri
 import androidx.activity.compose.BackHandler
