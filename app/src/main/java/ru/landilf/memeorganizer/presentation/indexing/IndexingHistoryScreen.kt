@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -37,6 +38,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -55,6 +58,8 @@ fun IndexingHistoryScreen(
     runs: List<MediaIndexingRun>,
     loading: Boolean,
     queuePaused: Boolean,
+    waitingForModel: Boolean,
+    onOpenModelSettings: () -> Unit,
     onPauseQueue: () -> Unit,
     onResumeQueue: () -> Unit,
     onCancelQueue: () -> Unit,
@@ -64,6 +69,7 @@ fun IndexingHistoryScreen(
     onBack: () -> Unit
 ) {
     var cancelConfirmationVisible by rememberSaveable { mutableStateOf(false) }
+    var resumeAfterDismiss by rememberSaveable { mutableStateOf(false) }
     var clearConfirmationVisible by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val clearErrorMessage = stringResource(R.string.indexing_history_clear_error)
@@ -90,9 +96,14 @@ fun IndexingHistoryScreen(
             message = R.string.indexing_cancel_message,
             onConfirm = {
                 cancelConfirmationVisible = false
+                resumeAfterDismiss = false
                 onCancelQueue()
             },
-            onDismiss = { cancelConfirmationVisible = false }
+            onDismiss = {
+                cancelConfirmationVisible = false
+                if (resumeAfterDismiss) onResumeQueue()
+                resumeAfterDismiss = false
+            }
         )
     }
     Scaffold(
@@ -146,9 +157,15 @@ fun IndexingHistoryScreen(
                         IndexingProgressCard(
                             progress = current,
                             queuePaused = queuePaused,
+                            waitingForModel = waitingForModel,
+                            onOpenModelSettings = onOpenModelSettings,
                             onPauseQueue = onPauseQueue,
                             onResumeQueue = onResumeQueue,
-                            onCancelQueue = { cancelConfirmationVisible = true },
+                            onCancelQueue = {
+                                resumeAfterDismiss = !queuePaused
+                                if (resumeAfterDismiss) onPauseQueue()
+                                cancelConfirmationVisible = true
+                            },
                             modifier = Modifier.fillMaxWidth().padding(
                                 horizontal = AppSpacing.subsection,
                                 vertical = AppSpacing.element
@@ -171,6 +188,8 @@ fun IndexingHistoryScreen(
 fun IndexingProgressCard(
     progress: MediaIndexingProgress,
     queuePaused: Boolean,
+    waitingForModel: Boolean,
+    onOpenModelSettings: () -> Unit,
     onPauseQueue: () -> Unit,
     onResumeQueue: () -> Unit,
     onCancelQueue: () -> Unit,
@@ -208,7 +227,7 @@ fun IndexingProgressCard(
                 ),
                 style = MaterialTheme.typography.bodyMedium
             )
-            Text(
+            if (queuePaused || !waitingForModel) Text(
                 text = if (queuePaused) {
                     stringResource(R.string.indexing_progress_paused)
                 } else {
@@ -218,6 +237,19 @@ fun IndexingProgressCard(
                 },
                 style = MaterialTheme.typography.bodyMedium
             )
+            if (waitingForModel) {
+                Text(
+                    text = stringResource(R.string.indexing_waiting_for_model),
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Button(onClick = onOpenModelSettings, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.indexing_open_model_settings))
+                }
+            }
             if (progress.failedCount > 0) {
                 Text(
                     stringResource(R.string.indexing_progress_failed, progress.failedCount),

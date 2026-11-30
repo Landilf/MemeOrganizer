@@ -193,6 +193,8 @@
     <string name="app_update_permission_message">Для установки обновления Android попросит разрешить установку приложений из этого источника. Открыть настройки?</string>
     <string name="settings_model_checking">Проверка модели…</string>
     <string name="settings_model_not_installed">Модель не установлена</string>
+    <string name="indexing_waiting_for_model">Обработка ожидает установки модели</string>
+    <string name="indexing_open_model_settings">Открыть настройки модели</string>
     <string name="settings_model_installing">Установка модели… Не закрывайте настройки.</string>
     <string name="settings_model_installed">Модель установлена.</string>
     <string name="settings_model_storage_error">Недостаточно свободного места для установки модели. Освободите место и попробуйте снова.</string>
@@ -247,6 +249,8 @@
     <string name="developer_include_media">Включить копии мемов</string>
     <string name="developer_include_media_warning">Копии мемов включены по умолчанию. Полный Debug Bundle может быть большим и содержит ваши медиафайлы. Передавайте его только тем, кому доверяете.</string>
     <string name="developer_operation_title">Операция</string>
+    <string name="developer_error_show">Показать ошибку</string>
+    <string name="developer_error_hide">Скрыть ошибку</string>
     <string name="operation_cancelling">Отмена операции…</string>
     <string name="developer_export_in_progress">Выгрузка логов…</string>
     <string name="developer_clear_logs_in_progress">Очистка логов…</string>
@@ -276,7 +280,7 @@
     <string name="developer_asr_smoke_test">Проверить ASR-модель</string>
     <string name="developer_asr_smoke_testing">Проверка ASR-модели…</string>
     <string name="developer_asr_smoke_success">ASR-модель прошла Smoke Test Pack.</string>
-    <string name="developer_asr_smoke_unavailable">Установите мультимодальный пакет v0.3.7 или новее, чтобы выполнить проверку.</string>
+    <string name="developer_asr_smoke_unavailable">Установите совместимый пакет моделей с ASR и smoke-тестом, чтобы выполнить проверку.</string>
     <string name="developer_asr_smoke_error">ASR-модель не прошла проверку.</string>
     <string name="developer_model_release_picker">Выбрать версию модели</string>
     <string name="developer_model_release_retry">Повторить</string>
@@ -302,7 +306,14 @@
     <string name="indexing_notification_completed_title">Обработка завершена</string>
     <string name="indexing_notification_completed_message">Доступный этап индексации мемов выполнен.</string>
     <string name="indexing_notification_failed_title">Обработка не завершена</string>
-    <string name="indexing_notification_failed_message">Не удалось обработать мем после нескольких попыток. Его можно будет повторить позже.</string>
+    <string name="update_notification_channel">Обновления приложения и моделей</string>
+    <string name="update_notification_app_title">Обновление приложения</string>
+    <string name="update_notification_model_title">Обновление модели</string>
+    <string name="update_notification_downloading">Скачивание…</string>
+    <string name="update_notification_failed">Не удалось завершить обновление</string>
+    <string name="update_notification_app_ready">Обновление скачано</string>
+    <string name="update_notification_model_ready">Модель установлена</string>
+    <string name="indexing_notification_failed_message">Не удалось обработать мем после нескольких попыток. Вы сможете повторить обработку позже.</string>
     <string name="search_open">Поиск</string>
     <string name="search_title">Поиск</string>
     <string name="search_query">Найдите мем по описанию или тегам</string>

@@ -64,6 +64,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -302,6 +304,7 @@ fun AppRoot(
                     onSettingsClick = { navController.navigate("settings") },
                     onSearchClick = { navController.navigate("search") },
                     onIndexingHistoryClick = { navController.navigate("indexingHistory") },
+                    onOpenModelSettings = { navController.navigate("settings?tab=updates") },
                     onFilesSelected = { sources ->
                         importViewModel.setSources(sources); navController.navigate(
                         "import"
@@ -328,11 +331,14 @@ fun AppRoot(
                 val progress by libraryViewModel.indexingProgress.collectAsStateWithLifecycle()
                 val queuePaused by libraryViewModel.indexingQueuePaused.collectAsStateWithLifecycle()
                 val clearError by libraryViewModel.indexingHistoryClearError.collectAsStateWithLifecycle()
+                val modelAvailable by libraryViewModel.modelAvailable.collectAsStateWithLifecycle()
                 IndexingHistoryScreen(
                     progress = progress,
                     runs = runs.orEmpty(),
                     loading = runs == null,
                     queuePaused = queuePaused,
+                    waitingForModel = modelAvailable == false && progress != null,
+                    onOpenModelSettings = { navController.navigate("settings?tab=updates") },
                     onPauseQueue = libraryViewModel::pauseIndexingQueue,
                     onResumeQueue = libraryViewModel::resumeIndexingQueue,
                     onCancelQueue = libraryViewModel::cancelIndexingQueue,
@@ -440,7 +446,10 @@ fun AppRoot(
                     }
                 )
             }
-            composable("settings") {
+            composable(
+                route = "settings?tab={tab}",
+                arguments = listOf(navArgument("tab") { type = NavType.StringType; nullable = true; defaultValue = null })
+            ) { entry ->
                 val modelViewModel: ModelSettingsViewModel = hiltViewModel()
                 val appSettingsViewModel: AppSettingsViewModel = hiltViewModel()
                 val libraryBackupViewModel: LibraryBackupViewModel = hiltViewModel()
@@ -452,7 +461,10 @@ fun AppRoot(
                         if (uri != null) modelViewModel.install(uri)
                     }
                 val settingsTabs = SettingsTab.entries
-                val settingsPager = rememberPagerState(pageCount = { settingsTabs.size })
+                val settingsPager = rememberPagerState(
+                    initialPage = if (entry.arguments?.getString("tab") == "updates") SettingsTab.Updates.ordinal else 0,
+                    pageCount = { settingsTabs.size }
+                )
                 val settingsScope = rememberCoroutineScope()
                 Scaffold(topBar = {
                     Column {
@@ -739,6 +751,7 @@ private fun MainTabsScreen(
     onSettingsClick: () -> Unit,
     onSearchClick: () -> Unit,
     onIndexingHistoryClick: () -> Unit,
+    onOpenModelSettings: () -> Unit,
     onFilesSelected: (List<String>) -> Unit,
     memes: List<Meme>,
     albums: List<Album>,
@@ -1143,6 +1156,7 @@ private fun MainTabsScreen(
         }
     }
 
+    val modelAvailable by libraryViewModel.modelAvailable.collectAsStateWithLifecycle()
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
@@ -1375,10 +1389,34 @@ private fun MainTabsScreen(
             }
         }
     ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+        if (modelAvailable == false && indexingProgress != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(horizontal = AppSpacing.section, vertical = AppSpacing.element)) {
+                    Text(
+                        text = stringResource(R.string.indexing_waiting_for_model),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = onOpenModelSettings,
+                        modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element)
+                    ) {
+                        Text(stringResource(R.string.indexing_open_model_settings))
+                    }
+                }
+            }
+        }
         HorizontalPager(
             state = pagerState,
             userScrollEnabled = selected.isEmpty(),
-            modifier = Modifier.fillMaxSize().padding(padding)
+            modifier = Modifier.fillMaxSize()
         ) { page ->
             val pageMemes = when (tabs[page]) {
                 MainTab.Home -> sortedMemes
@@ -1495,6 +1533,7 @@ private fun MainTabsScreen(
                     supportingStyle = MaterialTheme.typography.bodyMedium
                 )
             }
+        }
         }
     }
 }

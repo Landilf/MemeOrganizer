@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
@@ -32,21 +34,28 @@ class LocalModelInstaller @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val queryCache: QueryEmbeddingCache
 ) {
+    private val _modelAvailable = MutableStateFlow<Boolean?>(null)
+    val modelAvailable = _modelAvailable.asStateFlow()
     private val directory get() = File(context.filesDir, "models/text")
     private val pointer get() = AtomicFile(File(directory, "active"))
 
     suspend fun activePackage(): TextModelPackage? = withContext(Dispatchers.IO) {
-        if (!pointer.baseFile.isFile) return@withContext null
+        if (!pointer.baseFile.isFile) {
+            _modelAvailable.value = false
+            return@withContext null
+        }
         val id = pointer.readFully().toString(Charsets.UTF_8)
         require(id.matches(Regex("[0-9a-f-]{36}")))
         try {
             TextModelPackage.load(File(directory, id)).also { model ->
+                _modelAvailable.value = true
                 AppLogger.ml {
                     "model.active tag=${model.releaseTag} sha=${model.modelSha256.take(12)} " +
                         "dim=${model.dimension}"
                 }
             }
         } catch (error: Exception) {
+            _modelAvailable.value = false
             AppLogger.ml { "model.active.invalid type=${error.javaClass.simpleName}" }
             null
         }
@@ -151,6 +160,7 @@ class LocalModelInstaller @Inject constructor(
                 pointer.failWrite(output); throw e
             }
             activated = true
+            _modelAvailable.value = true
             try {
                 queryCache.clear()
             } catch (error: Exception) {

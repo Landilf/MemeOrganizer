@@ -88,6 +88,7 @@ class MediaIndexingRepositoryImpl @Inject constructor(
 
     override suspend fun pauseQueue() = withContext(Dispatchers.IO) {
         queueController.setPaused(true)
+        WorkManager.getInstance(context).cancelAllWorkByTag(INDEXING_WORK_TAG)
         val now = System.currentTimeMillis()
         val scheduledMemeIds = (
             indexingDao.getByStatus(MediaIndexingStatus.Pending.storageValue) +
@@ -119,6 +120,7 @@ class MediaIndexingRepositoryImpl @Inject constructor(
         queueController.setPaused(false)
         indexingDao.cancelActiveRuns(
             pendingStatus = MediaIndexingStatus.Pending.storageValue,
+            runningStatus = MediaIndexingStatus.Running.storageValue,
             reason = CANCELLED_REASON,
             updatedAtMillis = now
         )

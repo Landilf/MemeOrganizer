@@ -23,7 +23,8 @@ class OcrSmokeTestRunner @Inject constructor() {
                 val bytes = Base64.decode(test.getString("image_base64_png"), Base64.DEFAULT)
                 val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
                 val actual = try { engine.recognize(OcrImageLoader.fromBitmap(bitmap)).joinToString(" ") { it.text } } finally { bitmap.recycle() }
-                require(actual == test.getString("expected_text")) { "OCR smoke test $index failed: $actual" }
+                val expected = test.getString("expected_text")
+                require(actual == expected) { "OCR smoke test $index failed. Expected: $expected; actual: $actual" }
             }
             return OcrSmokeTestResult.Passed(tests.length())
         } finally { engine.close() }

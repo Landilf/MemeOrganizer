@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -53,6 +54,8 @@ import kotlin.math.roundToInt
 fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val testErrorDetails by viewModel.testErrorDetails.collectAsStateWithLifecycle()
+    var errorExpanded by remember(status) { mutableStateOf(false) }
     val cancelling by viewModel.cancelling.collectAsStateWithLifecycle()
     val reindexedCount by viewModel.reindexedCount.collectAsStateWithLifecycle()
     val memes by viewModel.memes.collectAsStateWithLifecycle()
@@ -348,6 +351,25 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () ->
                                 )
 
                                 DebugExportStatus.Idle -> Unit
+                            }
+                            if (testErrorDetails != null && status in setOf(
+                                    DebugExportStatus.FusionTestError,
+                                    DebugExportStatus.OcrTestError,
+                                    DebugExportStatus.AsrTestError
+                                )) {
+                                TextButton(onClick = { errorExpanded = !errorExpanded }) {
+                                    Text(stringResource(if (errorExpanded) R.string.developer_error_hide else R.string.developer_error_show))
+                                }
+                                if (errorExpanded) {
+                                    SelectionContainer {
+                                        Text(
+                                            text = testErrorDetails.orEmpty(),
+                                            modifier = Modifier.heightIn(max = dialogListMaxHeight())
+                                                .verticalScroll(rememberScrollState()),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
                             }
                             }
                         }

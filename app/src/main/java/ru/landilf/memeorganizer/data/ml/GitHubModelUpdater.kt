@@ -15,6 +15,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.update.requireSuccessfulResponse
+import ru.landilf.memeorganizer.data.update.UpdateNotifier
+import ru.landilf.memeorganizer.data.update.UpdateKind
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.net.URL
@@ -51,7 +53,8 @@ class ModelUpdateOfflineException : IllegalStateException("No internet connectio
 @Singleton
 class GitHubModelUpdater @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val installer: LocalModelInstaller
+    private val installer: LocalModelInstaller,
+    private val notifier: UpdateNotifier
 ) {
     suspend fun checkForUpdate(manual: Boolean, intervalMillis: Long): ModelUpdateCheck = withContext(Dispatchers.IO) {
         if (!isOnline()) {
@@ -120,29 +123,33 @@ class GitHubModelUpdater @Inject constructor(
         release: ModelRelease,
         onProgress: (ModelDownloadProgress) -> Unit
     ) = withContext(Dispatchers.IO) {
-        if (!isOnline()) throw ModelUpdateOfflineException()
-        AppLogger.ml { "update.download.start tag=${release.tag} bytes=${release.archiveSizeBytes}" }
-        val archiveSha256 = release.archiveSha256
-            ?: checksumFor(downloadText(release.checksumsUrl), release.archiveName)
-        val connection = openConnection(release.archiveUrl)
-        try {
-            require(connection.responseCode in 200..299) { "Cannot download model archive" }
-            val total = connection.contentLengthLong.takeIf { it > 0 } ?: release.archiveSizeBytes
-            connection.inputStream.use { source ->
-                val progress = ProgressInputStream(source, total) { downloaded ->
-                    onProgress(ModelDownloadProgress.Downloading(downloaded, total))
+        notifier.track(UpdateKind.Model) {
+            if (!isOnline()) throw ModelUpdateOfflineException()
+            AppLogger.ml { "update.download.start tag=${release.tag} bytes=${release.archiveSizeBytes}" }
+            val archiveSha256 = release.archiveSha256
+                ?: checksumFor(downloadText(release.checksumsUrl), release.archiveName)
+            val connection = openConnection(release.archiveUrl)
+            try {
+                require(connection.responseCode in 200..299) { "Cannot download model archive" }
+                val total = connection.contentLengthLong.takeIf { it > 0 } ?: release.archiveSizeBytes
+                connection.inputStream.use { source ->
+                    val progress = ProgressInputStream(source, total) { downloaded ->
+                        onProgress(ModelDownloadProgress.Downloading(downloaded, total))
+                        runCatching { notifier.progress(UpdateKind.Model, downloaded, total) }
+                    }
+                    installer.installDownloaded(progress, archiveSha256, release.tag) {
+                        onProgress(ModelDownloadProgress.Installing)
+                        runCatching { notifier.progress(UpdateKind.Model, total, total, installing = true) }
+                    }
                 }
-                installer.installDownloaded(progress, archiveSha256, release.tag) {
-                    onProgress(ModelDownloadProgress.Installing)
+                context.modelUpdateDataStore.edit {
+                    it[INSTALLED_TAG] = release.tag
+                    it.remove(DISMISSED_TAG)
                 }
+                AppLogger.ml { "update.download.done tag=${release.tag}" }
+            } finally {
+                connection.disconnect()
             }
-            context.modelUpdateDataStore.edit {
-                it[INSTALLED_TAG] = release.tag
-                it.remove(DISMISSED_TAG)
-            }
-            AppLogger.ml { "update.download.done tag=${release.tag}" }
-        } finally {
-            connection.disconnect()
         }
     }
 

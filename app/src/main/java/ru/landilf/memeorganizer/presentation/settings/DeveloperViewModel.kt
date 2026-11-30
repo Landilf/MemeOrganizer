@@ -92,6 +92,8 @@ class DeveloperViewModel @Inject constructor(
 ) : ViewModel() {
     private val _status = MutableStateFlow(DebugExportStatus.Idle)
     val status = _status.asStateFlow()
+    private val _testErrorDetails = MutableStateFlow<String?>(null)
+    val testErrorDetails = _testErrorDetails.asStateFlow()
     private var operationJob: Job? = null
     private val _cancelling = MutableStateFlow(false)
     val cancelling = _cancelling.asStateFlow()
@@ -155,6 +157,7 @@ class DeveloperViewModel @Inject constructor(
 
     fun clearStatus() {
         _status.update { DebugExportStatus.Idle }
+        _testErrorDetails.value = null
     }
 
     fun clearLogs() {
@@ -202,6 +205,7 @@ class DeveloperViewModel @Inject constructor(
 
     fun runFusionSmokeTest() {
         if (_status.value.isBusy()) return
+        _testErrorDetails.value = null
         _status.value = DebugExportStatus.TestingFusion
         launchOperation {
             try {
@@ -222,6 +226,7 @@ class DeveloperViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "fusion.smoke_test.failed" }
+                _testErrorDetails.value = android.util.Log.getStackTraceString(error)
                 _status.value = DebugExportStatus.FusionTestError
             }
         }
@@ -229,6 +234,7 @@ class DeveloperViewModel @Inject constructor(
 
     fun runOcrSmokeTest() {
         if (_status.value.isBusy()) return
+        _testErrorDetails.value = null
         _status.value = DebugExportStatus.TestingOcr
         launchOperation {
             try {
@@ -241,6 +247,7 @@ class DeveloperViewModel @Inject constructor(
             } catch (error: CancellationException) { throw error
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "ocr.smoke_test.failed" }
+                _testErrorDetails.value = android.util.Log.getStackTraceString(error)
                 _status.value = DebugExportStatus.OcrTestError
             }
         }
@@ -248,6 +255,7 @@ class DeveloperViewModel @Inject constructor(
 
     fun runAsrSmokeTest() {
         if (_status.value.isBusy()) return
+        _testErrorDetails.value = null
         _status.value = DebugExportStatus.TestingAsr
         launchOperation {
             try {
@@ -264,6 +272,7 @@ class DeveloperViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "asr.smoke_test.failed" }
+                _testErrorDetails.value = android.util.Log.getStackTraceString(error)
                 _status.value = DebugExportStatus.AsrTestError
             }
         }
