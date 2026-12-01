@@ -427,6 +427,10 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () ->
                                     stringResource(R.string.settings_model_incompatible),
                                     color = MaterialTheme.colorScheme.error
                                 )
+                                DeveloperModelReleaseNotice.CompatibilityUnknown -> Text(
+                                    stringResource(R.string.developer_model_release_compatibility_unknown),
+                                    color = MaterialTheme.colorScheme.error
+                                )
                                 DeveloperModelReleaseNotice.Error -> Text(
                                     stringResource(R.string.developer_model_release_error),
                                     Modifier.padding(top = AppSpacing.section)

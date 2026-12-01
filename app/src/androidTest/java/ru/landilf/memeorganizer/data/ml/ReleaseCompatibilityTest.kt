@@ -16,6 +16,8 @@ class ReleaseCompatibilityTest {
         assertTrue(spec.supports(3001000))
         assertFalse(spec.supports(2999999))
         assertFalse(spec.supports(3001001))
+        spec.requireSupported(3000000)
+        assertThrows(IncompatibleModelException::class.java) { spec.requireSupported(3001001) }
         val manifest = JSONObject("""{"schema_version":"1.2.0","release_tag":"v3.0.0-mobile","compatibility":{"min_app_version_code":3000000,"max_app_version_code":3001000}}""")
         spec.validateManifest(manifest)
         manifest.getJSONObject("compatibility").put("max_app_version_code", JSONObject.NULL)

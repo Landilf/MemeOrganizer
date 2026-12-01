@@ -293,6 +293,8 @@
     <string name="developer_model_release_retry">Повторить</string>
     <string name="developer_model_release_picker_title">Версии модели</string>
     <string name="developer_model_release_picker_loading">Загрузка списка релизов…</string>
+    <string name="developer_model_release_compatibility_unknown">У этого релиза нет сведений о совместимости с приложением.</string>
+    <string name="developer_model_release_checking_compatibility">Проверка совместимости модели…</string>
     <string name="developer_model_release_picker_empty">Подходящих пакетов модели не найдено</string>
     <string name="developer_model_release_prerelease">Предрелиз</string>
     <string name="developer_model_release_installed">Установлена</string>

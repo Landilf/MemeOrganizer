@@ -51,11 +51,12 @@ fun DeveloperModelReleaseDialog(
         title = { Text(stringResource(R.string.developer_model_release_picker_title)) },
         text = {
             when {
-                state.loading -> LoadingContent()
+                state.loading -> LoadingContent(state.checkingCompatibility)
                 state.notice == DeveloperModelReleaseNotice.Offline -> Text(stringResource(R.string.settings_model_update_offline))
                 state.notice == DeveloperModelReleaseNotice.RateLimited -> Text(stringResource(R.string.settings_update_rate_limited))
                 state.notice == DeveloperModelReleaseNotice.InsufficientStorage -> Text(stringResource(R.string.settings_model_storage_error))
                 state.notice == DeveloperModelReleaseNotice.Incompatible -> Text(stringResource(R.string.settings_model_incompatible))
+                state.notice == DeveloperModelReleaseNotice.CompatibilityUnknown -> Text(stringResource(R.string.developer_model_release_compatibility_unknown))
                 state.notice == DeveloperModelReleaseNotice.Error -> Text(stringResource(R.string.developer_model_release_error))
                 state.releases.isEmpty() -> Text(stringResource(R.string.developer_model_release_picker_empty))
                 else -> Column(
@@ -116,9 +117,9 @@ fun DeveloperModelReleaseDialog(
 }
 
 @Composable
-private fun LoadingContent() {
+private fun LoadingContent(checkingCompatibility: Boolean) {
     Column {
-        Text(stringResource(R.string.developer_model_release_picker_loading))
+        Text(stringResource(if (checkingCompatibility) R.string.developer_model_release_checking_compatibility else R.string.developer_model_release_picker_loading))
         CircularProgressIndicator(Modifier.padding(top = AppSpacing.section))
     }
 }

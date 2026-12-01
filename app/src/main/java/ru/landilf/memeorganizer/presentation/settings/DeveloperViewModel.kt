@@ -64,11 +64,12 @@ enum class DebugExportStatus {
     SimulatedIndexingFailureError
 }
 
-enum class DeveloperModelReleaseNotice { None, Installed, Offline, RateLimited, InsufficientStorage, Incompatible, Error }
+enum class DeveloperModelReleaseNotice { None, Installed, Offline, RateLimited, InsufficientStorage, Incompatible, CompatibilityUnknown, Error }
 
 data class DeveloperModelReleaseUiState(
     val visible: Boolean = false,
     val loading: Boolean = false,
+    val checkingCompatibility: Boolean = false,
     val releases: List<ModelRelease> = emptyList(),
     val installedTag: String? = null,
     val selectedRelease: ModelRelease? = null,
@@ -98,6 +99,7 @@ class DeveloperViewModel @Inject constructor(
     private val _cancelling = MutableStateFlow(false)
     val cancelling = _cancelling.asStateFlow()
     private var modelInstallJob: Job? = null
+    private var modelSelectionJob: Job? = null
 
     private fun launchOperation(block: suspend CoroutineScope.() -> Unit) {
         operationJob = viewModelScope.launch(block = block).also { job ->
@@ -287,7 +289,7 @@ class DeveloperViewModel @Inject constructor(
             _modelReleaseState.value.progress != null
         ) return
         _modelReleaseState.value = DeveloperModelReleaseUiState(visible = true, loading = true)
-        viewModelScope.launch {
+        modelSelectionJob = viewModelScope.launch {
             try {
                 val installedTag = modelInstaller.activePackage()?.releaseTag
                 val releases = modelUpdater.availableReleases()
@@ -316,7 +318,30 @@ class DeveloperViewModel @Inject constructor(
     }
 
     fun selectModelRelease(release: ModelRelease) {
-        _modelReleaseState.update { it.copy(selectedRelease = release) }
+        if (_modelReleaseState.value.loading || _modelReleaseState.value.progress != null) return
+        _modelReleaseState.update { it.copy(loading = true, checkingCompatibility = true, notice = DeveloperModelReleaseNotice.None) }
+        modelSelectionJob = viewModelScope.launch {
+            try {
+                val checkedRelease = modelUpdater.checkReleaseCompatibility(release)
+                _modelReleaseState.update { it.copy(loading = false, checkingCompatibility = false, selectedRelease = checkedRelease) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: ModelUpdateOfflineException) {
+                _modelReleaseState.update { it.copy(loading = false, checkingCompatibility = false, notice = DeveloperModelReleaseNotice.Offline) }
+            } catch (_: ru.landilf.memeorganizer.data.ml.IncompatibleModelException) {
+                _modelReleaseState.update { it.copy(loading = false, checkingCompatibility = false, notice = DeveloperModelReleaseNotice.Incompatible) }
+            } catch (_: ru.landilf.memeorganizer.data.ml.MissingModelCompatibilityException) {
+                _modelReleaseState.update { it.copy(loading = false, checkingCompatibility = false, notice = DeveloperModelReleaseNotice.CompatibilityUnknown) }
+            } catch (error: Exception) {
+                AppLogger.mlError(error) { "developer.model_releases.compatibility.failed" }
+                _modelReleaseState.update {
+                    it.copy(loading = false, checkingCompatibility = false,
+                        notice = if (error is ru.landilf.memeorganizer.data.update.GitHubHttpException && error.rateLimited) {
+                            DeveloperModelReleaseNotice.RateLimited
+                        } else DeveloperModelReleaseNotice.Error)
+                }
+            }
+        }
     }
 
     fun dismissModelReleaseSelection() {
@@ -325,8 +350,9 @@ class DeveloperViewModel @Inject constructor(
 
     fun dismissModelReleasePicker() {
         if (_modelReleaseState.value.progress != null) return
+        modelSelectionJob?.cancel()
         _modelReleaseState.update {
-            it.copy(visible = false, selectedRelease = null, releases = emptyList(), notice = DeveloperModelReleaseNotice.None)
+            it.copy(visible = false, loading = false, checkingCompatibility = false, selectedRelease = null, releases = emptyList(), notice = DeveloperModelReleaseNotice.None)
         }
     }
 

@@ -11,6 +11,10 @@ data class ReleaseCompatibility(
 ) {
     fun supports(version: Long) = version >= minVersion && (maxVersion == null || version <= maxVersion)
 
+    fun requireSupported(version: Long) {
+        if (!supports(version)) throw IncompatibleModelException()
+    }
+
     fun validateManifest(manifest: JSONObject) {
         require(manifest.getString("schema_version") == schemaVersion) { "Model schema differs from release metadata" }
         if (tag != null) require(manifest.getString("release_tag") == tag) { "Model tag differs from release metadata" }

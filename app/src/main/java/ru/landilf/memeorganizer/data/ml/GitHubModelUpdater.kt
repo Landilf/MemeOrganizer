@@ -59,6 +59,7 @@ sealed interface ModelDownloadProgress {
 }
 
 class ModelUpdateOfflineException : IllegalStateException("No internet connection")
+class MissingModelCompatibilityException : IllegalStateException("Release compatibility metadata is missing")
 
 @Singleton
 class GitHubModelUpdater @Inject constructor(
@@ -102,15 +103,8 @@ class GitHubModelUpdater @Inject constructor(
      */
     suspend fun availableReleases(): List<ModelRelease> = withContext(Dispatchers.IO) {
         if (!isOnline()) throw ModelUpdateOfflineException()
-        val connection = openConnection(ALL_RELEASES_URL)
-        val releases = try {
-            connection.requireSuccessfulResponse()
-            org.json.JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-        } finally {
-            connection.disconnect()
-        }
-        (0 until releases.length()).mapNotNull { index ->
-            val release = releases.getJSONObject(index)
+        val releases = loadReleasePages()
+        releases.mapNotNull { release ->
             if (release.getBoolean("draft")) return@mapNotNull null
             runCatching { release.toModelRelease(loadChecksum = false) }
                 .onFailure { error ->
@@ -120,6 +114,16 @@ class GitHubModelUpdater @Inject constructor(
                 }
                 .getOrNull()
         }.sortedWith { left, right -> compareVersions(right.tag, left.tag) }
+    }
+
+    /** Resolves compatibility before the developer is asked to confirm a download. */
+    suspend fun checkReleaseCompatibility(release: ModelRelease): ModelRelease = withContext(Dispatchers.IO) {
+        if (!isOnline()) throw ModelUpdateOfflineException()
+        val url = release.compatibilityUrl ?: throw MissingModelCompatibilityException()
+        val compatibility = ReleaseCompatibility.parse(JSONObject(downloadText(url)), release.tag, release.archiveName)
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        compatibility.requireSupported(PackageInfoCompat.getLongVersionCode(packageInfo))
+        release.copy(compatibility = compatibility)
     }
 
     suspend fun dismiss(release: ModelRelease) {
@@ -142,6 +146,8 @@ class GitHubModelUpdater @Inject constructor(
                 val compatibility = release.compatibility ?: release.compatibilityUrl?.let {
                     ReleaseCompatibility.parse(JSONObject(downloadText(it)), release.tag, release.archiveName)
                 }
+                val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+                compatibility?.requireSupported(PackageInfoCompat.getLongVersionCode(packageInfo))
                 val archiveSha256 = release.archiveSha256
                     ?: checksumFor(downloadText(release.checksumsUrl), release.archiveName)
                 require(archiveSha256.matches(Regex("[0-9a-fA-F]{64}"))) { "Invalid archive SHA-256" }
@@ -251,8 +257,7 @@ class GitHubModelUpdater @Inject constructor(
     }
 
     private suspend fun latestCompatibleRelease(): ModelRelease? {
-        val releases = org.json.JSONArray(readHttpText(openConnection(ALL_RELEASES_URL)))
-        val candidates = (0 until releases.length()).map { releases.getJSONObject(it) }
+        val candidates = loadReleasePages()
             .filter { !it.getBoolean("draft") && !it.getBoolean("prerelease") }
             .mapNotNull { json -> runCatching { json.toModelRelease(loadChecksum = false) }.getOrNull() }
             .sortedWith { left, right -> compareVersions(right.tag, left.tag) }
@@ -264,6 +269,11 @@ class GitHubModelUpdater @Inject constructor(
             if (compatibility.supports(appVersion)) return candidate.copy(compatibility = compatibility)
         }
         return null
+    }
+
+    private suspend fun loadReleasePages(): List<JSONObject> = collectReleasePages { page ->
+        val json = org.json.JSONArray(readHttpText(openConnection("$ALL_RELEASES_URL&page=$page")))
+        List(json.length()) { index -> json.getJSONObject(index) }
     }
 
     private fun JSONObject.toModelRelease(loadChecksum: Boolean): ModelRelease {
@@ -365,4 +375,18 @@ internal fun isValidModelDownloadRange(value: String, offset: Long, total: Long)
     val end = match.groupValues[2].toLongOrNull() ?: return false
     val size = match.groupValues[3].toLongOrNull() ?: return false
     return start == offset && size == total && end >= start && end < total
+}
+
+/** Fetch all pages before sorting: GitHub's release order is not semantic version order. */
+internal suspend fun <T> collectReleasePages(fetch: suspend (Int) -> List<T>): List<T> {
+    val releases = mutableListOf<T>()
+    var page = 1
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        val results = fetch(page)
+        if (results.isEmpty()) return releases
+        releases.addAll(results)
+        check(page < Int.MAX_VALUE) { "Too many release pages" }
+        page++
+    }
 }
