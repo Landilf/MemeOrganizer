@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Movie
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.currentCoroutineContext
@@ -16,6 +17,7 @@ import ru.landilf.memeorganizer.data.ml.TextModelPackage
 import ru.landilf.memeorganizer.data.storage.dao.ExtractedTextChunkDao
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
+import ru.landilf.memeorganizer.core.media.findVideoDurationMs
 import ru.landilf.memeorganizer.domain.model.ml.ExtractedTextSource
 import ru.landilf.memeorganizer.domain.model.ml.OcrImage
 import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
@@ -91,7 +93,9 @@ class OcrMediaProcessor @Inject constructor(
         try {
             retriever.setDataSource(file.absolutePath)
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull()?.takeIf { it > 0 } ?: error("Cannot determine video duration")
+                ?.toLongOrNull()?.takeIf { it > 0 }
+                ?: findVideoDurationMs(context, Uri.fromFile(file))
+                ?: error("Cannot determine video duration")
             val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
             val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
             val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull()
