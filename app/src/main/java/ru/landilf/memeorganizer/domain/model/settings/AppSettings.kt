@@ -39,6 +39,7 @@ data class AppSettings(
     val updateCheckPeriod: UpdateCheckPeriod = UpdateCheckPeriod.Weekly,
     val developerModeEnabled: Boolean = false,
     val indexingParallelism: Int = 3,
+    val videoOcrFpsQuarters: Int = 4,
     val automaticBackupEnabled: Boolean = false,
     val automaticBackupPeriod: AutomaticBackupPeriod = AutomaticBackupPeriod.Weekly,
     val automaticBackupDirectoryUri: String? = null,

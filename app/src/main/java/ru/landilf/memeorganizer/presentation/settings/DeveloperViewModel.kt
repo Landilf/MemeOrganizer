@@ -137,6 +137,10 @@ class DeveloperViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setIndexingParallelism(value) }
     }
 
+    fun setVideoOcrFpsQuarters(value: Int) {
+        viewModelScope.launch { settingsRepository.setVideoOcrFpsQuarters(value) }
+    }
+
     fun export(destination: Uri, includeMedia: Boolean) {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.Exporting

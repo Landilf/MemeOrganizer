@@ -787,6 +787,17 @@ private fun MainTabsScreen(
     val homeGridState = rememberLazyGridState()
     val favoritesGridState = rememberLazyGridState()
     val albumsGridState = rememberLazyGridState()
+    var previousSort by remember {
+        mutableStateOf(appSettings.librarySort to appSettings.librarySortDirection)
+    }
+    LaunchedEffect(appSettings.librarySort, appSettings.librarySortDirection) {
+        val currentSort = appSettings.librarySort to appSettings.librarySortDirection
+        if (currentSort != previousSort) {
+            homeGridState.requestScrollToItem(0)
+            favoritesGridState.requestScrollToItem(0)
+            previousSort = currentSort
+        }
+    }
     val albumContentsGridState = rememberSaveable(
         openedAlbumId, openedSystemAlbum, saver = LazyGridState.Saver
     ) { LazyGridState() }
@@ -798,6 +809,7 @@ private fun MainTabsScreen(
     var albumDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
     var renamedAlbumName by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf(setOf<Long>()) }
+    var selectionResetVersion by remember { mutableStateOf(0) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var manualIndexingRequest by remember { mutableStateOf<ManualIndexingRequest?>(null) }
     val deleteError by libraryViewModel.deleteError.collectAsStateWithLifecycle()
@@ -891,6 +903,8 @@ private fun MainTabsScreen(
                     libraryViewModel.scheduleManualIndexing(
                         memeIds = request.memeIds,
                         onScheduled = { count ->
+                            selected = emptySet()
+                            selectionResetVersion++
                             Toast.makeText(
                                 context,
                                 context.getString(R.string.library_indexing_scheduled, count),
@@ -1062,6 +1076,7 @@ private fun MainTabsScreen(
         AlbumContentsScreen(
             title = openedAlbum.name,
             gridState = albumContentsGridState,
+            selectionResetVersion = selectionResetVersion,
             memes = albumMemes,
             loading = albumMemesState.albumId != openedAlbum.id || albumMemesState.memes == null,
             indexingStatuses = indexingStatuses,
@@ -1089,6 +1104,7 @@ private fun MainTabsScreen(
         AlbumContentsScreen(
             title = stringResource(openedSystemAlbum!!.title),
             gridState = albumContentsGridState,
+            selectionResetVersion = selectionResetVersion,
             memes = systemAlbumMemes,
             indexingStatuses = indexingStatuses,
             onBack = {

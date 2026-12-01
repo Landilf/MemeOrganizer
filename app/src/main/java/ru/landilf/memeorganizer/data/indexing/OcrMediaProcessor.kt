@@ -9,6 +9,7 @@ import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import ru.landilf.memeorganizer.data.ml.OcrImageLoader
 import ru.landilf.memeorganizer.data.ml.OnnxOcrEngine
 import ru.landilf.memeorganizer.data.ml.TextModelPackage
@@ -18,6 +19,7 @@ import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkE
 import ru.landilf.memeorganizer.domain.model.ml.ExtractedTextSource
 import ru.landilf.memeorganizer.domain.model.ml.OcrImage
 import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
+import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,7 +28,8 @@ import kotlin.math.roundToInt
 @Singleton
 class OcrMediaProcessor @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val extractedTextChunkDao: ExtractedTextChunkDao
+    private val extractedTextChunkDao: ExtractedTextChunkDao,
+    private val settings: AppSettingsRepository
 ) {
     suspend fun process(meme: MemeEntity, modelPackage: TextModelPackage, profile: OcrProfile): Boolean {
         val video = meme.mimeType.startsWith("video/")
@@ -96,7 +99,8 @@ class OcrMediaProcessor @Inject constructor(
             val target = if (width != null && height != null && width > 0 && height > 0) {
                 scaledSize(if (rotated) height else width, if (rotated) width else height)
             } else null
-            for (timestampMs in animatedFrameTimestamps(durationMs)) {
+            val fpsQuarters = settings.observeSettings().first().videoOcrFpsQuarters
+            for (timestampMs in videoFrameTimestamps(durationMs, fpsQuarters)) {
                 currentCoroutineContext().ensureActive()
                 val timeUs = timestampMs * 1_000L
                 val bitmap = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && target != null) {
@@ -173,9 +177,18 @@ class OcrMediaProcessor @Inject constructor(
 
 }
 
-internal fun animatedFrameTimestamps(durationMs: Long): Sequence<Long> {
+internal fun animatedFrameTimestamps(durationMs: Long, intervalMs: Long = 500L): Sequence<Long> {
     require(durationMs > 0)
+    require(intervalMs > 0)
     return generateSequence(0L) { previous ->
-        if (durationMs - previous > 500L) previous + 500L else null
+        if (durationMs - previous > intervalMs) previous + intervalMs else null
     }
+}
+
+internal fun videoFrameTimestamps(durationMs: Long, fpsQuarters: Int): Sequence<Long> {
+    require(durationMs > 0)
+    require(fpsQuarters in 1..10)
+    return generateSequence(0L) { it + 1 }
+        .map { index -> index * 4_000L / fpsQuarters }
+        .takeWhile { it < durationMs }
 }

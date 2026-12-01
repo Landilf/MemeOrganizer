@@ -10,16 +10,22 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.update.requireSuccessfulResponse
 import ru.landilf.memeorganizer.data.update.UpdateNotifier
 import ru.landilf.memeorganizer.data.update.UpdateKind
-import java.io.FilterInputStream
-import java.io.InputStream
+import java.io.File
+import java.io.IOException
 import java.net.URL
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import javax.net.ssl.HttpsURLConnection
@@ -56,6 +62,7 @@ class GitHubModelUpdater @Inject constructor(
     private val installer: LocalModelInstaller,
     private val notifier: UpdateNotifier
 ) {
+    private val downloadMutex = Mutex()
     suspend fun checkForUpdate(manual: Boolean, intervalMillis: Long): ModelUpdateCheck = withContext(Dispatchers.IO) {
         if (!isOnline()) {
             if (!manual) context.modelUpdateDataStore.edit { it[PENDING_CHECK] = true }
@@ -122,35 +129,117 @@ class GitHubModelUpdater @Inject constructor(
     suspend fun downloadAndInstall(
         release: ModelRelease,
         onProgress: (ModelDownloadProgress) -> Unit
-    ) = withContext(Dispatchers.IO) {
-        notifier.track(UpdateKind.Model) {
-            if (!isOnline()) throw ModelUpdateOfflineException()
-            AppLogger.ml { "update.download.start tag=${release.tag} bytes=${release.archiveSizeBytes}" }
-            val archiveSha256 = release.archiveSha256
-                ?: checksumFor(downloadText(release.checksumsUrl), release.archiveName)
-            val connection = openConnection(release.archiveUrl)
-            try {
-                require(connection.responseCode in 200..299) { "Cannot download model archive" }
-                val total = connection.contentLengthLong.takeIf { it > 0 } ?: release.archiveSizeBytes
-                connection.inputStream.use { source ->
-                    val progress = ProgressInputStream(source, total) { downloaded ->
-                        onProgress(ModelDownloadProgress.Downloading(downloaded, total))
-                        runCatching { notifier.progress(UpdateKind.Model, downloaded, total) }
-                    }
-                    installer.installDownloaded(progress, archiveSha256, release.tag) {
-                        onProgress(ModelDownloadProgress.Installing)
-                        runCatching { notifier.progress(UpdateKind.Model, total, total, installing = true) }
-                    }
+    ) = downloadMutex.withLock {
+        withContext(Dispatchers.IO) {
+            notifier.track(UpdateKind.Model) {
+                if (!isOnline()) throw ModelUpdateOfflineException()
+                AppLogger.ml { "update.download.start tag=${release.tag} bytes=${release.archiveSizeBytes}" }
+                val archiveSha256 = release.archiveSha256
+                    ?: checksumFor(downloadText(release.checksumsUrl), release.archiveName)
+                require(archiveSha256.matches(Regex("[0-9a-fA-F]{64}"))) { "Invalid archive SHA-256" }
+                val directory = File(context.filesDir, "model-download")
+                check(directory.isDirectory || directory.mkdirs()) { "Cannot create model download directory" }
+                val archive = File(directory, "$archiveSha256.part")
+                directory.listFiles()?.filter { it != archive }?.forEach { it.delete() }
+                downloadArchive(release, archive) { downloaded, total ->
+                    onProgress(ModelDownloadProgress.Downloading(downloaded, total))
+                    runCatching { notifier.progress(UpdateKind.Model, downloaded, total) }
                 }
+                onProgress(ModelDownloadProgress.Installing)
+                runCatching { notifier.progress(UpdateKind.Model, release.archiveSizeBytes, release.archiveSizeBytes, installing = true) }
+                if (!verifyArchive(archive, archiveSha256)) {
+                    archive.delete()
+                    throw IOException("Downloaded model archive checksum mismatch")
+                }
+                archive.inputStream().use { input ->
+                    installer.installDownloaded(input, archiveSha256, release.tag) {}
+                }
+                archive.delete()
                 context.modelUpdateDataStore.edit {
                     it[INSTALLED_TAG] = release.tag
                     it.remove(DISMISSED_TAG)
                 }
                 AppLogger.ml { "update.download.done tag=${release.tag}" }
+            }
+        }
+    }
+
+    private suspend fun downloadArchive(
+        release: ModelRelease,
+        archive: File,
+        report: (Long, Long) -> Unit
+    ) {
+        val total = release.archiveSizeBytes
+        require(total > 0) { "Invalid model archive size" }
+        if (archive.length() > total) check(archive.delete()) { "Cannot reset model download" }
+        var failures = 0
+        while (archive.length() < total) {
+            currentCoroutineContext().ensureActive()
+            val offset = archive.length()
+            report(offset, total)
+            val connection = openConnection(release.archiveUrl)
+            try {
+                if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
+                val status = connection.responseCode
+                val append = when {
+                    status == HttpsURLConnection.HTTP_PARTIAL && offset > 0 -> {
+                        val range = connection.getHeaderField("Content-Range").orEmpty()
+                        if (!isValidModelDownloadRange(range, offset, total)) {
+                            check(archive.delete()) { "Cannot reset invalid model download" }
+                            throw IOException("Invalid model download range")
+                        }
+                        true
+                    }
+                    status == HttpsURLConnection.HTTP_OK -> false
+                    else -> throw IOException("Model download failed: HTTP $status")
+                }
+                var downloaded = if (append) offset else 0L
+                var lastReported = downloaded - REPORT_INTERVAL
+                if (!append) report(0, total)
+                connection.inputStream.buffered().use { input ->
+                    archive.outputStreamForDownload(append).buffered().use { output ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (downloaded + count > total) throw IOException("Model archive exceeds expected size")
+                            output.write(buffer, 0, count)
+                            downloaded += count
+                            if (downloaded - lastReported >= REPORT_INTERVAL || downloaded == total) {
+                                lastReported = downloaded
+                                report(downloaded, total)
+                            }
+                        }
+                    }
+                }
+                if (downloaded != total) throw IOException("Model download ended prematurely")
+            } catch (error: IOException) {
+                failures++
+                if (failures >= MAX_DOWNLOAD_ATTEMPTS) throw error
+                AppLogger.ml { "update.download.retry attempt=$failures type=${error.javaClass.simpleName}" }
+                delay(failures * RETRY_DELAY_MS)
             } finally {
                 connection.disconnect()
             }
         }
+        report(total, total)
+    }
+
+    private fun File.outputStreamForDownload(append: Boolean) = java.io.FileOutputStream(this, append)
+
+    private suspend fun verifyArchive(archive: File, expected: String): Boolean {
+        val digest = MessageDigest.getInstance("SHA-256")
+        archive.inputStream().buffered().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }.equals(expected, ignoreCase = true)
     }
 
     private fun latestRelease(): ModelRelease {
@@ -222,6 +311,7 @@ class GitHubModelUpdater @Inject constructor(
             readTimeout = 30_000
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "MemeOrganizer-Android")
+            setRequestProperty("Accept-Encoding", "identity")
         }
     }
 
@@ -230,27 +320,6 @@ class GitHubModelUpdater @Inject constructor(
         val network = manager.activeNetwork ?: return false
         return manager.getNetworkCapabilities(network)
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-    }
-
-    private class ProgressInputStream(
-        input: InputStream,
-        private val totalBytes: Long,
-        private val report: (Long) -> Unit
-    ) : FilterInputStream(input) {
-        private var downloaded = 0L
-        private var lastReported = -REPORT_INTERVAL
-
-        override fun read(): Int = super.read().also { if (it >= 0) onRead(1) }
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-            super.read(buffer, offset, length).also { if (it > 0) onRead(it.toLong()) }
-
-        private fun onRead(read: Long) {
-            downloaded += read
-            if (downloaded - lastReported >= REPORT_INTERVAL || downloaded == totalBytes) {
-                lastReported = downloaded
-                report(downloaded)
-            }
-        }
     }
 
     private fun compareVersions(left: String, right: String): Int {
@@ -274,5 +343,15 @@ class GitHubModelUpdater @Inject constructor(
         val VERSION_PATTERN = Regex("v(\\d+)\\.(\\d+)\\.(\\d+)-mobile")
         val CHECKSUM_PATTERN = Regex("([0-9a-fA-F]{64})\\s+(.+)")
         const val REPORT_INTERVAL = 256L * 1024L
+        const val MAX_DOWNLOAD_ATTEMPTS = 3
+        const val RETRY_DELAY_MS = 2_000L
     }
+}
+
+internal fun isValidModelDownloadRange(value: String, offset: Long, total: Long): Boolean {
+    val match = Regex("bytes (\\d+)-(\\d+)/(\\d+)").matchEntire(value) ?: return false
+    val start = match.groupValues[1].toLongOrNull() ?: return false
+    val end = match.groupValues[2].toLongOrNull() ?: return false
+    val size = match.groupValues[3].toLongOrNull() ?: return false
+    return start == offset && size == total && end >= start && end < total
 }

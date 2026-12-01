@@ -64,6 +64,9 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () ->
     var parallelism by remember(settings.indexingParallelism) {
         mutableFloatStateOf(settings.indexingParallelism.toFloat())
     }
+    var videoOcrFpsQuarters by remember(settings.videoOcrFpsQuarters) {
+        mutableFloatStateOf(settings.videoOcrFpsQuarters.toFloat())
+    }
     var includeMedia by rememberSaveable { mutableStateOf(true) }
     var clearConfirmationVisible by rememberSaveable { mutableStateOf(false) }
     var failurePickerVisible by rememberSaveable { mutableStateOf(false) }
@@ -167,6 +170,20 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () ->
             )
             SettingsCaption(
                 stringResource(R.string.developer_indexing_parallelism_description),
+                modifier = Modifier.padding(bottom = AppSpacing.section)
+            )
+            SettingsSectionTitle(
+                stringResource(R.string.developer_video_ocr_fps, videoOcrFpsQuarters.roundToInt() / 4f)
+            )
+            Slider(
+                value = videoOcrFpsQuarters,
+                onValueChange = { videoOcrFpsQuarters = it },
+                onValueChangeFinished = { viewModel.setVideoOcrFpsQuarters(videoOcrFpsQuarters.roundToInt()) },
+                valueRange = 1f..10f,
+                steps = 8
+            )
+            SettingsCaption(
+                stringResource(R.string.developer_video_ocr_fps_description),
                 modifier = Modifier.padding(bottom = AppSpacing.section)
             )
             SettingsDescription(stringResource(R.string.developer_logs_description))
