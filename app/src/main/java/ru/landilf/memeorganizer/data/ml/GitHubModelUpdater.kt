@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ru.landilf.memeorganizer.core.logging.AppLogger
+import ru.landilf.memeorganizer.data.update.readHttpText
 import ru.landilf.memeorganizer.data.update.requireSuccessfulResponse
 import ru.landilf.memeorganizer.data.update.UpdateNotifier
 import ru.landilf.memeorganizer.data.update.UpdateKind
@@ -242,16 +243,12 @@ class GitHubModelUpdater @Inject constructor(
         return digest.digest().joinToString("") { "%02x".format(it) }.equals(expected, ignoreCase = true)
     }
 
-    private fun latestRelease(): ModelRelease {
-        val connection = openConnection(LATEST_RELEASE_URL)
-        val release = try {
-            connection.requireSuccessfulResponse()
-            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        } finally {
-            connection.disconnect()
-        }
+    private suspend fun latestRelease(): ModelRelease {
+        val release = JSONObject(readHttpText(openConnection(LATEST_RELEASE_URL)))
         require(!release.getBoolean("draft") && !release.getBoolean("prerelease")) { "Latest release is not stable" }
-        return release.toModelRelease(loadChecksum = true)
+        val modelRelease = release.toModelRelease(loadChecksum = false)
+        val checksums = readHttpText(openConnection(modelRelease.checksumsUrl))
+        return modelRelease.copy(archiveSha256 = checksumFor(checksums, modelRelease.archiveName))
     }
 
     private fun JSONObject.toModelRelease(loadChecksum: Boolean): ModelRelease {

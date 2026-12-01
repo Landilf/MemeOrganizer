@@ -1,4 +1,6 @@
 *.iml
+/.agents/
+/AGENTS.md
 .gradle
 /local.properties
 /.idea/caches

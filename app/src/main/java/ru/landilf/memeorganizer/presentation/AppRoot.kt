@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Check
@@ -68,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.window.Dialog
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -84,6 +84,8 @@ import java.io.File
 import ru.landilf.memeorganizer.presentation.common.MediaThumbnail
 import ru.landilf.memeorganizer.presentation.common.MediaIndexingBadge
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.common.OperationDialog
+import ru.landilf.memeorganizer.presentation.common.SelectionAction
 import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
 import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
 import ru.landilf.memeorganizer.presentation.common.StaggeredMenuItem
@@ -110,6 +112,7 @@ import ru.landilf.memeorganizer.presentation.settings.DeveloperViewModel
 import ru.landilf.memeorganizer.presentation.settings.AppSettingsViewModel
 import ru.landilf.memeorganizer.presentation.settings.ThemeSettingsSection
 import ru.landilf.memeorganizer.presentation.settings.SettingsSectionTitle
+import ru.landilf.memeorganizer.presentation.settings.SettingsButtonLabel
 import ru.landilf.memeorganizer.presentation.settings.SettingsSubsectionTitle
 import ru.landilf.memeorganizer.presentation.settings.SettingsDescription
 import ru.landilf.memeorganizer.presentation.settings.SettingsRadioGroup
@@ -470,6 +473,61 @@ fun AppRoot(
                     pageCount = { settingsTabs.size }
                 )
                 val settingsScope = rememberCoroutineScope()
+                var manualUpdateCheck by rememberSaveable { mutableStateOf<String?>(null) }
+                val checkInProgress = when (manualUpdateCheck) {
+                    "app" -> appUpdateState.checking
+                    "model" -> modelUpdateState.checking
+                    else -> false
+                }
+                val checkNotice = when (manualUpdateCheck) {
+                    "app" -> when (appUpdateState.notice) {
+                        AppUpdateNotice.None -> null
+                        AppUpdateNotice.UpToDate -> R.string.settings_app_update_up_to_date
+                        AppUpdateNotice.Offline -> R.string.settings_model_update_offline
+                        AppUpdateNotice.RateLimited -> R.string.settings_update_rate_limited
+                        AppUpdateNotice.Incompatible -> R.string.settings_app_update_incompatible
+                        AppUpdateNotice.PermissionDenied -> R.string.settings_app_update_permission_denied
+                        AppUpdateNotice.Error -> R.string.settings_app_update_error
+                    }
+                    "model" -> when (modelUpdateState.notice) {
+                        ModelUpdateNotice.None -> null
+                        ModelUpdateNotice.UpToDate -> R.string.settings_model_update_up_to_date
+                        ModelUpdateNotice.Offline -> R.string.settings_model_update_offline
+                        ModelUpdateNotice.RateLimited -> R.string.settings_update_rate_limited
+                        ModelUpdateNotice.Installed -> R.string.settings_model_update_installed
+                        ModelUpdateNotice.InsufficientStorage -> R.string.settings_model_storage_error
+                        ModelUpdateNotice.Incompatible -> R.string.settings_model_incompatible
+                        ModelUpdateNotice.Error -> R.string.settings_model_update_error
+                    }
+                    else -> null
+                }
+                LaunchedEffect(manualUpdateCheck, appUpdateState.available, modelUpdateState.available) {
+                    if ((manualUpdateCheck == "app" && appUpdateState.available != null) ||
+                        (manualUpdateCheck == "model" && modelUpdateState.available != null)
+                    ) manualUpdateCheck = null
+                }
+                if (manualUpdateCheck != null && (checkInProgress || checkNotice != null) &&
+                    !(manualUpdateCheck == "app" && appUpdateState.available != null) &&
+                    !(manualUpdateCheck == "model" && modelUpdateState.available != null)
+                ) {
+                    OperationDialog(
+                        title = stringResource(if (manualUpdateCheck == "app") R.string.settings_app_updates else R.string.settings_model_package),
+                        busy = checkInProgress,
+                        onCancel = {
+                            if (manualUpdateCheck == "app") appUpdateViewModel.cancelCheck()
+                            else modelUpdateViewModel.cancelCheck()
+                            manualUpdateCheck = null
+                        },
+                        onDismiss = { manualUpdateCheck = null }
+                    ) {
+                        if (checkInProgress) {
+                            Column {
+                                Text(stringResource(R.string.settings_model_update_checking))
+                                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = AppSpacing.section))
+                            }
+                        } else checkNotice?.let { Text(stringResource(it)) }
+                    }
+                }
                 Scaffold(topBar = {
                     Column {
                         TopAppBar(title = {}, navigationIcon = {
@@ -578,22 +636,17 @@ fun AppRoot(
                                             )
                                         }
                                     )
-                                    TextButton(
-                                        onClick = { appUpdateViewModel.checkForUpdates() },
+                                    OutlinedButton(
+                                        onClick = {
+                                            manualUpdateCheck = "app"
+                                            appUpdateViewModel.checkForUpdates()
+                                        },
                                         enabled = !appUpdateState.checking && appUpdateState.downloadProgress == null,
-                                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 10.dp)
-                                    ) { Text(stringResource(R.string.settings_app_check_update)) }
-                                    val appUpdateNotice = when (appUpdateState.notice) {
-                                        AppUpdateNotice.None -> null
-                                        AppUpdateNotice.UpToDate -> R.string.settings_app_update_up_to_date
-                                        AppUpdateNotice.Offline -> R.string.settings_model_update_offline
-                                        AppUpdateNotice.RateLimited -> R.string.settings_update_rate_limited
-                                        AppUpdateNotice.Incompatible -> R.string.settings_app_update_incompatible
-                                        AppUpdateNotice.PermissionDenied -> R.string.settings_app_update_permission_denied
-                                        AppUpdateNotice.Error -> R.string.settings_app_update_error
+                                        modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection)
+                                    ) { SettingsButtonLabel(stringResource(R.string.settings_app_check_update)) }
+                                    if (manualUpdateCheck == null && appUpdateState.notice == AppUpdateNotice.PermissionDenied) {
+                                        Text(stringResource(R.string.settings_app_update_permission_denied))
                                     }
-                                    if (appUpdateState.checking) Text(stringResource(R.string.settings_model_update_checking))
-                                    if (appUpdateNotice != null) Text(stringResource(appUpdateNotice))
                                     HorizontalDivider(Modifier.padding(vertical = AppSpacing.section))
                                     SettingsSectionTitle(stringResource(R.string.settings_model_package))
                                     SettingsDescription(
@@ -626,29 +679,31 @@ fun AppRoot(
                                             )
                                         },
                                         enabled = modelStatus != ModelStatus.Installing && modelStatus != ModelStatus.Checking,
-                                        modifier = Modifier.padding(top = AppSpacing.subsection)
+                                        modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection)
                                     ) {
-                                        Text(stringResource(R.string.settings_model_choose))
+                                        SettingsButtonLabel(stringResource(R.string.settings_model_choose))
                                     }
-                                    TextButton(
-                                        onClick = { modelUpdateViewModel.checkForUpdates() },
+                                    OutlinedButton(
+                                        onClick = {
+                                            manualUpdateCheck = "model"
+                                            modelUpdateViewModel.checkForUpdates()
+                                        },
                                         enabled = !modelUpdateState.checking && modelUpdateState.progress == null,
-                                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 10.dp)
+                                        modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection)
                                     ) {
-                                        Text(stringResource(R.string.settings_model_check_update))
+                                        SettingsButtonLabel(stringResource(R.string.settings_model_check_update))
                                     }
-                                    val updateNotice = when (modelUpdateState.notice) {
-                                        ModelUpdateNotice.None -> null
-                                        ModelUpdateNotice.UpToDate -> R.string.settings_model_update_up_to_date
-                                        ModelUpdateNotice.Offline -> R.string.settings_model_update_offline
-                                        ModelUpdateNotice.RateLimited -> R.string.settings_update_rate_limited
-                                        ModelUpdateNotice.Installed -> R.string.settings_model_update_installed
-                                        ModelUpdateNotice.InsufficientStorage -> R.string.settings_model_storage_error
-                                        ModelUpdateNotice.Incompatible -> R.string.settings_model_incompatible
-                                        ModelUpdateNotice.Error -> R.string.settings_model_update_error
+                                    if (manualUpdateCheck == null) {
+                                        val installNotice = when (modelUpdateState.notice) {
+                                            ModelUpdateNotice.Installed -> R.string.settings_model_update_installed
+                                            ModelUpdateNotice.InsufficientStorage -> R.string.settings_model_storage_error
+                                            ModelUpdateNotice.Incompatible -> R.string.settings_model_incompatible
+                                            ModelUpdateNotice.Error -> R.string.settings_model_update_error
+                                            else -> null
+                                        }
+                                        if (installNotice != null) Text(stringResource(installNotice))
                                     }
-                                    if (modelUpdateState.checking) Text(stringResource(R.string.settings_model_update_checking))
-                                    if (updateNotice != null) Text(stringResource(updateNotice))
+
                                 }
                                 SettingsTab.Backup -> {
                                     LibraryBackupSection(libraryBackupViewModel)
@@ -657,12 +712,12 @@ fun AppRoot(
                                 }
                                 SettingsTab.Other -> {
                                     if (appSettings.developerModeEnabled) {
-                                        TextButton(onClick = { navController.navigate("developer") }) {
-                                            Text(stringResource(R.string.settings_developer))
+                                        OutlinedButton(onClick = { navController.navigate("developer") }, modifier = Modifier.fillMaxWidth()) {
+                                            SettingsButtonLabel(stringResource(R.string.settings_developer))
                                         }
                                     }
-                                    TextButton(onClick = { navController.navigate("components") }) {
-                                        Text(stringResource(R.string.settings_theme_components))
+                                    OutlinedButton(onClick = { navController.navigate("components") }, modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element)) {
+                                        SettingsButtonLabel(stringResource(R.string.settings_theme_components))
                                     }
                                 }
                             }
@@ -708,10 +763,12 @@ private fun AlbumGridItem(
     name: String,
     cover: Meme?,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    selected: Boolean = false
 ) {
     val context = LocalContext.current
     Card(
+        border = if (selected) androidx.compose.foundation.BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier.fillMaxWidth().combinedClickable(
             onClick = onClick,
             onLongClick = onLongClick
@@ -846,6 +903,9 @@ private fun MainTabsScreen(
         null -> emptyList()
     }
     val albumWithOptions = albums.firstOrNull { it.id == albumOptionsId }
+    LaunchedEffect(pagerState.currentPage) {
+        if (tabs[pagerState.currentPage] != MainTab.Albums) albumOptionsId = null
+    }
     val albumToRename = albums.firstOrNull { it.id == albumRenameId }
     val albumToDelete = albums.firstOrNull { it.id == albumDeleteId }
     fun requestIndexing(ids: Collection<Long>, selectedOnly: Boolean = false) {
@@ -970,68 +1030,6 @@ private fun MainTabsScreen(
             }
         )
     }
-    if (albumWithOptions != null) {
-        Dialog(onDismissRequest = { albumOptionsId = null }) {
-            Surface(
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                Column(Modifier.fillMaxWidth().padding(24.dp)) {
-                    Text(
-                        text = stringResource(R.string.albums_manage),
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    Text(
-                        text = albumWithOptions.name,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    TextButton(
-                        onClick = {
-                            renamedAlbumName = albumWithOptions.name
-                            libraryViewModel.clearAlbumRenameError()
-                            albumRenameId = albumWithOptions.id
-                            albumOptionsId = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Edit, contentDescription = null)
-                            Text(stringResource(R.string.albums_rename))
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            albumDeleteId = albumWithOptions.id
-                            albumOptionsId = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = null)
-                            Text(stringResource(R.string.albums_delete))
-                        }
-                    }
-                }
-            }
-        }
-    }
     if (albumToRename != null) {
         val errorText = when (albumRenameError) {
             AlbumNameError.EmptyName -> R.string.albums_rename_error_empty
@@ -1135,7 +1133,10 @@ private fun MainTabsScreen(
             onDismiss = { albumPickerVisible = false }
         )
     }
-    BackHandler(enabled = selected.isNotEmpty()) { selected = emptySet() }
+    BackHandler(enabled = selected.isNotEmpty() || albumWithOptions != null) {
+        selected = emptySet()
+        albumOptionsId = null
+    }
     BackHandler(enabled = sortMenuExpanded || menuExpanded) {
         sortMenuExpanded = false
         menuExpanded = false
@@ -1192,12 +1193,14 @@ private fun MainTabsScreen(
                 navigationIconContentColor = MaterialTheme.colorScheme.primary,
                 actionIconContentColor = MaterialTheme.colorScheme.primary
             ), title = {
-                if (selected.isNotEmpty()) {
+                if (albumWithOptions != null) {
+                    Text(albumWithOptions.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else if (selected.isNotEmpty()) {
                     Text(stringResource(R.string.import_selected_count, selected.size))
                 }
             }, navigationIcon = {
-                if (selected.isNotEmpty()) {
-                    CancelSelectionButton { selected = emptySet() }
+                if (selected.isNotEmpty() || albumWithOptions != null) {
+                    CancelSelectionButton { selected = emptySet(); albumOptionsId = null }
                 }
             }, actions = {
                 if (selected.isNotEmpty()) {
@@ -1207,7 +1210,7 @@ private fun MainTabsScreen(
                     ) {
                         Icon(Icons.Default.Refresh, stringResource(R.string.library_reprocess))
                     }
-                } else {
+                } else if (albumWithOptions == null) {
                     if (tabs[pagerState.currentPage] != MainTab.Albums) {
                         Box {
                             IconButton(onClick = {
@@ -1325,30 +1328,28 @@ private fun MainTabsScreen(
             })
         },
         bottomBar = {
-            if (selected.isNotEmpty()) BottomAppBar {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = {
-                        selected = currentMemes.map { it.id }.toSet()
-                    }) {
-                        Icon(
-                            Icons.Default.SelectAll,
-                            null
-                        ); Text(stringResource(R.string.import_select_all))
-                    }
-                    TextButton(
-                        onClick = { albumPickerVisible = true },
-                        enabled = albums.isNotEmpty()
-                    ) {
-                        Icon(Icons.Default.Collections, null)
-                        Text(stringResource(R.string.albums_add_memes))
-                    }
-                    TextButton(onClick = { confirmDelete = true }) {
-                        Icon(
-                            Icons.Default.Delete,
-                            null
-                        ); Text(stringResource(R.string.import_delete))
-                    }
-                }
+            if (albumWithOptions != null) NavigationBar {
+                SelectionAction(stringResource(R.string.albums_rename), Icons.Default.Edit, onClick = {
+                    renamedAlbumName = albumWithOptions.name
+                    libraryViewModel.clearAlbumRenameError()
+                    albumRenameId = albumWithOptions.id
+                    albumOptionsId = null
+                })
+                SelectionAction(stringResource(R.string.albums_delete), Icons.Default.Delete, onClick = {
+                    albumDeleteId = albumWithOptions.id
+                    albumOptionsId = null
+                })
+            } else if (selected.isNotEmpty()) NavigationBar {
+                SelectionAction(stringResource(R.string.import_select_all), Icons.Default.SelectAll, onClick = {
+                    selected = currentMemes.map { it.id }.toSet()
+                })
+                SelectionAction(
+                    stringResource(R.string.albums_add_memes), Icons.Default.Collections,
+                    onClick = { albumPickerVisible = true }, enabled = albums.isNotEmpty()
+                )
+                SelectionAction(stringResource(R.string.import_delete), Icons.Default.Delete, onClick = {
+                    confirmDelete = true
+                })
             } else NavigationBar {
                 tabs.forEachIndexed { index, tab ->
                     NavigationBarItem(
@@ -1368,12 +1369,12 @@ private fun MainTabsScreen(
             }
         },
         floatingActionButton = {
-            if (tabs[pagerState.currentPage] == MainTab.Albums && selected.isEmpty()) {
+            if (tabs[pagerState.currentPage] == MainTab.Albums && selected.isEmpty() && albumWithOptions == null) {
                 FloatingActionButton(onClick = {
                     albumName = ""
                     libraryViewModel.clearAlbumCreationError()
                     albumDialogVisible = true
-                }) { Icon(Icons.Default.Add, stringResource(R.string.albums_create)) }
+                }) { Icon(Icons.Default.CreateNewFolder, stringResource(R.string.albums_create)) }
             } else if (tabs[pagerState.currentPage] == MainTab.Home && selected.isEmpty()) {
                 val addIconRotation by animateFloatAsState(
                     targetValue = if (menuExpanded) 45f else 0f,
@@ -1443,7 +1444,7 @@ private fun MainTabsScreen(
         }
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = selected.isEmpty(),
+            userScrollEnabled = selected.isEmpty() && albumWithOptions == null,
             modifier = Modifier.fillMaxSize()
         ) { page ->
             val pageMemes = when (tabs[page]) {
@@ -1484,8 +1485,12 @@ private fun MainTabsScreen(
                             name = stringResource(album.title),
                             cover = cover,
                             onClick = {
-                                openedSystemAlbum = album
-                                openedAlbumId = null
+                                if (albumWithOptions != null) {
+                                    albumOptionsId = null
+                                } else {
+                                    openedSystemAlbum = album
+                                    openedAlbumId = null
+                                }
                             }
                         )
                     }
@@ -1493,8 +1498,12 @@ private fun MainTabsScreen(
                         AlbumGridItem(
                             name = album.name,
                             cover = album.coverMemeId?.let(memesById::get),
-                            onClick = { openedAlbumId = album.id },
-                            onLongClick = { albumOptionsId = album.id }
+                            onClick = {
+                                if (albumWithOptions != null) albumOptionsId = if (albumOptionsId == album.id) null else album.id
+                                else openedAlbumId = album.id
+                            },
+                            onLongClick = { albumOptionsId = album.id },
+                            selected = albumOptionsId == album.id
                         )
                     }
                 }

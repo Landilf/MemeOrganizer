@@ -64,9 +64,9 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 createLauncher.launch("meme-organizer-library-backup.zip")
             },
             enabled = !status.isBusy(),
-            modifier = Modifier.padding(top = AppSpacing.subsection)
+            modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection)
         ) {
-            Text(stringResource(R.string.settings_create_library_backup))
+            SettingsButtonLabel(stringResource(R.string.settings_create_library_backup))
         }
         OutlinedButton(
             onClick = {
@@ -74,9 +74,9 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
             },
             enabled = !status.isBusy(),
-            modifier = Modifier.padding(top = AppSpacing.element)
+            modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element)
         ) {
-            Text(stringResource(R.string.settings_restore_library))
+            SettingsButtonLabel(stringResource(R.string.settings_restore_library))
         }
         when (val current = status) {
             LibraryBackupStatus.Creating -> BackupProgress(R.string.settings_library_backup_creating)

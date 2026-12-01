@@ -5,6 +5,21 @@ import org.junit.Test
 
 class YoloTextBoxTest {
     @Test
+    fun clusteringMergesNearbyWordsButKeepsDistantWordsAndRowsSeparate() {
+        val boxes = listOf(
+            YoloTextBox(0f, 0f, 10f, 10f, 0.8f),
+            YoloTextBox(15f, 1f, 25f, 11f, 0.9f),
+            YoloTextBox(60f, 0f, 70f, 10f, 0.7f),
+            YoloTextBox(0f, 25f, 10f, 35f, 0.6f)
+        )
+        assertEquals(
+            listOf(YoloTextBox(0f, 0f, 25f, 11f, 0.9f), boxes[2], boxes[3]),
+            clusterTextLines(boxes, LineClustering(0.6f, 2f))
+        )
+        assertEquals(emptyList<YoloTextBox>(), clusterTextLines(emptyList(), LineClustering(0.6f, 2f)))
+    }
+
+    @Test
     fun nmsKeepsBestOverlappingBoxAndSeparateBox() {
         val best = YoloTextBox(0f, 0f, 10f, 10f, 0.9f)
         val duplicate = YoloTextBox(1f, 1f, 11f, 11f, 0.8f)

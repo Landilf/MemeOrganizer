@@ -59,13 +59,7 @@ class GitHubAppUpdater @Inject constructor(
         if (!manual && preferences[PENDING_CHECK] != true && lastCheck != null &&
             System.currentTimeMillis() - lastCheck in 0 until intervalMillis
         ) return@withContext AppUpdateCheck.UpToDate
-        val connection = openConnection(LATEST_URL)
-        val release = try {
-            connection.requireSuccessfulResponse()
-            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        } finally {
-            connection.disconnect()
-        }
+        val release = JSONObject(readHttpText(openConnection(LATEST_URL)))
         check(!release.optBoolean("draft") && !release.optBoolean("prerelease"))
         val tag = release.getString("tag_name")
         val versionCode = requireNotNull(releaseVersionCode(tag)) { "Invalid release tag" }

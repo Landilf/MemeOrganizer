@@ -29,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
+import ru.landilf.memeorganizer.presentation.common.SelectionAction
+import androidx.compose.material3.NavigationBar
 import ru.landilf.memeorganizer.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -238,23 +240,11 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
             )
         },
         bottomBar = {
-            if (state.selected.isNotEmpty() && !state.importing) BottomAppBar {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = viewModel::selectAll) {
-                        Icon(
-                            Icons.Default.SelectAll,
-                            null
-                        ); Text(stringResource(R.string.import_select_all))
-                    }
-                    TextButton(onClick = {
-                        pendingRemoval = state.selected.toList()
-                    }) {
-                        Icon(
-                            Icons.Default.Delete,
-                            null
-                        ); Text(stringResource(R.string.import_delete))
-                    }
-                }
+            if (state.selected.isNotEmpty() && !state.importing) NavigationBar {
+                SelectionAction(stringResource(R.string.import_select_all), Icons.Default.SelectAll, onClick = viewModel::selectAll)
+                SelectionAction(stringResource(R.string.import_delete), Icons.Default.Delete, onClick = {
+                    pendingRemoval = state.selected.toList()
+                })
             }
         },
         floatingActionButton = {

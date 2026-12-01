@@ -41,6 +41,14 @@ class AppUpdateViewModel @Inject constructor(
     val state = _state.asStateFlow()
     private var downloadJob: Job? = null
 
+    private var checkJob: Job? = null
+
+    fun cancelCheck() {
+        checkJob?.cancel()
+        checkJob = null
+        _state.update { it.copy(checking = false, notice = AppUpdateNotice.None) }
+    }
+
     fun cancelDownload() {
         downloadJob?.cancel()
     }
@@ -56,7 +64,7 @@ class AppUpdateViewModel @Inject constructor(
     fun checkForUpdates(manual: Boolean = true) {
         if (_state.value.checking || _state.value.downloadProgress != null) return
         _state.update { it.copy(checking = true, notice = AppUpdateNotice.None) }
-        viewModelScope.launch {
+        checkJob = viewModelScope.launch {
             try {
                 val period = settingsRepository.observeSettings().first().updateCheckPeriod
                 when (val result = updater.check(manual, period.days * 24 * 60 * 60 * 1_000)) {

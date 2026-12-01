@@ -15,6 +15,7 @@ private val FrameGray = Color(0xFFC1C1C1)
 private val LightBlue = Color(0xFF9FC5EC)
 private val BlueContainer = Color(0xFFDCEAF8)
 private val DeepBlue = Color(0xFF10265B)
+val RadioOutline = Color(0xFFCACACA)
 
 private val LightColors = lightColorScheme(
     primary = GraphBlue,
@@ -82,7 +83,7 @@ private val DarkColors = darkColorScheme(
     surface = Color(0xFF121212),
     onSurface = Color.White,
     surfaceVariant = Color(0xFF404145),
-    onSurfaceVariant = Color(0xFFCACACA),
+    onSurfaceVariant = RadioOutline,
     surfaceTint = LightBlue,
     inverseSurface = Color(0xFFE8E8E8),
     inverseOnSurface = Color(0xFF202124),

@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.window.PopupProperties
 
 const val DROPDOWN_MENU_ANIMATION_DURATION_MILLIS = 300
@@ -33,6 +34,7 @@ fun AnimatedDropdownMenu(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     showContainer: Boolean = true,
+    offset: DpOffset = DpOffset.Zero,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var popupExpanded by remember { mutableStateOf(expanded) }
@@ -65,6 +67,7 @@ fun AnimatedDropdownMenu(
     DropdownMenu(
         expanded = popupExpanded,
         onDismissRequest = onDismissRequest,
+        offset = offset,
         properties = PopupProperties(
             focusable = expanded,
             dismissOnClickOutside = true

@@ -96,8 +96,8 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         variant.outputs.forEach { output ->
-            output.versionCode.set(2001000)
-            output.versionName.set("2.1.0-dev")
+            output.versionCode.set(3000000)
+            output.versionName.set("3.0.0-dev")
         }
     }
 }

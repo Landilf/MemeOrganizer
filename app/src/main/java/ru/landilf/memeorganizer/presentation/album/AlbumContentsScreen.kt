@@ -23,7 +23,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.NavigationBar
+import ru.landilf.memeorganizer.presentation.common.SelectionAction
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -133,16 +134,11 @@ fun AlbumContentsScreen(
         },
         bottomBar = {
             if (onRemoveMemes != null && selected.isNotEmpty()) {
-                BottomAppBar {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(onClick = {
-                            onRemoveMemes(selected)
-                            selected = emptySet()
-                        }) {
-                            Icon(Icons.Default.Delete, null)
-                            Text(stringResource(R.string.albums_remove_memes))
-                        }
-                    }
+                NavigationBar {
+                    SelectionAction(stringResource(R.string.albums_remove_memes), Icons.Default.Delete, onClick = {
+                        onRemoveMemes(selected)
+                        selected = emptySet()
+                    })
                 }
             }
         }

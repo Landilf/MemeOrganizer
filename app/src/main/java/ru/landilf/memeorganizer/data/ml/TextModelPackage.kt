@@ -12,8 +12,11 @@ data class ModelPackageComponent(
     val modelFile: File,
     val runtime: String,
     val auxiliaryFiles: Map<String, File>,
-    val architecture: String? = null
+    val architecture: String? = null,
+    val lineClustering: LineClustering? = null
 )
+
+data class LineClustering(val yThresholdRatio: Float, val xGapMultiplier: Float)
 
 data class TextModelPackage(
     val modelFile: File,
@@ -138,7 +141,14 @@ data class TextModelPackage(
                         .orEmpty()
                     val architecture = component.getJSONObject("preprocessing")
                         .optString("architecture").takeIf(String::isNotBlank)
-                    put(name, ModelPackageComponent(name, model, runtime, auxiliaryFiles, architecture))
+                    val clustering = component.getJSONObject("preprocessing").optJSONObject("line_clustering")
+                        ?.takeIf { it.getBoolean("enabled") }?.let {
+                            val y = it.getDouble("baseline_vertical_threshold").toFloat()
+                            val x = it.getDouble("horizontal_gap_multiplier").toFloat()
+                            require(y.isFinite() && x.isFinite() && y > 0 && x > 0)
+                            LineClustering(y, x)
+                        }
+                    put(name, ModelPackageComponent(name, model, runtime, auxiliaryFiles, architecture, clustering))
                 }
             }
             require(components.keys == SUPPORTED_COMPONENTS) { "Incomplete multimodal package" }
