@@ -12,7 +12,8 @@ data class ActiveIndexingStage(
     val workerId: String,
     val memeId: Long,
     val fileName: String,
-    val stage: IndexingStage
+    val stage: IndexingStage,
+    val startedAtMillis: Long
 )
 
 @Singleton
@@ -21,7 +22,11 @@ class ActiveIndexingStages @Inject constructor() {
     val stages = mutableStages.asStateFlow()
 
     fun set(workerId: String, memeId: Long, fileName: String, stage: IndexingStage) {
-        mutableStages.update { it + (workerId to ActiveIndexingStage(workerId, memeId, fileName, stage)) }
+        val now = System.currentTimeMillis()
+        mutableStages.update {
+            val startedAt = it[workerId]?.startedAtMillis ?: now
+            it + (workerId to ActiveIndexingStage(workerId, memeId, fileName, stage, startedAt))
+        }
     }
 
     fun remove(workerId: String) {

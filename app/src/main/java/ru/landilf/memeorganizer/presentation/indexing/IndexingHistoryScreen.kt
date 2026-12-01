@@ -249,7 +249,7 @@ fun IndexingProgressCard(
                 text = if (queuePaused) {
                     stringResource(R.string.indexing_progress_paused)
                 } else {
-                    progress.estimatedRemainingMillis?.let { remaining ->
+                    progress.estimatedRemainingMillis(now, activeStages.map { it.startedAtMillis })?.let { remaining ->
                         stringResource(R.string.indexing_progress_remaining, formatDuration(remaining))
                     } ?: stringResource(R.string.indexing_progress_estimating)
                 },

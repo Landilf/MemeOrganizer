@@ -40,9 +40,23 @@ data class MediaIndexingProgress(
     val fraction: Float get() = if (totalCount == 0) 0f else processedCount.toFloat() / totalCount
     val averageItemDurationMillis: Long?
         get() = totalDurationMillis.takeIf { processedCount > 0 }?.div(processedCount)
-    val estimatedRemainingMillis: Long?
-        get() = averageItemDurationMillis?.times(remainingCount)
     val isPaused: Boolean get() = pausedAtMillis != null
+
+    fun estimatedRemainingMillis(nowMillis: Long, activeStartedAtMillis: List<Long>): Long? {
+        if (remainingCount == 0) return 0
+        val average = averageItemDurationMillis?.takeIf { it > 0 } ?: return null
+        if (activeStartedAtMillis.isEmpty() || activeStartedAtMillis.size > remainingCount) return null
+        val slots = activeStartedAtMillis.map { startedAt ->
+            val elapsed = (nowMillis - startedAt).coerceAtLeast(0)
+            if (elapsed >= average) return null
+            average - elapsed
+        }.toMutableList()
+        repeat(remainingCount - slots.size) {
+            val next = slots.indices.minBy { slots[it] }
+            slots[next] = if (slots[next] > Long.MAX_VALUE - average) Long.MAX_VALUE else slots[next] + average
+        }
+        return slots.maxOrNull()
+    }
 
     fun elapsedMillis(nowMillis: Long): Long {
         val ongoingPause = pausedAtMillis?.let { nowMillis - it } ?: 0
