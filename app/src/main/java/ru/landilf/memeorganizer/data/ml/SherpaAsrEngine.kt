@@ -59,7 +59,7 @@ class SherpaAsrEngine private constructor(
         suspend fun open(modelPackage: TextModelPackage): SherpaAsrEngine? =
             withContext(Dispatchers.Default) {
                 val component = modelPackage.components[ASR_COMPONENT] ?: return@withContext null
-                if (component.runtime != SHERPA_RUNTIME) return@withContext null
+                if (component.runtime !in setOf(SHERPA_RUNTIME, "sherpa-onnx", "onnx-nemo-ctc")) return@withContext null
                 val tokens = component.auxiliaryFiles[TOKENS_PATH] ?: return@withContext null
                 val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
                 val recognizer = try {
@@ -77,7 +77,7 @@ class SherpaAsrEngine private constructor(
                     )
                 } catch (error: LinkageError) {
                     AppLogger.mlError(error) { "asr.open.runtime_incompatible" }
-                    return@withContext null
+                    throw IllegalStateException("Cannot load the ASR native runtime", error)
                 }
                 SherpaAsrEngine(recognizer).also {
                     val elapsedMs =

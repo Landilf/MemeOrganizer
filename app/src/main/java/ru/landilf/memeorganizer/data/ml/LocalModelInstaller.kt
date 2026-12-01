@@ -64,22 +64,24 @@ class LocalModelInstaller @Inject constructor(
     suspend fun install(uri: Uri): TextModelPackage = withContext(Dispatchers.IO) {
         val input =
             context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot read archive")
-        installArchive(input, expectedArchiveSha256 = null, expectedReleaseTag = null, onArchiveReadFinished = {})
+        installArchive(input, expectedArchiveSha256 = null, expectedReleaseTag = null, expectedCompatibility = null, onArchiveReadFinished = {})
     }
 
     suspend fun installDownloaded(
         input: InputStream,
         expectedArchiveSha256: String,
         expectedReleaseTag: String,
+        expectedCompatibility: ReleaseCompatibility? = null,
         onArchiveReadFinished: () -> Unit
     ): TextModelPackage = withContext(Dispatchers.IO) {
-        installArchive(input, expectedArchiveSha256, expectedReleaseTag, onArchiveReadFinished)
+        installArchive(input, expectedArchiveSha256, expectedReleaseTag, expectedCompatibility, onArchiveReadFinished)
     }
 
     private suspend fun installArchive(
         input: InputStream,
         expectedArchiveSha256: String?,
         expectedReleaseTag: String?,
+        expectedCompatibility: ReleaseCompatibility?,
         onArchiveReadFinished: () -> Unit
     ): TextModelPackage {
         AppLogger.ml { "model.install.start" }
@@ -152,6 +154,13 @@ class LocalModelInstaller @Inject constructor(
             require(expectedReleaseTag == null || model.releaseTag == expectedReleaseTag) {
                 "Model release tag does not match the selected release"
             }
+            val manifest = org.json.JSONObject(File(staged, "preset_manifest.json").readText())
+            expectedCompatibility?.validateManifest(manifest)
+            val embeddedCompatibility = File(staged, "compatibility.json")
+            if (embeddedCompatibility.isFile) {
+                val json = org.json.JSONObject(embeddedCompatibility.readText())
+                ReleaseCompatibility.parse(json, model.releaseTag, json.getString("asset_name")).validateManifest(manifest)
+            }
             currentCoroutineContext().ensureActive()
             val output = pointer.startWrite()
             try {
@@ -209,6 +218,7 @@ class LocalModelInstaller @Inject constructor(
         val PACKAGE_ROOT = Regex("meme-organizer-(?:text-champion|multimodal-v\\d+)")
         val SUPPORTED_FILES = setOf(
             "preset_manifest.json",
+            "compatibility.json",
             "text_encoder_int8.onnx",
             "smoke_test_pack.json",
             "README.md",

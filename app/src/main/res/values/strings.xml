@@ -288,7 +288,7 @@
     <string name="developer_asr_smoke_testing">Проверка ASR-модели…</string>
     <string name="developer_asr_smoke_success">ASR-модель прошла Smoke Test Pack.</string>
     <string name="developer_asr_smoke_unavailable">Установите совместимый пакет моделей с ASR и smoke-тестом, чтобы выполнить проверку.</string>
-    <string name="developer_asr_smoke_error">ASR-модель не прошла проверку.</string>
+    <string name="developer_asr_smoke_error">Не удалось проверить ASR. Подробности доступны в диагностических логах.</string>
     <string name="developer_model_release_picker">Выбрать версию модели</string>
     <string name="developer_model_release_retry">Повторить</string>
     <string name="developer_model_release_picker_title">Версии модели</string>

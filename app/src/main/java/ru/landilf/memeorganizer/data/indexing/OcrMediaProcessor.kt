@@ -11,6 +11,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import ru.landilf.memeorganizer.data.ml.ChronologicalTrackAccumulator
+import ru.landilf.memeorganizer.data.ml.OcrTrackEvent
 import ru.landilf.memeorganizer.data.ml.OcrImageLoader
 import ru.landilf.memeorganizer.data.ml.OnnxOcrEngine
 import ru.landilf.memeorganizer.data.ml.TextModelPackage
@@ -52,11 +54,15 @@ class OcrMediaProcessor @Inject constructor(
             } ?: return false
             try {
                 val blocks = linkedMapOf<String, Pair<Long?, String>>()
+                val tracking = modelPackage.components["ocr_det"]?.trackAccumulation.takeIf { video }
+                val events = mutableListOf<OcrTrackEvent>()
                 suspend fun processFrame(image: OcrImage, timestampMs: Long?) {
                     currentCoroutineContext().ensureActive()
                     profile.frames++
                     engine.recognize(image).forEach { block ->
-                        blocks.putIfAbsent(block.text.normalizedForDeduplication(), timestampMs to block.text)
+                        if (tracking != null && timestampMs != null) {
+                            events.add(OcrTrackEvent(block.text, timestampMs, block.confidence))
+                        } else blocks.putIfAbsent(block.text.normalizedForDeduplication(), timestampMs to block.text)
                     }
                 }
 
@@ -65,10 +71,14 @@ class OcrMediaProcessor @Inject constructor(
                     meme.mimeType == "image/gif" -> processGifFrames(file, yolo, ::processFrame)
                     else -> processFrame(OcrImageLoader.load(file), null)
                 }
-                profile.textBlocks = blocks.size
+                val output = if (tracking != null) {
+                    ChronologicalTrackAccumulator(tracking.windowMs, tracking.fuzzyThreshold).assemble(events)
+                        .map { it.timestampMs to it.text }
+                } else blocks.values.toList()
+                profile.textBlocks = output.size
                 extractedTextChunkDao.deleteForMemeAndSource(meme.id, ExtractedTextSource.Ocr.storageValue)
-                if (blocks.isNotEmpty()) extractedTextChunkDao.insertAll(
-                    blocks.values.map { (timestampMs, text) ->
+                if (output.isNotEmpty()) extractedTextChunkDao.insertAll(
+                    output.map { (timestampMs, text) ->
                         ExtractedTextChunkEntity(
                             memeId = meme.id,
                             source = ExtractedTextSource.Ocr.storageValue,

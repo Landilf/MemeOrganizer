@@ -3,6 +3,7 @@ package ru.landilf.memeorganizer.data.ml
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -41,7 +42,9 @@ data class ModelRelease(
     val archiveUrl: String,
     val archiveSizeBytes: Long,
     val checksumsUrl: String,
-    val archiveSha256: String? = null
+    val archiveSha256: String? = null,
+    val compatibilityUrl: String? = null,
+    val compatibility: ReleaseCompatibility? = null
 )
 
 sealed interface ModelUpdateCheck {
@@ -75,13 +78,14 @@ class GitHubModelUpdater @Inject constructor(
         if (!manual && installedTag != null && preferences[PENDING_CHECK] != true && lastCheck != null &&
             System.currentTimeMillis() - lastCheck in 0 until intervalMillis
         ) return@withContext ModelUpdateCheck.UpToDate
-        val release = latestRelease()
+        val release = latestCompatibleRelease()
         context.modelUpdateDataStore.edit { stored ->
             stored[LAST_SUCCESSFUL_CHECK] = System.currentTimeMillis()
             stored.remove(PENDING_CHECK)
             if (installedTag == null) stored.remove(INSTALLED_TAG) else stored[INSTALLED_TAG] =
                 installedTag
         }
+        if (release == null) return@withContext ModelUpdateCheck.UpToDate
         val dismissedTag = preferences[DISMISSED_TAG]
         if (installedTag != null && compareVersions(
                 release.tag,
@@ -135,6 +139,9 @@ class GitHubModelUpdater @Inject constructor(
             notifier.track(UpdateKind.Model) {
                 if (!isOnline()) throw ModelUpdateOfflineException()
                 AppLogger.ml { "update.download.start tag=${release.tag} bytes=${release.archiveSizeBytes}" }
+                val compatibility = release.compatibility ?: release.compatibilityUrl?.let {
+                    ReleaseCompatibility.parse(JSONObject(downloadText(it)), release.tag, release.archiveName)
+                }
                 val archiveSha256 = release.archiveSha256
                     ?: checksumFor(downloadText(release.checksumsUrl), release.archiveName)
                 require(archiveSha256.matches(Regex("[0-9a-fA-F]{64}"))) { "Invalid archive SHA-256" }
@@ -153,7 +160,7 @@ class GitHubModelUpdater @Inject constructor(
                     throw IOException("Downloaded model archive checksum mismatch")
                 }
                 archive.inputStream().use { input ->
-                    installer.installDownloaded(input, archiveSha256, release.tag) {}
+                    installer.installDownloaded(input, archiveSha256, release.tag, compatibility) {}
                 }
                 archive.delete()
                 context.modelUpdateDataStore.edit {
@@ -243,12 +250,20 @@ class GitHubModelUpdater @Inject constructor(
         return digest.digest().joinToString("") { "%02x".format(it) }.equals(expected, ignoreCase = true)
     }
 
-    private suspend fun latestRelease(): ModelRelease {
-        val release = JSONObject(readHttpText(openConnection(LATEST_RELEASE_URL)))
-        require(!release.getBoolean("draft") && !release.getBoolean("prerelease")) { "Latest release is not stable" }
-        val modelRelease = release.toModelRelease(loadChecksum = false)
-        val checksums = readHttpText(openConnection(modelRelease.checksumsUrl))
-        return modelRelease.copy(archiveSha256 = checksumFor(checksums, modelRelease.archiveName))
+    private suspend fun latestCompatibleRelease(): ModelRelease? {
+        val releases = org.json.JSONArray(readHttpText(openConnection(ALL_RELEASES_URL)))
+        val candidates = (0 until releases.length()).map { releases.getJSONObject(it) }
+            .filter { !it.getBoolean("draft") && !it.getBoolean("prerelease") }
+            .mapNotNull { json -> runCatching { json.toModelRelease(loadChecksum = false) }.getOrNull() }
+            .sortedWith { left, right -> compareVersions(right.tag, left.tag) }
+        val appVersion = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
+        for (candidate in candidates) {
+            val url = candidate.compatibilityUrl ?: continue
+            // Network and malformed metadata errors are surfaced, not treated as incompatibility.
+            val compatibility = ReleaseCompatibility.parse(JSONObject(downloadText(url)), candidate.tag, candidate.archiveName)
+            if (compatibility.supports(appVersion)) return candidate.copy(compatibility = compatibility)
+        }
+        return null
     }
 
     private fun JSONObject.toModelRelease(loadChecksum: Boolean): ModelRelease {
@@ -277,6 +292,7 @@ class GitHubModelUpdater @Inject constructor(
             archiveUrl = archive.getString("browser_download_url"),
             archiveSizeBytes = archive.getLong("size"),
             checksumsUrl = checksumsUrl,
+            compatibilityUrl = asset { it == "compatibility.json" }?.getString("browser_download_url"),
             archiveSha256 = if (loadChecksum) {
                 checksumFor(downloadText(checksumsUrl), archiveName)
             } else {
@@ -329,10 +345,8 @@ class GitHubModelUpdater @Inject constructor(
     }
 
     private companion object {
-        const val LATEST_RELEASE_URL =
-            "https://api.github.com/repos/alexo375/meme-organizer/releases/latest"
         const val ALL_RELEASES_URL =
-            "https://api.github.com/repos/alexo375/meme-organizer/releases?per_page=20"
+            "https://api.github.com/repos/alexo375/meme-organizer/releases?per_page=100"
         val INSTALLED_TAG = stringPreferencesKey("installed_model_release_tag")
         val DISMISSED_TAG = stringPreferencesKey("dismissed_model_release_tag")
         val LAST_SUCCESSFUL_CHECK = longPreferencesKey("last_successful_check_ms")

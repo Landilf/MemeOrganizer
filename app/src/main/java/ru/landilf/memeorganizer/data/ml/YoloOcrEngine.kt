@@ -32,7 +32,7 @@ internal class YoloOcrEngine private constructor(
     private val profile: OcrProfile?,
     private val lineClustering: LineClustering?
 ) : OcrEngine {
-    private var previousFrameText = emptyMap<String, String>()
+    private var previousFrameText = emptyMap<String, Pair<String, Float>>()
 
     override suspend fun recognize(image: OcrImage): List<OcrTextBlock> = withContext(Dispatchers.Default) {
         val source = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
@@ -49,7 +49,7 @@ internal class YoloOcrEngine private constructor(
                 }
                 source.setPixels(row, 0, image.width, 0, y, image.width, 1)
             }
-            val currentFrameText = mutableMapOf<String, String>()
+            val currentFrameText = mutableMapOf<String, Pair<String, Float>>()
             val detected = detect(source)
             val boxes = lineClustering?.let { clusterTextLines(detected, it) } ?: detected
             val blocks = boxes.mapNotNull { box ->
@@ -57,15 +57,15 @@ internal class YoloOcrEngine private constructor(
                 val key = cropDigest(source, box)
                 val cached = previousFrameText[key]
                 if (cached != null) profile?.let { it.recognizerCacheHits++ }
-                val text = cached ?: recognizeBox(source, box) ?: return@mapNotNull null
-                currentFrameText[key] = text
+                val recognition = cached ?: recognizeBox(source, box) ?: return@mapNotNull null
+                currentFrameText[key] = recognition
                 OcrTextBlock(
-                    text = text,
+                    text = recognition.first,
                     left = box.left / image.width,
                     top = box.top / image.height,
                     right = box.right / image.width,
                     bottom = box.bottom / image.height,
-                    confidence = box.score
+                    confidence = recognition.second
                 )
             }
             previousFrameText = currentFrameText
@@ -155,7 +155,7 @@ internal class YoloOcrEngine private constructor(
             .sortedWith(compareBy<YoloTextBox> { it.top }.thenBy { it.left })
     }
 
-    private fun recognizeBox(source: Bitmap, box: YoloTextBox): String? {
+    private fun recognizeBox(source: Bitmap, box: YoloTextBox): Pair<String, Float>? {
         val left = floor(box.left).toInt().coerceIn(0, source.width - 1)
         val top = floor(box.top).toInt().coerceIn(0, source.height - 1)
         val right = ceil(box.right).toInt().coerceIn(left + 1, source.width)
@@ -189,13 +189,20 @@ internal class YoloOcrEngine private constructor(
                 @Suppress("UNCHECKED_CAST")
                 val logits = (output[0].value as Array<Array<FloatArray>>)[0]
                 var previous = -1
-                buildString {
+                var confidenceSum = 0f
+                var confidenceCount = 0
+                val text = buildString {
                     logits.forEach { row ->
                         val current = row.indices.maxByOrNull(row::get) ?: return@forEach
-                        if (current != 0 && current != previous) dictionary.getOrNull(current - 1)?.let { append(it) }
+                        if (current != 0 && current != previous) dictionary.getOrNull(current - 1)?.let {
+                            append(it)
+                            confidenceSum += row[current].takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+                            confidenceCount++
+                        }
                         previous = current
                     }
-                }.trim().ifBlank { null }
+                }.trim()
+                if (text.isBlank() || confidenceCount == 0) null else text to (confidenceSum / confidenceCount)
             }
         }
     }
@@ -244,31 +251,35 @@ internal data class YoloTextBox(val left: Float, val top: Float, val right: Floa
 
 internal fun clusterTextLines(boxes: List<YoloTextBox>, config: LineClustering): List<YoloTextBox> {
     val lines = mutableListOf<MutableList<YoloTextBox>>()
-    boxes.sortedWith(compareBy<YoloTextBox> { it.top }.thenBy { it.left }).forEach { box ->
+    boxes.sortedBy { (it.top + it.bottom) / 2f }.forEach { box ->
         val center = (box.top + box.bottom) / 2f
         val line = lines.firstOrNull { group ->
-            val height = group.map { it.bottom - it.top }.average().toFloat()
-            val baseline = group.map { (it.top + it.bottom) / 2f }.average().toFloat()
-            kotlin.math.abs(center - baseline) <= height * config.yThresholdRatio
+            val top = group.minOf { it.top }
+            val bottom = group.maxOf { it.bottom }
+            val height = minOf((box.bottom - box.top).coerceAtLeast(1f), (bottom - top).coerceAtLeast(1f))
+            kotlin.math.abs(center - (top + bottom) / 2f) < height * config.yThresholdRatio
         }
         if (line == null) lines.add(mutableListOf(box)) else line.add(box)
     }
     return buildList {
-        lines.forEach { line ->
+        lines.sortedBy { group -> (group.minOf { it.top } + group.maxOf { it.bottom }) / 2f }.forEach { line ->
             val sorted = line.sortedBy { it.left }
             var current = sorted.first()
+            var previous = current
             sorted.drop(1).forEach { next ->
-                if (next.left <= current.right + (current.bottom - current.top) * config.xGapMultiplier) {
+                val height = maxOf((previous.bottom - previous.top).coerceAtLeast(1f), (next.bottom - next.top).coerceAtLeast(1f))
+                if (next.left - previous.right < height * config.xGapMultiplier) {
                     current = YoloTextBox(minOf(current.left, next.left), minOf(current.top, next.top),
                         maxOf(current.right, next.right), maxOf(current.bottom, next.bottom), maxOf(current.score, next.score))
                 } else {
                     add(current)
                     current = next
                 }
+                previous = next
             }
             add(current)
         }
-    }.sortedBy { it.top }
+    }
 }
 
 internal fun suppressOverlappingTextBoxes(boxes: List<YoloTextBox>, threshold: Float): List<YoloTextBox> {

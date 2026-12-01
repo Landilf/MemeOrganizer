@@ -91,7 +91,7 @@ Fusion Smoke Test Pack, не меняющая библиотеку.
 
 ## Сборка из исходников
 
-Требования: Android Studio, JDK 17 и Android SDK с `compileSdk 36`.
+Требования: Android Studio, JDK 17, Android SDK с `compileSdk 36`, NDK 28.2.13676358 и CMake 3.22.1. При первой сборке на Linux Gradle создаёт нативную библиотеку Sherpa; для этого нужны доступ к сети, Python 3, `curl` и `sha256sum`. Подробности — в [docs/sherpa_shared_build.md](docs/sherpa_shared_build.md).
 
 ```bash
 git clone https://github.com/Landilf/MemeOrganaizer.git

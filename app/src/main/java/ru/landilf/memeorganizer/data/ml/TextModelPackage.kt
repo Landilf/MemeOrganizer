@@ -13,8 +13,11 @@ data class ModelPackageComponent(
     val runtime: String,
     val auxiliaryFiles: Map<String, File>,
     val architecture: String? = null,
-    val lineClustering: LineClustering? = null
+    val lineClustering: LineClustering? = null,
+    val trackAccumulation: TrackAccumulation? = null
 )
+
+data class TrackAccumulation(val windowMs: Long, val fuzzyThreshold: Double)
 
 data class LineClustering(val yThresholdRatio: Float, val xGapMultiplier: Float)
 
@@ -143,12 +146,18 @@ data class TextModelPackage(
                         .optString("architecture").takeIf(String::isNotBlank)
                     val clustering = component.getJSONObject("preprocessing").optJSONObject("line_clustering")
                         ?.takeIf { it.getBoolean("enabled") }?.let {
-                            val y = it.getDouble("baseline_vertical_threshold").toFloat()
-                            val x = it.getDouble("horizontal_gap_multiplier").toFloat()
+                            val y = if (it.has("vertical_overlap_ratio")) 1f - it.getDouble("vertical_overlap_ratio").toFloat() else it.getDouble("baseline_vertical_threshold").toFloat()
+                            val x = if (it.has("max_horizontal_gap_ratio")) it.getDouble("max_horizontal_gap_ratio").toFloat() else it.getDouble("horizontal_gap_multiplier").toFloat()
                             require(y.isFinite() && x.isFinite() && y > 0 && x > 0)
                             LineClustering(y, x)
                         }
-                    put(name, ModelPackageComponent(name, model, runtime, auxiliaryFiles, architecture, clustering))
+                    val tracking = component.getJSONObject("preprocessing").optJSONObject("track_accumulation")?.let {
+                        val window = it.getDouble("time_window_s")
+                        val threshold = it.getDouble("fuzzy_threshold")
+                        require(window.isFinite() && window > 0 && window <= 60 && threshold in 0.0..1.0)
+                        TrackAccumulation((window * 1000).toLong(), threshold)
+                    }
+                    put(name, ModelPackageComponent(name, model, runtime, auxiliaryFiles, architecture, clustering, tracking))
                 }
             }
             require(components.keys == SUPPORTED_COMPONENTS) { "Incomplete multimodal package" }
@@ -190,7 +199,7 @@ data class TextModelPackage(
         }
 
         private fun isSupportedRuntime(component: String, runtime: String): Boolean = when (component) {
-            ASR_COMPONENT -> runtime == SHERPA_RUNTIME || runtime == LEGACY_SHERPA_RUNTIME
+            ASR_COMPONENT -> runtime == SHERPA_RUNTIME || runtime == LEGACY_SHERPA_RUNTIME || runtime == "onnx-nemo-ctc"
             else -> runtime == ONNX_RUNTIME
         }
 
