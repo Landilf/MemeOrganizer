@@ -18,23 +18,34 @@ import ru.landilf.memeorganizer.R
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import ru.landilf.memeorganizer.core.logging.AppLogger
 
 enum class UpdateKind(val id: Int) { App(502), Model(503) }
 
 @Singleton
-class UpdateNotifier @Inject constructor(@param:ApplicationContext private val context: Context) {
+class UpdateNotifier @Inject constructor(@param:ApplicationContext private val context: Context, private val history: UpdateHistoryStore) {
     private val lastProgress = mutableMapOf<UpdateKind, Pair<Int, Boolean>>()
 
-    suspend fun <T> track(kind: UpdateKind, block: suspend () -> T): T {
+    suspend fun <T> track(kind: UpdateKind, version: String, block: suspend () -> T): T {
+        val started = System.currentTimeMillis()
+        var result = UpdateHistoryResult.Failed
         runCatching { progress(kind, 0, 0) }
         return try {
-            block().also { runCatching { finished(kind, true) } }
+            block().also { result = UpdateHistoryResult.Success; runCatching { finished(kind, true) } }
         } catch (error: CancellationException) {
+            result = UpdateHistoryResult.Cancelled
             runCatching { clear(kind) }
             throw error
         } catch (error: Exception) {
             runCatching { finished(kind, false) }
             throw error
+        } finally {
+            withContext(NonCancellable) {
+                try { history.record(kind, version, started, result) }
+                catch (error: Exception) { AppLogger.app { "update.history.write_failed type=${error.javaClass.simpleName}" } }
+            }
         }
     }
     @SuppressLint("MissingPermission")

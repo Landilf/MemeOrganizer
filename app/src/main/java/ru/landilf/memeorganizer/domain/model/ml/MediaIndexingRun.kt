@@ -45,12 +45,13 @@ data class MediaIndexingProgress(
     fun estimatedRemainingMillis(nowMillis: Long, activeStartedAtMillis: List<Long>): Long? {
         if (remainingCount == 0) return 0
         val average = averageItemDurationMillis?.takeIf { it > 0 } ?: return null
-        if (activeStartedAtMillis.isEmpty() || activeStartedAtMillis.size > remainingCount) return null
-        val slots = activeStartedAtMillis.map { startedAt ->
+        val slots = activeStartedAtMillis.sorted().take(remainingCount).map { startedAt ->
             val elapsed = (nowMillis - startedAt).coerceAtLeast(0)
-            if (elapsed >= average) return null
-            average - elapsed
+            // A slow file can exceed the mean; keep a conservative nonzero estimate for it.
+            (average - elapsed).coerceAtLeast((average / 4).coerceAtLeast(1))
         }.toMutableList()
+        // Between workers the exact concurrency is unknown, so assume one available slot.
+        if (slots.isEmpty()) slots.add(average)
         repeat(remainingCount - slots.size) {
             val next = slots.indices.minBy { slots[it] }
             slots[next] = if (slots[next] > Long.MAX_VALUE - average) Long.MAX_VALUE else slots[next] + average

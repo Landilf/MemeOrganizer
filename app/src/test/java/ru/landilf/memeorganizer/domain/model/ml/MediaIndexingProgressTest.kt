@@ -47,12 +47,14 @@ class MediaIndexingProgressTest {
     }
 
     @Test
-    fun updatesEstimateAndStopsPredictingWhenAnActiveFileExceedsAverage() {
+    fun keepsEstimatingForSlowFilesAndBetweenWorkers() {
         val progress = MediaIndexingProgress(3, 1, 0, 0, 2_000)
         assertEquals(3_500L, progress.estimatedRemainingMillis(1_500, listOf(1_000)))
         assertEquals(2_500L, progress.estimatedRemainingMillis(2_500, listOf(1_000)))
-        assertNull(progress.estimatedRemainingMillis(3_000, listOf(1_000)))
-        assertNull(progress.estimatedRemainingMillis(2_500, emptyList()))
+        assertEquals(2_500L, progress.estimatedRemainingMillis(3_000, listOf(1_000)))
+        assertEquals(2_500L, progress.estimatedRemainingMillis(6_000, listOf(1_000)))
+        assertEquals(4_000L, progress.estimatedRemainingMillis(2_500, emptyList()))
+        assertEquals(1_500L, progress.estimatedRemainingMillis(1_500, listOf(1_000, 1_000, 1_000)))
     }
 
     @Test

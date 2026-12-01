@@ -101,7 +101,7 @@ class GitHubAppUpdater @Inject constructor(
     }
 
     suspend fun download(release: AppRelease, progress: (Long, Long) -> Unit): File = withContext(Dispatchers.IO) {
-        notifier.track(UpdateKind.App) {
+        notifier.track(UpdateKind.App, release.tag) {
             if (!isOnline()) throw AppUpdateOfflineException()
             val directory = File(context.cacheDir, "app_update").apply { check(mkdirs() || isDirectory) }
             val temp = File(directory, "download.tmp")

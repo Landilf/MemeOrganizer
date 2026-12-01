@@ -26,6 +26,14 @@ class MemeThumbnailRepositoryImpl @Inject constructor(
         thumbnailCache.delete(storedFileName)
     }
 
+    override suspend fun scheduleAfterRestore() {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            WORK_NAME,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<ThumbnailGenerationWorker>().build()
+        )
+    }
+
     private companion object {
         const val WORK_NAME = "thumbnail_generation"
     }

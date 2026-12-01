@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -47,6 +46,7 @@ import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.BuildConfig
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
+import ru.landilf.memeorganizer.presentation.common.ErrorDetails
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import kotlin.math.roundToInt
 
@@ -56,7 +56,6 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () ->
     val context = LocalContext.current
     val status by viewModel.status.collectAsStateWithLifecycle()
     val testErrorDetails by viewModel.testErrorDetails.collectAsStateWithLifecycle()
-    var errorExpanded by remember(status) { mutableStateOf(false) }
     val cancelling by viewModel.cancelling.collectAsStateWithLifecycle()
     val reindexedCount by viewModel.reindexedCount.collectAsStateWithLifecycle()
     val memes by viewModel.memes.collectAsStateWithLifecycle()
@@ -108,6 +107,7 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () ->
             ConfirmationDialog(
                 title = R.string.developer_clear_logs_title,
                 message = R.string.developer_clear_logs_message,
+                confirmLabel = R.string.dialog_clear,
                 onConfirm = {
                     clearConfirmationVisible = false
                     viewModel.clearLogs()
@@ -378,19 +378,7 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () ->
                                     DebugExportStatus.OcrTestError,
                                     DebugExportStatus.AsrTestError
                                 )) {
-                                TextButton(onClick = { errorExpanded = !errorExpanded }) {
-                                    Text(stringResource(if (errorExpanded) R.string.developer_error_hide else R.string.developer_error_show))
-                                }
-                                if (errorExpanded) {
-                                    SelectionContainer {
-                                        Text(
-                                            text = testErrorDetails.orEmpty(),
-                                            modifier = Modifier.heightIn(max = dialogListMaxHeight())
-                                                .verticalScroll(rememberScrollState()),
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                }
+                                ErrorDetails(testErrorDetails.orEmpty())
                             }
                             }
                         }
@@ -430,6 +418,11 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () ->
                                 DeveloperModelReleaseNotice.CompatibilityUnknown -> Text(
                                     stringResource(R.string.developer_model_release_compatibility_unknown),
                                     color = MaterialTheme.colorScheme.error
+                                )
+                                DeveloperModelReleaseNotice.NetworkError -> Text(stringResource(R.string.model_download_network_error))
+                                DeveloperModelReleaseNotice.HttpError -> Text(
+                                    if (modelReleaseState.httpStatus != null) stringResource(R.string.model_download_http_error, modelReleaseState.httpStatus!!)
+                                    else stringResource(R.string.developer_model_release_error)
                                 )
                                 DeveloperModelReleaseNotice.Error -> Text(
                                     stringResource(R.string.developer_model_release_error),

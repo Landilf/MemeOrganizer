@@ -74,6 +74,8 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
         ConfirmationDialog(
             title = R.string.import_cancel_confirmation_title,
             message = R.string.import_cancel_confirmation_message,
+            confirmLabel = R.string.dialog_cancel_import,
+            dismissLabel = R.string.dialog_continue,
             onConfirm = {
                 confirmCancel = false
                 viewModel.setSources(emptyList())
@@ -96,6 +98,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                 )
             },
             message = { Text(stringResource(R.string.import_remove_confirmation_message)) },
+            confirmLabel = R.string.dialog_remove,
             onConfirm = {
                 val removed = pendingRemoval.toSet()
                 if (fullScreenSource != null) {

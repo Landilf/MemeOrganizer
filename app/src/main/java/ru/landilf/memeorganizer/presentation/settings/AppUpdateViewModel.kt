@@ -118,7 +118,7 @@ class AppUpdateViewModel @Inject constructor(
     }
 
     fun clearDownloadedApk(notice: AppUpdateNotice = AppUpdateNotice.None) {
-        _state.update { it.copy(downloadedApk = null, failureVisible = notice == AppUpdateNotice.Error, notice = notice) }
+        _state.update { it.copy(downloadedApk = null, failureVisible = notice != AppUpdateNotice.None, notice = notice) }
     }
 
     fun dismissFailure() { _state.update { it.copy(failureVisible = false) } }

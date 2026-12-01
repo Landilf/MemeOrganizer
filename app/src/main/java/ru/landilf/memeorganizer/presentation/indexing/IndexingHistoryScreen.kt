@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -26,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -46,6 +50,9 @@ import kotlinx.coroutines.delay
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStage
 import ru.landilf.memeorganizer.data.indexing.IndexingStage
+import ru.landilf.memeorganizer.data.update.UpdateHistoryEntry
+import ru.landilf.memeorganizer.data.update.UpdateHistoryResult
+import ru.landilf.memeorganizer.data.update.UpdateKind
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingProgress
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingRun
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
@@ -58,6 +65,7 @@ import java.util.Date
 fun IndexingHistoryScreen(
     progress: MediaIndexingProgress?,
     runs: List<MediaIndexingRun>,
+    updateRuns: List<UpdateHistoryEntry>,
     loading: Boolean,
     activeStages: List<ActiveIndexingStage>,
     queuePaused: Boolean,
@@ -74,6 +82,11 @@ fun IndexingHistoryScreen(
     var cancelConfirmationVisible by rememberSaveable { mutableStateOf(false) }
     var resumeAfterDismiss by rememberSaveable { mutableStateOf(false) }
     var clearConfirmationVisible by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(HistoryFilter.All) }
+    val visibleEntries = remember(runs, updateRuns, filter) {
+        filterHistory(runs, updateRuns, filter)
+    }
+    val showProgress = (filter == HistoryFilter.All || filter == HistoryFilter.Indexing) && progress != null
     val snackbar = remember { SnackbarHostState() }
     val clearErrorMessage = stringResource(R.string.indexing_history_clear_error)
     LaunchedEffect(clearError) {
@@ -86,6 +99,7 @@ fun IndexingHistoryScreen(
         ConfirmationDialog(
             title = R.string.indexing_history_clear_title,
             message = R.string.indexing_history_clear_message,
+            confirmLabel = R.string.dialog_clear,
             onConfirm = {
                 clearConfirmationVisible = false
                 onClearHistory()
@@ -97,6 +111,8 @@ fun IndexingHistoryScreen(
         ConfirmationDialog(
             title = R.string.indexing_cancel_title,
             message = R.string.indexing_cancel_message,
+            confirmLabel = R.string.dialog_cancel_processing,
+            dismissLabel = R.string.dialog_continue,
             onConfirm = {
                 cancelConfirmationVisible = false
                 resumeAfterDismiss = false
@@ -129,7 +145,7 @@ fun IndexingHistoryScreen(
                 actions = {
                     IconButton(
                         onClick = { clearConfirmationVisible = true },
-                        enabled = runs.any { !it.isActive }
+                        enabled = runs.any { !it.isActive } || updateRuns.isNotEmpty()
                     ) {
                         Icon(
                             Icons.Default.Delete,
@@ -144,46 +160,103 @@ fun IndexingHistoryScreen(
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-        } else if (runs.isEmpty()) {
-            EmptyState(
-                message = stringResource(R.string.indexing_history_empty),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(padding)
-            )
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.element)
-            ) {
-                progress?.let { current ->
-                    item {
-                        IndexingProgressCard(
-                            progress = current,
-                            activeStages = activeStages,
-                            queuePaused = queuePaused,
-                            waitingForModel = waitingForModel,
-                            onOpenModelSettings = onOpenModelSettings,
-                            onPauseQueue = onPauseQueue,
-                            onResumeQueue = onResumeQueue,
-                            onCancelQueue = {
-                                resumeAfterDismiss = !queuePaused
-                                if (resumeAfterDismiss) onPauseQueue()
-                                cancelConfirmationVisible = true
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(
-                                horizontal = AppSpacing.subsection,
-                                vertical = AppSpacing.element
-                            )
-                        )
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = AppSpacing.subsection),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.element)
+                ) {
+                    HistoryFilter.entries.forEach { option ->
+                        FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(stringResource(option.label)) })
                     }
                 }
-                items(runs.filterNot { it.isActive }, key = MediaIndexingRun::id) { run ->
-                    IndexingRunCard(
-                        run = run,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.subsection)
+                if (!showProgress && visibleEntries.isEmpty()) {
+                    EmptyState(
+                        message = stringResource(R.string.indexing_history_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
                     )
+                } else LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.element)
+                ) {
+                    if (showProgress) progress?.let { current ->
+                        item {
+                            IndexingProgressCard(
+                                progress = current,
+                                activeStages = activeStages,
+                                queuePaused = queuePaused,
+                                waitingForModel = waitingForModel,
+                                onOpenModelSettings = onOpenModelSettings,
+                                onPauseQueue = onPauseQueue,
+                                onResumeQueue = onResumeQueue,
+                                onCancelQueue = {
+                                    resumeAfterDismiss = !queuePaused
+                                    if (resumeAfterDismiss) onPauseQueue()
+                                    cancelConfirmationVisible = true
+                                },
+                                modifier = Modifier.fillMaxWidth().padding(
+                                    horizontal = AppSpacing.subsection,
+                                    vertical = AppSpacing.element
+                                )
+                            )
+                        }
+                    }
+                    items(visibleEntries, key = { it.key }) { entry ->
+                        val modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.subsection)
+                        when (entry) {
+                            is HistoryEntry.Indexing -> IndexingRunCard(entry.run, modifier)
+                            is HistoryEntry.Update -> UpdateRunCard(entry.update, modifier)
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+internal enum class HistoryFilter(val label: Int) {
+    All(R.string.history_filter_all), Indexing(R.string.history_filter_indexing),
+    Model(R.string.history_filter_model), App(R.string.history_filter_app)
+}
+
+internal sealed interface HistoryEntry {
+    val startedAtMillis: Long
+    val key: String
+    data class Indexing(val run: MediaIndexingRun) : HistoryEntry {
+        override val startedAtMillis get() = run.startedAtMillis
+        override val key get() = "indexing:${run.id}"
+    }
+    data class Update(val update: UpdateHistoryEntry) : HistoryEntry {
+        override val startedAtMillis get() = update.startedAtMillis
+        override val key get() = "update:${update.id}"
+    }
+}
+
+internal fun filterHistory(runs: List<MediaIndexingRun>, updates: List<UpdateHistoryEntry>, filter: HistoryFilter): List<HistoryEntry> =
+    buildList {
+        if (filter == HistoryFilter.All || filter == HistoryFilter.Indexing) {
+            addAll(runs.filterNot { it.isActive }.map { HistoryEntry.Indexing(it) })
+        }
+        addAll(updates.filter { filter == HistoryFilter.All ||
+            (filter == HistoryFilter.Model && it.kind == UpdateKind.Model) ||
+            (filter == HistoryFilter.App && it.kind == UpdateKind.App)
+        }.map { HistoryEntry.Update(it) })
+    }.sortedByDescending { it.startedAtMillis }
+
+@Composable
+private fun UpdateRunCard(update: UpdateHistoryEntry, modifier: Modifier = Modifier) {
+    Card(modifier) {
+        Column(Modifier.padding(AppSpacing.section), verticalArrangement = Arrangement.spacedBy(AppSpacing.caption)) {
+            Text(stringResource(if (update.kind == UpdateKind.Model) R.string.history_model_update else R.string.history_app_update, update.version), style = MaterialTheme.typography.titleMedium)
+            val result = when (update.result) {
+                UpdateHistoryResult.Success -> if (update.kind == UpdateKind.Model) R.string.history_model_installed else R.string.history_app_downloaded
+                UpdateHistoryResult.Failed -> R.string.history_update_failed
+                UpdateHistoryResult.Cancelled -> R.string.indexing_history_cancelled
+            }
+            Text(stringResource(result), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.indexing_history_started, DateFormat.getDateTimeInstance().format(Date(update.startedAtMillis))), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.indexing_history_duration, formatDuration(update.finishedAtMillis - update.startedAtMillis)), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -211,6 +284,7 @@ fun IndexingProgressCard(
             modifier = Modifier.padding(AppSpacing.section),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.element)
         ) {
+            Text(stringResource(R.string.history_filter_indexing), style = MaterialTheme.typography.labelLarge)
             Text(
                 stringResource(
                     R.string.indexing_progress_title,
@@ -251,7 +325,10 @@ fun IndexingProgressCard(
                 } else {
                     progress.estimatedRemainingMillis(now, activeStages.map { it.startedAtMillis })?.let { remaining ->
                         stringResource(R.string.indexing_progress_remaining, formatDuration(remaining))
-                    } ?: stringResource(R.string.indexing_progress_estimating)
+                    } ?: stringResource(
+                        if (progress.processedCount == 0) R.string.indexing_progress_estimating
+                        else R.string.indexing_progress_estimate_unavailable
+                    )
                 },
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -310,6 +387,7 @@ private fun IndexingRunCard(run: MediaIndexingRun, modifier: Modifier = Modifier
             modifier = Modifier.padding(AppSpacing.section),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.caption)
         ) {
+            Text(stringResource(R.string.history_filter_indexing), style = MaterialTheme.typography.labelLarge)
             Text(
                 text = when {
                     run.isActive -> {

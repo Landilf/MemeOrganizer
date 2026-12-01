@@ -67,6 +67,7 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
         val message = when (state.notice) {
             AppUpdateNotice.Offline -> R.string.settings_model_update_offline
             AppUpdateNotice.Incompatible -> R.string.settings_app_update_incompatible
+            AppUpdateNotice.PermissionDenied -> R.string.settings_app_update_permission_denied
             else -> R.string.settings_app_update_error
         }
         AlertDialog(
@@ -86,6 +87,7 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
         ConfirmationDialog(
             title = R.string.app_update_permission_title,
             message = R.string.app_update_permission_message,
+            confirmLabel = R.string.dialog_open_settings,
             onConfirm = {
                 permissionDialog = false
                 try {
@@ -133,6 +135,7 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
         message = {
             Text(stringResource(R.string.app_update_available_message, release.tag, release.size / (1024f * 1024f)))
         },
+        confirmLabel = R.string.dialog_download,
         onConfirm = { viewModel.download(release) },
         onDismiss = { viewModel.postpone(release) }
     )

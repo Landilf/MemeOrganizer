@@ -24,8 +24,12 @@ import ru.landilf.memeorganizer.data.update.readHttpText
 import ru.landilf.memeorganizer.data.update.requireSuccessfulResponse
 import ru.landilf.memeorganizer.data.update.UpdateNotifier
 import ru.landilf.memeorganizer.data.update.UpdateKind
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.net.URL
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -140,7 +144,7 @@ class GitHubModelUpdater @Inject constructor(
         onProgress: (ModelDownloadProgress) -> Unit
     ) = downloadMutex.withLock {
         withContext(Dispatchers.IO) {
-            notifier.track(UpdateKind.Model) {
+            notifier.track(UpdateKind.Model, release.tag) {
                 if (!isOnline()) throw ModelUpdateOfflineException()
                 AppLogger.ml { "update.download.start tag=${release.tag} bytes=${release.archiveSizeBytes}" }
                 val compatibility = release.compatibility ?: release.compatibilityUrl?.let {
@@ -186,7 +190,7 @@ class GitHubModelUpdater @Inject constructor(
         val total = release.archiveSizeBytes
         require(total > 0) { "Invalid model archive size" }
         if (archive.length() > total) check(archive.delete()) { "Cannot reset model download" }
-        var failures = 0
+        var retries = 0
         while (archive.length() < total) {
             currentCoroutineContext().ensureActive()
             val offset = archive.length()
@@ -194,7 +198,7 @@ class GitHubModelUpdater @Inject constructor(
             val connection = openConnection(release.archiveUrl)
             try {
                 if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
-                val status = connection.responseCode
+                val status = networkRead { connection.responseCode }
                 val append = when {
                     status == HttpsURLConnection.HTTP_PARTIAL && offset > 0 -> {
                         val range = connection.getHeaderField("Content-Range").orEmpty()
@@ -205,17 +209,20 @@ class GitHubModelUpdater @Inject constructor(
                         true
                     }
                     status == HttpsURLConnection.HTTP_OK -> false
-                    else -> throw IOException("Model download failed: HTTP $status")
+                    else -> {
+                        connection.requireSuccessfulResponse()
+                        throw IOException("Unexpected model download response: HTTP $status")
+                    }
                 }
                 var downloaded = if (append) offset else 0L
                 var lastReported = downloaded - REPORT_INTERVAL
                 if (!append) report(0, total)
-                connection.inputStream.buffered().use { input ->
+                networkRead { connection.inputStream }.buffered().use { input ->
                     archive.outputStreamForDownload(append).buffered().use { output ->
                         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                         while (true) {
                             currentCoroutineContext().ensureActive()
-                            val count = input.read(buffer)
+                            val count = networkRead { input.read(buffer) }
                             if (count < 0) break
                             if (downloaded + count > total) throw IOException("Model archive exceeds expected size")
                             output.write(buffer, 0, count)
@@ -227,12 +234,13 @@ class GitHubModelUpdater @Inject constructor(
                         }
                     }
                 }
-                if (downloaded != total) throw IOException("Model download ended prematurely")
-            } catch (error: IOException) {
-                failures++
-                if (failures >= MAX_DOWNLOAD_ATTEMPTS) throw error
-                AppLogger.ml { "update.download.retry attempt=$failures type=${error.javaClass.simpleName}" }
-                delay(failures * RETRY_DELAY_MS)
+                if (downloaded != total) throw ModelDownloadNetworkException(EOFException("Model download ended prematurely"))
+            } catch (error: ModelDownloadNetworkException) {
+                val retryDelay = modelDownloadRetryDelay(retries) ?: throw error
+                retries++
+                AppLogger.ml { "update.download.retry attempt=$retries delay_ms=$retryDelay type=${error.cause?.javaClass?.simpleName}" }
+                connection.disconnect()
+                delay(retryDelay)
             } finally {
                 connection.disconnect()
             }
@@ -364,9 +372,24 @@ class GitHubModelUpdater @Inject constructor(
         val VERSION_PATTERN = Regex("v(\\d+)\\.(\\d+)\\.(\\d+)-mobile")
         val CHECKSUM_PATTERN = Regex("([0-9a-fA-F]{64})\\s+(.+)")
         const val REPORT_INTERVAL = 256L * 1024L
-        const val MAX_DOWNLOAD_ATTEMPTS = 3
-        const val RETRY_DELAY_MS = 2_000L
     }
+}
+
+class ModelDownloadNetworkException(cause: IOException) : IOException(cause)
+
+private inline fun <T> networkRead(block: () -> T): T = try {
+    block()
+} catch (error: IOException) {
+    if (error is SocketException || error is SocketTimeoutException || error is UnknownHostException || error is EOFException) {
+        throw ModelDownloadNetworkException(error)
+    }
+    throw error
+}
+
+private fun modelDownloadRetryDelay(retries: Int): Long? = when (retries) {
+    0 -> 15_000L
+    1 -> 30_000L
+    else -> null
 }
 
 internal fun isValidModelDownloadRange(value: String, offset: Long, total: Long): Boolean {

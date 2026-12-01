@@ -42,6 +42,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
         ConfirmationDialog(
             title = R.string.settings_restore_library_title,
             message = R.string.settings_restore_library_confirmation,
+            confirmLabel = R.string.dialog_restore,
             onConfirm = {
                 restoreSource?.let { source ->
                     restoreSource = null

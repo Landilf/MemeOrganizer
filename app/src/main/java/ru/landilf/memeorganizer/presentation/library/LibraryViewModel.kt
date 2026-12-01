@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStages
+import ru.landilf.memeorganizer.data.update.UpdateHistoryStore
 import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.album.Album
@@ -86,7 +87,8 @@ class LibraryViewModel @Inject constructor(
     private val memeThumbnailRepository: MemeThumbnailRepository,
     private val searchActionLog: SearchActionLogWriter,
     private val modelInstaller: LocalModelInstaller,
-    private val activeIndexingStages: ActiveIndexingStages
+    private val activeIndexingStages: ActiveIndexingStages,
+    private val updateHistory: UpdateHistoryStore
 ) : ViewModel() {
     init {
         viewModelScope.launch { memeThumbnailRepository.scheduleMissing() }
@@ -118,6 +120,8 @@ class LibraryViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val indexingRuns: StateFlow<List<MediaIndexingRun>?> = mediaIndexingRepository.observeRuns()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val updateRuns = updateHistory.observe()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val indexingProgress = indexingRuns.map { runs ->
         MediaIndexingProgress.from(runs.orEmpty().filter { it.isActive })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -143,6 +147,7 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 mediaIndexingRepository.clearFinishedRuns()
+                updateHistory.clear()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

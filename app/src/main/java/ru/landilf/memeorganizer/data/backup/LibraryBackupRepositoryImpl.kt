@@ -27,6 +27,8 @@ import ru.landilf.memeorganizer.domain.model.backup.LibraryRestoreSummary
 import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.domain.model.meme.MemeTextRules
 import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
+import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
+import ru.landilf.memeorganizer.core.logging.AppLogger
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -42,7 +44,8 @@ class LibraryBackupRepositoryImpl @Inject constructor(
     private val database: AppDatabase,
     private val memeDao: MemeDao,
     private val tagDao: TagDao,
-    private val albumDao: AlbumDao
+    private val albumDao: AlbumDao,
+    private val thumbnailRepository: MemeThumbnailRepository
 ) : LibraryBackupRepository {
     private val automaticBackupMutex = Mutex()
     private val restoreMutex = Mutex()
@@ -146,10 +149,19 @@ class LibraryBackupRepositoryImpl @Inject constructor(
             val stagingRoot = File(context.filesDir, ".restore-${UUID.randomUUID()}")
             try {
                 ZipFile(archive).use { zip ->
-                    val snapshot = readSnapshot(zip)
+                    val snapshot = readSnapshot(zip).let { backup ->
+                        backup.copy(memes = backup.memes.map { it.copy(storedFileName = UUID.randomUUID().toString()) })
+                    }
                     val candidateMediaDirectory = File(stagingRoot, "memes")
                     extractMedia(zip, snapshot, candidateMediaDirectory)
-                    withContext(NonCancellable) { replaceLibrary(snapshot, candidateMediaDirectory) }
+                    withContext(NonCancellable) {
+                        replaceLibrary(snapshot, candidateMediaDirectory)
+                        try {
+                            thumbnailRepository.scheduleAfterRestore()
+                        } catch (error: Exception) {
+                            AppLogger.app { "backup.restore.thumbnail_schedule_failed type=${error.javaClass.simpleName}" }
+                        }
+                    }
                     LibraryRestoreSummary(snapshot.memes.size, snapshot.albums.size)
                 }
             } finally {

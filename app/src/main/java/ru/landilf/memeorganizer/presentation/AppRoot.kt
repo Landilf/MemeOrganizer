@@ -73,6 +73,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavType
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.navArgument
 import ru.landilf.memeorganizer.presentation.theme.MemeOrganizerTheme
 import ru.landilf.memeorganizer.presentation.theme.ThemeTransition
@@ -240,6 +241,10 @@ fun AppRoot(
     onFirstFrameReady: () -> Unit = {}
 ) {
     val navController = rememberNavController()
+    fun backFrom(entry: NavBackStackEntry): Boolean {
+        if (navController.currentBackStackEntry !== entry || navController.previousBackStackEntry == null) return false
+        return navController.popBackStack()
+    }
     val rootSettingsViewModel: AppSettingsViewModel = hiltViewModel()
     val rootSettings = rootSettingsViewModel.loadedSettings.collectAsStateWithLifecycle().value ?: return
     val systemDarkTheme = isSystemInDarkTheme()
@@ -283,7 +288,7 @@ fun AppRoot(
     MemeOrganizerTheme(darkTheme = darkTheme) {
         if (appUpdateState.downloadProgress != null || appUpdateState.downloadedApk != null ||
             appUpdateState.failureVisible ||
-            (!modelUpdateState.checking && modelUpdateState.available == null && modelUpdateState.progress == null)
+            (!modelUpdateState.checking && modelUpdateState.available == null && modelUpdateState.progress == null && !modelUpdateState.resultVisible)
         ) {
             AppUpdateDialog(appUpdateState, appUpdateViewModel)
         } else {
@@ -291,7 +296,8 @@ fun AppRoot(
                 modelUpdateState,
                 modelUpdateViewModel::install,
                 modelUpdateViewModel::postpone,
-                modelUpdateViewModel::cancelDownload
+                modelUpdateViewModel::cancelDownload,
+                modelUpdateViewModel::dismissResult
             )
         }
         ThemeTransition(themeTransition, darkTheme) {
@@ -330,9 +336,10 @@ fun AppRoot(
                     onSummaryShown = importViewModel::clearSummary
                 )
             }
-            composable("indexingHistory") {
+            composable("indexingHistory") { entry ->
                 val libraryViewModel: LibraryViewModel = hiltViewModel()
                 val runs by libraryViewModel.indexingRuns.collectAsStateWithLifecycle()
+                val updateRuns by libraryViewModel.updateRuns.collectAsStateWithLifecycle()
                 val progress by libraryViewModel.indexingProgress.collectAsStateWithLifecycle()
                 val queuePaused by libraryViewModel.indexingQueuePaused.collectAsStateWithLifecycle()
                 val clearError by libraryViewModel.indexingHistoryClearError.collectAsStateWithLifecycle()
@@ -341,6 +348,7 @@ fun AppRoot(
                 IndexingHistoryScreen(
                     progress = progress,
                     runs = runs.orEmpty(),
+                    updateRuns = updateRuns,
                     loading = runs == null,
                     activeStages = activeStages.values.toList(),
                     queuePaused = queuePaused,
@@ -352,18 +360,20 @@ fun AppRoot(
                     clearError = clearError,
                     onClearHistory = libraryViewModel::clearIndexingHistory,
                     onDismissClearError = libraryViewModel::dismissIndexingHistoryClearError,
-                    onBack = { navController.popBackStack() }
+                    onBack = { backFrom(entry) }
                 )
             }
-            composable("search") {
+            composable("search") { entry ->
                 val searchViewModel: SearchViewModel = hiltViewModel()
                 val searchState by searchViewModel.state.collectAsStateWithLifecycle()
                 SearchScreen(
                     state = searchState,
                     onQueryChanged = searchViewModel::updateQuery,
                     onBack = {
-                        searchViewModel.abandonCurrentSearch()
-                        navController.popBackStack()
+                        if (navController.currentBackStackEntry === entry && navController.previousBackStackEntry != null) {
+                            searchViewModel.abandonCurrentSearch()
+                            backFrom(entry)
+                        }
                     },
                     onMemeClick = { result ->
                         searchViewModel.open(result)
@@ -417,7 +427,7 @@ fun AppRoot(
                     albums = albums,
                     initialId = memeId,
                     viewModel = libraryViewModel,
-                    onBack = { navController.popBackStack() },
+                    onBack = { backFrom(entry) },
                     onCopy = { meme ->
                         val actionRank = searchRankByMemeId?.get(meme.id) ?: rank
                         if (searchId != null && actionRank > 0 && impressionAtMs > 0) {
@@ -497,6 +507,8 @@ fun AppRoot(
                         ModelUpdateNotice.Installed -> R.string.settings_model_update_installed
                         ModelUpdateNotice.InsufficientStorage -> R.string.settings_model_storage_error
                         ModelUpdateNotice.Incompatible -> R.string.settings_model_incompatible
+                        ModelUpdateNotice.NetworkError -> R.string.model_download_network_error
+                        ModelUpdateNotice.HttpError -> R.string.settings_model_update_error
                         ModelUpdateNotice.Error -> R.string.settings_model_update_error
                     }
                     else -> null
@@ -531,7 +543,7 @@ fun AppRoot(
                 Scaffold(topBar = {
                     Column {
                         TopAppBar(title = {}, navigationIcon = {
-                            IconButton(onClick = { navController.popBackStack() }) {
+                            IconButton(onClick = { backFrom(entry) }) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = stringResource(R.string.back_button)
@@ -644,9 +656,6 @@ fun AppRoot(
                                         enabled = !appUpdateState.checking && appUpdateState.downloadProgress == null,
                                         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection)
                                     ) { SettingsButtonLabel(stringResource(R.string.settings_app_check_update)) }
-                                    if (manualUpdateCheck == null && appUpdateState.notice == AppUpdateNotice.PermissionDenied) {
-                                        Text(stringResource(R.string.settings_app_update_permission_denied))
-                                    }
                                     HorizontalDivider(Modifier.padding(vertical = AppSpacing.section))
                                     SettingsSectionTitle(stringResource(R.string.settings_model_package))
                                     SettingsDescription(
@@ -693,16 +702,6 @@ fun AppRoot(
                                     ) {
                                         SettingsButtonLabel(stringResource(R.string.settings_model_check_update))
                                     }
-                                    if (manualUpdateCheck == null) {
-                                        val installNotice = when (modelUpdateState.notice) {
-                                            ModelUpdateNotice.Installed -> R.string.settings_model_update_installed
-                                            ModelUpdateNotice.InsufficientStorage -> R.string.settings_model_storage_error
-                                            ModelUpdateNotice.Incompatible -> R.string.settings_model_incompatible
-                                            ModelUpdateNotice.Error -> R.string.settings_model_update_error
-                                            else -> null
-                                        }
-                                        if (installNotice != null) Text(stringResource(installNotice))
-                                    }
 
                                 }
                                 SettingsTab.Backup -> {
@@ -725,23 +724,25 @@ fun AppRoot(
                     }
                 }
             }
-            composable("components") {
+            composable("components") { entry ->
                 ComponentGallery(
                     initialDark = darkTheme,
                     developerModeEnabled = rootSettings.developerModeEnabled,
-                    onBack = { navController.popBackStack() },
+                    onBack = { backFrom(entry) },
                     onEnableDeveloperMode = rootSettingsViewModel::enableDeveloperMode
                 )
             }
-            composable("developer") {
+            composable("developer") { entry ->
                 val developerViewModel: DeveloperViewModel = hiltViewModel()
                 DeveloperScreen(
                     viewModel = developerViewModel,
                     onDisableDeveloperMode = {
-                        rootSettingsViewModel.disableDeveloperMode()
-                        navController.popBackStack()
+                        if (navController.currentBackStackEntry === entry && navController.previousBackStackEntry != null) {
+                            rootSettingsViewModel.disableDeveloperMode()
+                            backFrom(entry)
+                        }
                     },
-                    onBack = { navController.popBackStack() }
+                    onBack = { backFrom(entry) }
                 )
             }
             composable("import") {
@@ -946,13 +947,13 @@ private fun MainTabsScreen(
         AlertDialog(
             onDismissRequest = { manualIndexingRequest = null },
             title = {
-                Text(stringResource(if (request.onlyFailed) {
-                    R.string.library_retry_failed_indexing_title
+                Text(stringResource(if (request.onlyIncomplete) {
+                    R.string.library_process_incomplete_title
                 } else R.string.library_reprocess_all_title))
             },
             text = {
                 Text(stringResource(
-                    if (request.onlyFailed) R.string.library_retry_failed_indexing_message
+                    if (request.onlyIncomplete) R.string.library_process_incomplete_message
                     else R.string.library_reprocess_all_message,
                     request.memeIds.size
                 ))
@@ -1061,6 +1062,7 @@ private fun MainTabsScreen(
         ConfirmationDialog(
             title = R.string.albums_delete_title,
             message = R.string.albums_delete_message,
+            confirmLabel = R.string.dialog_delete,
             onConfirm = {
                 libraryViewModel.deleteAlbum(albumToDelete.id) {
                     if (openedAlbumId == albumToDelete.id) openedAlbumId = null
