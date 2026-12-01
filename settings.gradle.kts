@@ -21,9 +21,9 @@ dependencyResolutionManagement {
         mavenCentral()
         ivy {
             name = "SherpaOnnxRelease"
-            url = uri("https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.10.37")
+            url = uri("https://github.com/k2-fsa/sherpa-onnx/releases/download")
             patternLayout {
-                artifact("[artifact]-[revision].[ext]")
+                artifact("v[revision]/[artifact]-[revision].[ext]")
             }
             metadataSources {
                 artifact()
