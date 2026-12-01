@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -29,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -273,6 +276,7 @@ fun IndexingProgressCard(
     onCancelQueue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var filesExpanded by rememberSaveable { mutableStateOf(false) }
     val now by produceState(System.currentTimeMillis(), progress) {
         while (true) {
             value = System.currentTimeMillis()
@@ -299,19 +303,6 @@ fun IndexingProgressCard(
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.inversePrimary
             )
-            activeStages.sortedBy { it.memeId }.forEach { active ->
-                Text(active.fileName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    stringResource(when (active.stage) {
-                        IndexingStage.Ocr -> R.string.indexing_stage_ocr
-                        IndexingStage.PreparingAudio -> R.string.indexing_stage_preparing_audio
-                        IndexingStage.ExtractingAudio -> R.string.indexing_stage_extracting_audio
-                        IndexingStage.RecognizingSpeech -> R.string.indexing_stage_recognizing_speech
-                        IndexingStage.IndexingText -> R.string.indexing_stage_indexing_text
-                    }),
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
             Text(
                 stringResource(
                     R.string.indexing_progress_elapsed,
@@ -369,6 +360,40 @@ fun IndexingProgressCard(
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(R.string.indexing_cancel)) }
+            TextButton(
+                onClick = { filesExpanded = !filesExpanded },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.indexing_active_files, activeStages.size), modifier = Modifier.weight(1f))
+                Icon(
+                    imageVector = if (filesExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = stringResource(if (filesExpanded) R.string.indexing_active_files_hide else R.string.indexing_active_files_show)
+                )
+            }
+            if (filesExpanded) {
+                if (activeStages.isEmpty()) {
+                    Text(stringResource(R.string.indexing_active_files_empty), style = MaterialTheme.typography.bodyMedium)
+                } else Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.element)
+                ) {
+                    activeStages.sortedBy { it.memeId }.forEach { active ->
+                        Column {
+                            Text(active.fileName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                stringResource(when (active.stage) {
+                                    IndexingStage.Ocr -> R.string.indexing_stage_ocr
+                                    IndexingStage.PreparingAudio -> R.string.indexing_stage_preparing_audio
+                                    IndexingStage.ExtractingAudio -> R.string.indexing_stage_extracting_audio
+                                    IndexingStage.RecognizingSpeech -> R.string.indexing_stage_recognizing_speech
+                                    IndexingStage.IndexingText -> R.string.indexing_stage_indexing_text
+                                }),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

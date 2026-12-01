@@ -96,6 +96,10 @@
     <string name="indexing_progress_estimate_unavailable">Пока не удалось оценить оставшееся время.</string>
     <string name="indexing_progress_failed">Ошибок: %1$d</string>
     <string name="indexing_progress_paused">Обработка приостановлена.</string>
+    <string name="indexing_active_files">Обрабатываемые файлы: %1$d</string>
+    <string name="indexing_active_files_show">Показать файлы</string>
+    <string name="indexing_active_files_hide">Скрыть файлы</string>
+    <string name="indexing_active_files_empty">Сейчас нет обрабатываемых файлов.</string>
     <string name="indexing_pause">Приостановить</string>
     <string name="indexing_resume">Продолжить</string>
     <string name="indexing_cancel">Отменить обработку</string>
