@@ -211,11 +211,11 @@ class LocalModelInstaller @Inject constructor(
 
     private companion object {
         const val MEBIBYTE = 1024L * 1024L
-        const val MAX_FILE_BYTES = 300L * MEBIBYTE
-        const val MAX_PACKAGE_BYTES = 512L * MEBIBYTE
+        const val MAX_FILE_BYTES = 512L * MEBIBYTE
+        const val MAX_PACKAGE_BYTES = 1024L * MEBIBYTE
         const val MINIMUM_FREE_BYTES = 64L * MEBIBYTE
 
-        val PACKAGE_ROOT = Regex("meme-organizer-(?:text-champion|multimodal-v\\d+)")
+        val PACKAGE_ROOT = Regex("meme-organizer-(?:text-champion|multimodal-v\\d+|mobile-v\\d+\\.\\d+\\.\\d+)")
         val SUPPORTED_FILES = setOf(
             "preset_manifest.json",
             "compatibility.json",

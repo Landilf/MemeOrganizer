@@ -527,6 +527,12 @@ private fun VideoPreview(
             }
         }
         if (started && active && controlsVisible) {
+            val sliderColors = SliderDefaults.colors(
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.inversePrimary,
+                disabledActiveTrackColor = MaterialTheme.colorScheme.primary,
+                disabledInactiveTrackColor = MaterialTheme.colorScheme.inversePrimary
+            )
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp).fillMaxWidth()
                     .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f))
@@ -557,6 +563,7 @@ private fun VideoPreview(
                             sliderState = sliderState,
                             modifier = Modifier.height(10.dp),
                             enabled = duration > 0 && seekAvailable,
+                            colors = sliderColors,
                             thumbTrackGapSize = 0.dp
                         )
                     }

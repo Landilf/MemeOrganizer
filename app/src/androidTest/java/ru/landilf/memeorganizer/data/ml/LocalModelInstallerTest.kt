@@ -55,6 +55,16 @@ class LocalModelInstallerTest {
             )
             installer.install(Uri.fromFile(valid))
             assertEquals(hash, installer.activePackage()?.modelSha256)
+            val versioned = archive(
+                "versioned.tgz",
+                mapOf(
+                    "meme-organizer-mobile-v3.1.0/preset_manifest.json" to manifest,
+                    "meme-organizer-mobile-v3.1.0/text_encoder_int8.onnx" to "model",
+                    "meme-organizer-mobile-v3.1.0/tokenizer/tokenizer.json" to "{}"
+                )
+            )
+            installer.install(Uri.fromFile(versioned))
+            assertEquals(hash, installer.activePackage()?.modelSha256)
             val unsafe =
                 archive("unsafe.tgz", mapOf("meme-organizer-text-champion/../../outside" to "bad"))
             assertThrows(IllegalArgumentException::class.java) {
@@ -65,6 +75,11 @@ class LocalModelInstallerTest {
                         )
                     )
                 }
+            }
+            assertEquals(hash, installer.activePackage()?.modelSha256)
+            val invalidRoot = archive("invalid-root.tgz", mapOf("meme-organizer-mobile-v3.1/preset_manifest.json" to manifest))
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { installer.install(Uri.fromFile(invalidRoot)) }
             }
             assertEquals(hash, installer.activePackage()?.modelSha256)
         } finally {
