@@ -22,7 +22,7 @@ fun ErrorDetails(details: String) {
     TextButton(onClick = { expanded = !expanded }) {
         Text(stringResource(if (expanded) R.string.developer_error_hide else R.string.developer_error_show))
     }
-    if (expanded) {
+    AnimatedExpander(expanded = expanded) {
         SelectionContainer {
             Text(
                 text = details,

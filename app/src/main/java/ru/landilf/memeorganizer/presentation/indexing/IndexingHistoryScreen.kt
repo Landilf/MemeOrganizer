@@ -58,6 +58,7 @@ import ru.landilf.memeorganizer.data.update.UpdateHistoryResult
 import ru.landilf.memeorganizer.data.update.UpdateKind
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingProgress
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingRun
+import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.EmptyState
 import java.text.DateFormat
@@ -370,7 +371,7 @@ fun IndexingProgressCard(
                     contentDescription = stringResource(if (filesExpanded) R.string.indexing_active_files_hide else R.string.indexing_active_files_show)
                 )
             }
-            if (filesExpanded) {
+            AnimatedExpander(expanded = filesExpanded) {
                 if (activeStages.isEmpty()) {
                     Text(stringResource(R.string.indexing_active_files_empty), style = MaterialTheme.typography.bodyMedium)
                 } else Column(
