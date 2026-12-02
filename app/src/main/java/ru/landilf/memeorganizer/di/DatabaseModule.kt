@@ -2,6 +2,8 @@ package ru.landilf.memeorganizer.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -17,6 +19,7 @@ import ru.landilf.memeorganizer.data.storage.dao.MediaIndexingDao
 import ru.landilf.memeorganizer.data.storage.dao.MediaIndexingRunDao
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.database.DatabaseMigrations
+import ru.landilf.memeorganizer.data.backup.LibraryRestoreRecovery
 import javax.inject.Singleton
 
 @Module
@@ -26,6 +29,12 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "meme_organizer.db")
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onOpen(db: SupportSQLiteDatabase) {
+                    super.onOpen(db)
+                    LibraryRestoreRecovery(context).recover(db)
+                }
+            })
             .addMigrations(
                 DatabaseMigrations.MIGRATION_1_2,
                 DatabaseMigrations.MIGRATION_2_3,

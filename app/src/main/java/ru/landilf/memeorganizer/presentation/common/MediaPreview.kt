@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.PlayCircle
@@ -53,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -67,6 +69,10 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
+import ru.landilf.memeorganizer.core.media.playbackCopyFile
+import ru.landilf.memeorganizer.core.media.preparePlaybackCopy
+import kotlinx.coroutines.CancellationException
 
 private const val THUMBNAIL_SIZE_PX = 512
 
@@ -74,6 +80,34 @@ private val thumbnails = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
 }
 private val thumbnailDecodeSemaphore = Semaphore(permits = 2)
+private val videoDurations = LruCache<String, Long>(1024)
+private val videoMetadataSemaphore = Semaphore(permits = 2)
+
+private suspend fun loadVideoDuration(context: android.content.Context, uri: Uri): Long? =
+    withContext(Dispatchers.IO) {
+        val key = uri.toString()
+        videoDurations.get(key) ?: videoMetadataSemaphore.withPermit {
+            videoDurations.get(key) ?: runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, uri)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull()?.takeIf { it > 0 }
+                } finally {
+                    retriever.release()
+                }
+            }.getOrNull()?.also { videoDurations.put(key, it) }
+        }
+    }
+
+private fun formatVideoDuration(durationMillis: Long): String {
+    val seconds = durationMillis / 1000
+    return if (seconds >= 3600) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    } else {
+        String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
 
 private fun thumbnailKey(uri: Uri, video: Boolean) =
     if (video) "video:${uri}" else "image:${uri}"
@@ -160,6 +194,13 @@ fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
     val key = remember(uri, video) { thumbnailKey(uri, video) }
     val generatedFile = remember(uri) { generatedThumbnailFile(uri) }
     val generatedKey = generatedFile?.let { "thumbnail:${it.path}" }
+    val duration by produceState<Long?>(
+        initialValue = if (video) videoDurations.get(uri.toString()) else null,
+        key1 = uri,
+        key2 = video
+    ) {
+        value = if (video) loadVideoDuration(context, uri) else null
+    }
     val bitmap by produceState<Bitmap?>(
         initialValue = generatedKey?.let(thumbnails::get) ?: thumbnails.get(key),
         key1 = key,
@@ -200,6 +241,16 @@ fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
             contentDescription = stringResource(R.string.media_video_description),
             tint = androidx.compose.ui.graphics.Color.White
         )
+        if (video && duration != null) {
+            Text(
+                text = formatVideoDuration(requireNotNull(duration)),
+                modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
+                    .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
     }
 }
 
@@ -215,7 +266,7 @@ fun FullMedia(
     onToggleControls: () -> Unit = {}
 ) {
     if (mimeType?.startsWith("video/") == true) {
-        VideoPreview(uri, modifier, active, controlsVisible, interactionVersion, autoHideEnabled, onToggleControls)
+        VideoPreview(uri, mimeType, modifier, active, controlsVisible, interactionVersion, autoHideEnabled, onToggleControls)
     } else if (Build.VERSION.SDK_INT >= 28) {
         val context = LocalContext.current
         val drawable by produceState<android.graphics.drawable.Drawable?>(null, uri) {
@@ -292,6 +343,7 @@ private fun ZoomableMedia(uri: Uri, modifier: Modifier, content: @Composable (Mo
 @Composable
 private fun VideoPreview(
     uri: Uri,
+    mimeType: String,
     modifier: Modifier,
     active: Boolean,
     controlsVisible: Boolean,
@@ -300,6 +352,11 @@ private fun VideoPreview(
     onToggleControls: () -> Unit
 ) {
     val context = LocalContext.current
+    val sourceFile = remember(uri) {
+        uri.path?.let(::File)?.takeIf { uri.scheme == "file" && it.parentFile == File(context.filesDir, "memes") }
+    }
+    var playbackUri by remember(uri) { mutableStateOf(uri) }
+    var preparingPlayback by remember(uri) { mutableStateOf(sourceFile != null && mimeType.equals("video/mp4", true)) }
     var started by remember(uri) { mutableStateOf(false) }
     var playing by remember(uri) { mutableStateOf(false) }
     var position by remember(uri) { mutableStateOf(0) }
@@ -308,6 +365,7 @@ private fun VideoPreview(
     var mediaPlayer by remember(uri) { mutableStateOf<MediaPlayer?>(null) }
     var scrubbing by remember(uri) { mutableStateOf(false) }
     var seekInFlight by remember(uri) { mutableStateOf(false) }
+    var seekAvailable by remember(uri) { mutableStateOf(true) }
     var queuedSeek by remember(uri) { mutableStateOf<Int?>(null) }
     var lastInteraction by remember(uri) { mutableStateOf(0L) }
     val sliderInteractions = remember(uri) { MutableInteractionSource() }
@@ -317,14 +375,39 @@ private fun VideoPreview(
     val currentToggleControls by rememberUpdatedState(onToggleControls)
     val frame by produceState<Bitmap?>(null, uri) { value = loadVideoFrame(context, uri) }
 
+    LaunchedEffect(uri, sourceFile, mimeType) {
+        if (sourceFile != null && mimeType.equals("video/mp4", true)) {
+            val copy = playbackCopyFile(context, sourceFile)
+            try {
+                withContext(Dispatchers.IO) {
+                    if (!copy.isFile) preparePlaybackCopy(context, sourceFile)
+                }
+                if (copy.isFile) playbackUri = Uri.fromFile(copy)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("VideoPreview", "Could not prepare video for seeking", e)
+            } finally {
+                preparingPlayback = false
+            }
+        }
+    }
+
     fun seekTo(target: Int) {
         val player = mediaPlayer ?: return
+        if (!seekAvailable) return
         position = target.coerceIn(0, duration)
         if (seekInFlight) {
             queuedSeek = position
         } else {
             seekInFlight = true
-            player.seekTo(position.toLong(), MediaPlayer.SEEK_CLOSEST)
+            try {
+                player.seekTo(position.toLong(), MediaPlayer.SEEK_CLOSEST)
+            } catch (_: IllegalStateException) {
+                seekInFlight = false
+                queuedSeek = null
+                seekAvailable = false
+            }
         }
     }
 
@@ -332,6 +415,7 @@ private fun VideoPreview(
         if (!active) {
             started = false; playing = false
             scrubbing = false; seekInFlight = false; queuedSeek = null
+            seekAvailable = true
             position = 0; duration = 0
         }
     }
@@ -360,7 +444,7 @@ private fun VideoPreview(
                     if (!started && active) started = true else onToggleControls()
                 },
                 onDoubleTap = { point ->
-                    if (started && active && duration > 0) {
+                    if (started && active && duration > 0 && seekAvailable) {
                         lastInteraction++
                         val current = if (seekInFlight || scrubbing) position else playerView?.currentPosition ?: position
                         val target =
@@ -373,12 +457,13 @@ private fun VideoPreview(
                 }
             )
         }) { transform ->
-            if (started && active) {
+            if (started && active && !preparingPlayback) {
                 AndroidView(modifier = Modifier.fillMaxSize().then(transform), factory = {
                     VideoView(it).apply {
                         playerView = this
                         setOnPreparedListener { preparedPlayer ->
                             mediaPlayer = preparedPlayer
+                            seekAvailable = true
                             duration = preparedPlayer.duration.coerceAtLeast(0)
                             preparedPlayer.setOnSeekCompleteListener {
                                 if (playerView === this) {
@@ -398,7 +483,7 @@ private fun VideoPreview(
                                 if (!currentControlsVisible) currentToggleControls()
                             }
                         }
-                        setVideoURI(uri)
+                        setVideoURI(playbackUri)
                     }
                 }, onRelease = {
                     it.stopPlayback()
@@ -459,7 +544,7 @@ private fun VideoPreview(
                         lastInteraction++
                         scrubbing = false
                         seekTo(position)
-                    }, modifier = Modifier.weight(1f), enabled = duration > 0,
+                    }, modifier = Modifier.weight(1f), enabled = duration > 0 && seekAvailable,
                     interactionSource = sliderInteractions,
                     thumb = {
                         Box(
@@ -471,7 +556,7 @@ private fun VideoPreview(
                         SliderDefaults.Track(
                             sliderState = sliderState,
                             modifier = Modifier.height(10.dp),
-                            enabled = duration > 0,
+                            enabled = duration > 0 && seekAvailable,
                             thumbTrackGapSize = 0.dp
                         )
                     }

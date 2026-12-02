@@ -58,9 +58,9 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
                 viewModel.clearNotice()
                 directoryPicker.launch(null)
             },
-            modifier = Modifier.padding(top = AppSpacing.element)
+            modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element)
         ) {
-            Text(stringResource(R.string.settings_automatic_backup_choose_directory))
+            SettingsButtonLabel(stringResource(R.string.settings_automatic_backup_choose_directory))
         }
         SettingsCaption(
             stringResource(
@@ -84,9 +84,9 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
             onClick = viewModel::runNow,
             enabled = settings.automaticBackupEnabled &&
                     settings.automaticBackupDirectoryUri != null,
-            modifier = Modifier.padding(top = AppSpacing.element)
+            modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element)
         ) {
-            Text(stringResource(R.string.settings_automatic_backup_run_now))
+            SettingsButtonLabel(stringResource(R.string.settings_automatic_backup_run_now))
         }
         settings.automaticBackupLastSuccessAtMillis?.let { timestamp ->
             Text(

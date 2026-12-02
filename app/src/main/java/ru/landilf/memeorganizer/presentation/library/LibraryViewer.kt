@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.library
 
+import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -29,9 +30,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
@@ -40,6 +43,9 @@ import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.presentation.common.FullMedia
+import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
+import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
+import ru.landilf.memeorganizer.presentation.common.StaggeredMenuItem
 import ru.landilf.memeorganizer.presentation.common.observeViewerInteractions
 import java.io.File
 
@@ -281,31 +287,31 @@ fun LibraryViewer(
                                     stringResource(R.string.library_more_actions)
                                 )
                             }
-                            DropdownMenu(
+                            AnimatedDropdownMenu(
                                 expanded = secondaryMenuExpanded,
-                                onDismissRequest = { secondaryMenuExpanded = false }
+                                onDismissRequest = { secondaryMenuExpanded = false },
+                                modifier = Modifier.widthIn(min = 240.dp),
+                                showContainer = false,
+                                offset = DpOffset(x = 16.dp, y = 0.dp)
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.library_export)) },
-                                    leadingIcon = { Icon(Icons.Default.FileDownload, null) },
+                                val itemCount = if (currentAlbumId != null) 4 else 3
+                                ViewerMenuItem(0, itemCount, stringResource(R.string.library_export), Icons.Default.FileDownload,
                                     onClick = {
-                                        val meme = memes.getOrNull(pager.currentPage) ?: return@DropdownMenuItem
+                                        val meme = memes.getOrNull(pager.currentPage) ?: return@ViewerMenuItem
                                         secondaryMenuExpanded = false
                                         pendingExportId = meme.id
                                         exportLauncher.launch(meme.fileName)
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.library_delete)) },
-                                    leadingIcon = { Icon(Icons.Default.Delete, null) },
+                                Spacer(Modifier.height(8.dp))
+                                ViewerMenuItem(1, itemCount, stringResource(R.string.library_delete), Icons.Default.Delete,
                                     onClick = {
                                         secondaryMenuExpanded = false
                                         pendingDelete = memes.getOrNull(pager.currentPage)?.id
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.albums_add_memes)) },
-                                    leadingIcon = { Icon(Icons.Default.Collections, null) },
+                                Spacer(Modifier.height(8.dp))
+                                ViewerMenuItem(2, itemCount, stringResource(R.string.albums_add_memes), Icons.Default.Collections,
                                     enabled = albums.any { it.id != currentAlbumId },
                                     onClick = {
                                         secondaryMenuExpanded = false
@@ -313,9 +319,8 @@ fun LibraryViewer(
                                     }
                                 )
                                 if (currentAlbumId != null) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.albums_remove_meme)) },
-                                        leadingIcon = { Icon(Icons.Default.Remove, null) },
+                                    Spacer(Modifier.height(8.dp))
+                                    ViewerMenuItem(3, itemCount, stringResource(R.string.albums_remove_meme), Icons.Default.Remove,
                                         onClick = {
                                             secondaryMenuExpanded = false
                                             memes.getOrNull(pager.currentPage)?.let { meme ->
@@ -332,6 +337,28 @@ fun LibraryViewer(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ViewerMenuItem(
+    order: Int,
+    itemCount: Int,
+    title: String,
+    icon: ImageVector,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    StaggeredMenuItem(order = itemCount - order - 1, itemCount = itemCount, fromBelow = true) {
+        FloatingMenuItemSurface(modifier = Modifier.heightIn(min = 56.dp)) {
+            DropdownMenuItem(
+                text = { Text(title, style = MaterialTheme.typography.titleSmall) },
+                leadingIcon = { Icon(icon, contentDescription = null) },
+                enabled = enabled,
+                onClick = onClick,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+            )
         }
     }
 }

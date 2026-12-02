@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +42,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
         ConfirmationDialog(
             title = R.string.settings_restore_library_title,
             message = R.string.settings_restore_library_confirmation,
+            confirmLabel = R.string.dialog_restore,
             onConfirm = {
                 restoreSource?.let { source ->
                     restoreSource = null
@@ -64,9 +65,9 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 createLauncher.launch("meme-organizer-library-backup.zip")
             },
             enabled = !status.isBusy(),
-            modifier = Modifier.padding(top = AppSpacing.subsection)
+            modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection)
         ) {
-            Text(stringResource(R.string.settings_create_library_backup))
+            SettingsButtonLabel(stringResource(R.string.settings_create_library_backup))
         }
         OutlinedButton(
             onClick = {
@@ -74,9 +75,9 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
             },
             enabled = !status.isBusy(),
-            modifier = Modifier.padding(top = AppSpacing.element)
+            modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element)
         ) {
-            Text(stringResource(R.string.settings_restore_library))
+            SettingsButtonLabel(stringResource(R.string.settings_restore_library))
         }
         when (val current = status) {
             LibraryBackupStatus.Creating -> BackupProgress(R.string.settings_library_backup_creating)

@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
+import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.ml.ModelRelease
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.common.ErrorDetails
 import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
 
 @Composable
@@ -28,12 +29,13 @@ fun DeveloperModelReleaseDialog(
     onRetry: () -> Unit,
     onSelect: (ModelRelease) -> Unit,
     onConfirm: () -> Unit,
-    onDismissSelection: () -> Unit
+    onDismissSelection: () -> Unit,
+    onCancelInstall: () -> Unit
 ) {
     if (!state.visible) return
     val progress = state.progress
     if (progress != null) {
-        ModelDownloadProgressDialog(progress)
+        ModelDownloadProgressDialog(progress, onCancelInstall)
         return
     }
     val selectedRelease = state.selectedRelease
@@ -49,58 +51,65 @@ fun DeveloperModelReleaseDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.developer_model_release_picker_title)) },
         text = {
-            when {
-                state.loading -> LoadingContent()
-                state.notice == DeveloperModelReleaseNotice.Offline -> Text(stringResource(R.string.settings_model_update_offline))
-                state.notice == DeveloperModelReleaseNotice.RateLimited -> Text(stringResource(R.string.settings_update_rate_limited))
-                state.notice == DeveloperModelReleaseNotice.InsufficientStorage -> Text(stringResource(R.string.settings_model_storage_error))
-                state.notice == DeveloperModelReleaseNotice.Incompatible -> Text(stringResource(R.string.settings_model_incompatible))
-                state.notice == DeveloperModelReleaseNotice.Error -> Text(stringResource(R.string.developer_model_release_error))
-                state.releases.isEmpty() -> Text(stringResource(R.string.developer_model_release_picker_empty))
-                else -> Column(
-                    modifier = Modifier
-                        .heightIn(max = dialogListMaxHeight())
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    state.releases.forEach { release ->
-                        TextButton(
-                            onClick = { onSelect(release) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Text(
-                                    release.tag,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                val prereleaseLabel = stringResource(
-                                    R.string.developer_model_release_prerelease
-                                )
-                                val installedLabel = stringResource(
-                                    R.string.developer_model_release_installed
-                                )
-                                val label = buildString {
-                                    append(release.title)
-                                    if (release.isPrerelease) {
-                                        append(" · ")
-                                        append(prereleaseLabel)
+            Column {
+                when {
+                    state.loading -> LoadingContent(state.checkingCompatibility)
+                    state.notice == DeveloperModelReleaseNotice.Offline -> Text(stringResource(R.string.settings_model_update_offline))
+                    state.notice == DeveloperModelReleaseNotice.RateLimited -> Text(stringResource(R.string.settings_update_rate_limited))
+                    state.notice == DeveloperModelReleaseNotice.InsufficientStorage -> Text(stringResource(R.string.settings_model_storage_error))
+                    state.notice == DeveloperModelReleaseNotice.Incompatible -> Text(stringResource(R.string.settings_model_incompatible))
+                    state.notice == DeveloperModelReleaseNotice.CompatibilityUnknown -> Text(stringResource(R.string.developer_model_release_compatibility_unknown))
+                    state.notice == DeveloperModelReleaseNotice.NetworkError -> Text(stringResource(R.string.model_download_network_error))
+                    state.notice == DeveloperModelReleaseNotice.HttpError && state.httpStatus != null -> Text(stringResource(R.string.model_download_http_error, state.httpStatus))
+                    state.notice == DeveloperModelReleaseNotice.HttpError -> Text(stringResource(R.string.developer_model_release_error))
+                    state.notice == DeveloperModelReleaseNotice.Error -> Text(stringResource(R.string.developer_model_release_error))
+                    state.releases.isEmpty() -> Text(stringResource(R.string.developer_model_release_picker_empty))
+                    else -> Column(
+                        modifier = Modifier
+                            .heightIn(max = dialogListMaxHeight())
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        state.releases.forEach { release ->
+                            TextButton(
+                                onClick = { onSelect(release) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(
+                                        release.tag,
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    val prereleaseLabel = stringResource(
+                                        R.string.developer_model_release_prerelease
+                                    )
+                                    val installedLabel = stringResource(
+                                        R.string.developer_model_release_installed
+                                    )
+                                    val label = buildString {
+                                        append(release.title)
+                                        if (release.isPrerelease) {
+                                            append(" · ")
+                                            append(prereleaseLabel)
+                                        }
+                                        if (release.tag == state.installedTag) {
+                                            append(" · ")
+                                            append(installedLabel)
+                                        }
                                     }
-                                    if (release.tag == state.installedTag) {
-                                        append(" · ")
-                                        append(installedLabel)
-                                    }
+                                    Text(label, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        stringResource(
+                                            R.string.developer_model_release_size,
+                                            release.archiveSizeBytes / MEBIBYTE.toFloat()
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                 }
-                                Text(label, style = MaterialTheme.typography.bodySmall)
-                                Text(
-                                    stringResource(
-                                        R.string.developer_model_release_size,
-                                        release.archiveSizeBytes / MEBIBYTE.toFloat()
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
                             }
                         }
                     }
                 }
+                state.errorDetails?.let { ErrorDetails(it) }
             }
         },
         confirmButton = {
@@ -115,9 +124,9 @@ fun DeveloperModelReleaseDialog(
 }
 
 @Composable
-private fun LoadingContent() {
+private fun LoadingContent(checkingCompatibility: Boolean) {
     Column {
-        Text(stringResource(R.string.developer_model_release_picker_loading))
+        Text(stringResource(if (checkingCompatibility) R.string.developer_model_release_checking_compatibility else R.string.developer_model_release_picker_loading))
         CircularProgressIndicator(Modifier.padding(top = AppSpacing.section))
     }
 }
@@ -139,6 +148,7 @@ private fun ModelReleaseConfirmationDialog(
                 )
             )
         },
+        confirmLabel = R.string.dialog_download,
         onConfirm = onConfirm,
         onDismiss = onDismiss
     )

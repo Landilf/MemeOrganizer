@@ -108,7 +108,7 @@ jobs:
         run: |
           sdkmanager_path="$(find "${ANDROID_HOME}/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
           test -n "${sdkmanager_path}"
-          "${sdkmanager_path}" "platforms;android-36" "build-tools;36.0.0"
+          "${sdkmanager_path}" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Restore release keystore
         env:
@@ -117,8 +117,15 @@ jobs:
           test -n "${RELEASE_KEYSTORE_BASE64}"
           printf '%s' "${RELEASE_KEYSTORE_BASE64}" | base64 --decode > "${RUNNER_TEMP}/meme-organizer-release.jks"
 
+      - name: Cache shared Sherpa AAR
+        uses: actions/cache@v4
+        with:
+          path: .ci-cache/sherpa-shared-2.0.3.aar
+          key: sherpa-aar-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build_sherpa_shared.sh') }}
+
       - name: Run unit tests and build signed APK
         env:
+          SHERPA_CACHED_AAR: ${{ github.workspace }}/.ci-cache/sherpa-shared-2.0.3.aar
           RELEASE_STORE_FILE: ${{ runner.temp }}/meme-organizer-release.jks
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -127,6 +134,11 @@ jobs:
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
           -PreleaseVersionName=${{ steps.version.outputs.name }}
           -PreleaseVersionCode=${{ steps.version.outputs.code }}
+
+      - name: Prepare Sherpa AAR for cache
+        run: |
+          mkdir -p .ci-cache
+          cp build/sherpa-shared/sherpa-shared-2.0.3.aar .ci-cache/
 
       - name: Create release tag
         if: steps.version.outputs.create_tag == 'true'

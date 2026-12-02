@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -38,6 +39,19 @@ class AppUpdateViewModel @Inject constructor(
 ) : ViewModel() {
     private val _state = MutableStateFlow(AppUpdateUiState())
     val state = _state.asStateFlow()
+    private var downloadJob: Job? = null
+
+    private var checkJob: Job? = null
+
+    fun cancelCheck() {
+        checkJob?.cancel()
+        checkJob = null
+        _state.update { it.copy(checking = false, notice = AppUpdateNotice.None) }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+    }
 
     init {
         viewModelScope.launch {
@@ -50,7 +64,7 @@ class AppUpdateViewModel @Inject constructor(
     fun checkForUpdates(manual: Boolean = true) {
         if (_state.value.checking || _state.value.downloadProgress != null) return
         _state.update { it.copy(checking = true, notice = AppUpdateNotice.None) }
-        viewModelScope.launch {
+        checkJob = viewModelScope.launch {
             try {
                 val period = settingsRepository.observeSettings().first().updateCheckPeriod
                 when (val result = updater.check(manual, period.days * 24 * 60 * 60 * 1_000)) {
@@ -82,13 +96,14 @@ class AppUpdateViewModel @Inject constructor(
     fun download(release: AppRelease) {
         if (_state.value.downloadProgress != null) return
         _state.update { it.copy(available = null, downloadProgress = 0f, failureVisible = false, notice = AppUpdateNotice.None) }
-        viewModelScope.launch {
+        downloadJob = viewModelScope.launch {
             try {
                 val apk = updater.download(release) { bytes, total ->
                     _state.update { it.copy(downloadProgress = (bytes.toFloat() / total).coerceIn(0f, 1f)) }
                 }
                 _state.update { it.copy(downloadProgress = null, downloadedApk = apk) }
             } catch (error: CancellationException) {
+                _state.update { it.copy(downloadProgress = null, available = null, notice = AppUpdateNotice.None) }
                 throw error
             } catch (_: AppUpdateOfflineException) {
                 _state.update { it.copy(downloadProgress = null, failureVisible = true, notice = AppUpdateNotice.Offline) }
@@ -103,7 +118,7 @@ class AppUpdateViewModel @Inject constructor(
     }
 
     fun clearDownloadedApk(notice: AppUpdateNotice = AppUpdateNotice.None) {
-        _state.update { it.copy(downloadedApk = null, failureVisible = notice == AppUpdateNotice.Error, notice = notice) }
+        _state.update { it.copy(downloadedApk = null, failureVisible = notice != AppUpdateNotice.None, notice = notice) }
     }
 
     fun dismissFailure() { _state.update { it.copy(failureVisible = false) } }

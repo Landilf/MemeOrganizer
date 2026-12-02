@@ -9,7 +9,10 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.map
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.logging.IndexingEventLogger
@@ -18,6 +21,7 @@ import ru.landilf.memeorganizer.data.thumbnail.ThumbnailCache
 import ru.landilf.memeorganizer.data.storage.dao.MediaIndexingDao
 import ru.landilf.memeorganizer.data.storage.dao.MediaIndexingRunDao
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
+import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 import ru.landilf.memeorganizer.domain.model.ml.IndexingProfile
 import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
@@ -64,18 +68,16 @@ class MediaIndexingWorker(
             return Result.success()
         }
         val startedAtMillis = System.currentTimeMillis()
-        indexingDao.upsert(
-            current.copy(
-                status = MediaIndexingStatus.Running.storageValue,
-                lastError = null,
-                updatedAtMillis = startedAtMillis,
-                processingStartedAtMillis = startedAtMillis
-            )
-        )
+        if (indexingDao.startIfPending(memeId, runId, MediaIndexingStatus.Pending.storageValue,
+                MediaIndexingStatus.Running.storageValue, startedAtMillis) == 0) return Result.success()
         notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)
         val profile = IndexingProfile()
         val processingStarted = android.os.SystemClock.elapsedRealtime()
+        val stages = dependencies.activeIndexingStages()
+        val workerId = id.toString()
+        fun setStage(stage: IndexingStage) = stages.set(workerId, memeId, meme.fileName, stage)
         return try {
+            setStage(IndexingStage.Ocr)
             if (meme.mimeType.startsWith("image/") ||
                 (meme.mimeType.startsWith("video/") && modelPackage.components["ocr_det"]?.architecture == "yolo11n-text")
             ) {
@@ -86,29 +88,27 @@ class MediaIndexingWorker(
             }
             profile.stage = "asr"
             if (meme.mimeType.startsWith("video/")) {
+                setStage(IndexingStage.PreparingAudio)
                 profile.asr = AsrIndexingMetrics(runtimeAvailable = false)
-                dependencies.asrMediaProcessor().process(meme, modelPackage, requireNotNull(profile.asr))
+                dependencies.asrMediaProcessor().process(meme, modelPackage, requireNotNull(profile.asr), ::setStage)
             }
             profile.stage = "text_encode"
+            setStage(IndexingStage.IndexingText)
             dependencies.searchRepository().indexMeme(memeId, profile)
-            if (indexingDao.getByMemeId(memeId)?.runId != runId) return Result.success()
+            currentCoroutineContext().ensureActive()
             val finishedAtMillis = System.currentTimeMillis()
-            indexingDao.upsert(
-                current.copy(
-                    status = MediaIndexingStatus.Partial.storageValue,
-                    attemptCount = runAttemptCount,
-                    lastError = null,
-                    updatedAtMillis = finishedAtMillis,
-                    processingStartedAtMillis = null
-                )
-            )
-            indexingRunDao.recordTerminalResult(
-                runId = runId,
-                completedIncrement = 1,
-                failedIncrement = 0,
-                durationMillis = finishedAtMillis - startedAtMillis,
-                finishedAtMillis = finishedAtMillis
-            )
+            val recorded = withContext(NonCancellable) {
+                dependencies.database().withTransaction {
+                    val updated = indexingDao.finishIfRunning(memeId, runId, MediaIndexingStatus.Running.storageValue,
+                        MediaIndexingStatus.Partial.storageValue, runAttemptCount, null, finishedAtMillis) > 0
+                    if (updated) indexingRunDao.recordTerminalResult(
+                        runId = runId, completedIncrement = 1, failedIncrement = 0,
+                        durationMillis = finishedAtMillis - startedAtMillis, finishedAtMillis = finishedAtMillis
+                    )
+                    updated
+                }
+            }
+            if (!recorded) return Result.success()
             indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
             AppLogger.ml { "media_indexing.partial meme_id=$memeId" }
             if (notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)) {
@@ -126,22 +126,6 @@ class MediaIndexingWorker(
             )
             Result.success()
         } catch (error: CancellationException) {
-            val isCurrentRun = indexingDao.getByMemeId(memeId)?.runId == runId
-            val waitingReason = MediaIndexingRepositoryImpl.PAUSED_REASON
-                .takeIf { queueController.isPaused() }
-            if (isCurrentRun && waitingReason != null) {
-                withContext<Unit>(NonCancellable) {
-                    indexingDao.upsert(
-                        current.copy(
-                            status = MediaIndexingStatus.Pending.storageValue,
-                            attemptCount = runAttemptCount,
-                            lastError = waitingReason,
-                            updatedAtMillis = System.currentTimeMillis(),
-                            processingStartedAtMillis = null
-                        )
-                    )
-                }
-            }
             throw error
         } catch (error: Exception) {
             if (indexingDao.getByMemeId(memeId)?.runId != runId) return Result.success()
@@ -159,27 +143,21 @@ class MediaIndexingWorker(
             val attempts = runAttemptCount + 1
             val finalFailure = attempts >= MAX_ATTEMPTS
             val finishedAtMillis = System.currentTimeMillis()
-            indexingDao.upsert(
-                current.copy(
-                    status = if (finalFailure) {
-                        MediaIndexingStatus.Failed.storageValue
-                    } else {
-                        MediaIndexingStatus.Pending.storageValue
-                    },
-                    attemptCount = attempts,
-                    lastError = error.toFailureReason(),
-                    updatedAtMillis = finishedAtMillis,
-                    processingStartedAtMillis = null
-                )
-            )
+            currentCoroutineContext().ensureActive()
+            val recorded = withContext(NonCancellable) {
+                dependencies.database().withTransaction {
+                    val updated = indexingDao.finishIfRunning(memeId, runId, MediaIndexingStatus.Running.storageValue,
+                        if (finalFailure) MediaIndexingStatus.Failed.storageValue else MediaIndexingStatus.Pending.storageValue,
+                        attempts, error.toFailureReason(), finishedAtMillis) > 0
+                    if (updated && finalFailure) indexingRunDao.recordTerminalResult(
+                        runId = runId, completedIncrement = 0, failedIncrement = 1,
+                        durationMillis = finishedAtMillis - startedAtMillis, finishedAtMillis = finishedAtMillis
+                    )
+                    updated
+                }
+            }
+            if (!recorded) return Result.success()
             if (finalFailure) {
-                indexingRunDao.recordTerminalResult(
-                    runId = runId,
-                    completedIncrement = 0,
-                    failedIncrement = 1,
-                    durationMillis = finishedAtMillis - startedAtMillis,
-                    finishedAtMillis = finishedAtMillis
-                )
                 indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
             }
             AppLogger.mlError(error) { "media_indexing.failed meme_id=$memeId attempts=$attempts" }
@@ -187,6 +165,8 @@ class MediaIndexingWorker(
                 dependencies.indexingNotifier().failed()
             }
             if (finalFailure) Result.failure() else Result.retry()
+        } finally {
+            stages.remove(workerId)
         }
     }
 
@@ -230,6 +210,7 @@ private fun Throwable.toFailureReason(): String = buildString {
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface MediaIndexingWorkerEntryPoint {
+    fun database(): AppDatabase
     fun memeDao(): MemeDao
     fun indexingDao(): MediaIndexingDao
     fun indexingRunDao(): MediaIndexingRunDao
@@ -242,4 +223,5 @@ interface MediaIndexingWorkerEntryPoint {
     fun indexingEventLogger(): IndexingEventLogger
     fun thumbnailCache(): ThumbnailCache
     fun executionLock(): IndexingExecutionLock
+    fun activeIndexingStages(): ActiveIndexingStages
 }

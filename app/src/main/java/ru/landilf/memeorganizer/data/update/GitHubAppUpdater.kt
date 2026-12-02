@@ -45,7 +45,10 @@ internal fun releaseVersionCode(tag: String): Long? {
 }
 
 @Singleton
-class GitHubAppUpdater @Inject constructor(@param:ApplicationContext private val context: Context) {
+class GitHubAppUpdater @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val notifier: UpdateNotifier
+) {
     suspend fun check(manual: Boolean, intervalMillis: Long): AppUpdateCheck = withContext(Dispatchers.IO) {
         if (!isOnline()) {
             if (!manual) context.appUpdateDataStore.edit { it[PENDING_CHECK] = true }
@@ -56,13 +59,7 @@ class GitHubAppUpdater @Inject constructor(@param:ApplicationContext private val
         if (!manual && preferences[PENDING_CHECK] != true && lastCheck != null &&
             System.currentTimeMillis() - lastCheck in 0 until intervalMillis
         ) return@withContext AppUpdateCheck.UpToDate
-        val connection = openConnection(LATEST_URL)
-        val release = try {
-            connection.requireSuccessfulResponse()
-            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        } finally {
-            connection.disconnect()
-        }
+        val release = JSONObject(readHttpText(openConnection(LATEST_URL)))
         check(!release.optBoolean("draft") && !release.optBoolean("prerelease"))
         val tag = release.getString("tag_name")
         val versionCode = requireNotNull(releaseVersionCode(tag)) { "Invalid release tag" }
@@ -104,47 +101,50 @@ class GitHubAppUpdater @Inject constructor(@param:ApplicationContext private val
     }
 
     suspend fun download(release: AppRelease, progress: (Long, Long) -> Unit): File = withContext(Dispatchers.IO) {
-        if (!isOnline()) throw AppUpdateOfflineException()
-        val directory = File(context.cacheDir, "app_update").apply { check(mkdirs() || isDirectory) }
-        val temp = File(directory, "download.tmp")
-        val apk = File(directory, "MemeOrganizer.apk")
-        try {
-            val connection = openConnection(release.url)
+        notifier.track(UpdateKind.App, release.tag) {
+            if (!isOnline()) throw AppUpdateOfflineException()
+            val directory = File(context.cacheDir, "app_update").apply { check(mkdirs() || isDirectory) }
+            val temp = File(directory, "download.tmp")
+            val apk = File(directory, "MemeOrganizer.apk")
             try {
-                check(connection.responseCode in 200..299) { "Cannot download app release" }
-                val digest = MessageDigest.getInstance("SHA-256")
-                var downloaded = 0L
-                var lastReported = 0L
-                connection.inputStream.use { input ->
-                    temp.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            downloaded += count
-                            check(downloaded <= release.size && downloaded <= MAX_APK_BYTES)
-                            digest.update(buffer, 0, count)
-                            output.write(buffer, 0, count)
-                            if (downloaded - lastReported >= 256 * 1024 || downloaded == release.size) {
-                                progress(downloaded, release.size)
-                                lastReported = downloaded
+                val connection = openConnection(release.url)
+                try {
+                    check(connection.responseCode in 200..299) { "Cannot download app release" }
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    var downloaded = 0L
+                    var lastReported = 0L
+                    connection.inputStream.use { input ->
+                        temp.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                downloaded += count
+                                check(downloaded <= release.size && downloaded <= MAX_APK_BYTES)
+                                digest.update(buffer, 0, count)
+                                output.write(buffer, 0, count)
+                                if (downloaded - lastReported >= 256 * 1024 || downloaded == release.size) {
+                                    progress(downloaded, release.size)
+                                    runCatching { notifier.progress(UpdateKind.App, downloaded, release.size) }
+                                    lastReported = downloaded
+                                }
                             }
                         }
                     }
+                    check(downloaded == release.size) { "Incomplete APK download" }
+                    val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                    check(release.sha256 == null || hash.equals(release.sha256, ignoreCase = true))
+                } finally {
+                    connection.disconnect()
                 }
-                check(downloaded == release.size) { "Incomplete APK download" }
-                val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                check(release.sha256 == null || hash.equals(release.sha256, ignoreCase = true))
+                validateApk(temp, release.versionCode)
+                check(!apk.exists() || apk.delete())
+                check(temp.renameTo(apk))
+                apk
             } finally {
-                connection.disconnect()
+                temp.delete()
             }
-            validateApk(temp, release.versionCode)
-            check(!apk.exists() || apk.delete())
-            check(temp.renameTo(apk))
-            apk
-        } finally {
-            temp.delete()
         }
     }
 

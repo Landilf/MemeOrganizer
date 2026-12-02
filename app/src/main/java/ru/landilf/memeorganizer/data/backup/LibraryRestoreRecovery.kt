@@ -1,0 +1,60 @@
+package ru.landilf.memeorganizer.data.backup
+
+import android.content.Context
+import android.util.AtomicFile
+import androidx.sqlite.db.SupportSQLiteDatabase
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/** Coordinates the filesystem swap with a marker committed in the library transaction. */
+internal class LibraryRestoreRecovery(context: Context) {
+    private val files = context.filesDir
+    private val media = File(files, "memes")
+    private val previous = File(files, ".memes-before-restore")
+    private val journal = AtomicFile(File(files, ".library-restore.json"))
+
+    fun begin(hadPrevious: Boolean): String {
+        check(!journal.baseFile.exists() && !previous.exists()) { "A previous restore needs recovery" }
+        val id = UUID.randomUUID().toString()
+        val data = JSONObject().put("id", id).put("had_previous", hadPrevious).toString()
+        val output = journal.startWrite()
+        try {
+            output.write(data.toByteArray(Charsets.UTF_8))
+            journal.finishWrite(output)
+        } catch (error: Exception) {
+            journal.failWrite(output)
+            throw error
+        }
+        return id
+    }
+
+    fun movePrevious() {
+        check(media.renameTo(previous)) { "Cannot prepare current library for restore" }
+    }
+
+    fun markCommitted(db: SupportSQLiteDatabase, id: String) {
+        db.execSQL("INSERT OR REPLACE INTO library_restore_marker (id, token) VALUES (1, ?)", arrayOf(id))
+    }
+
+    fun recover(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS library_restore_marker (id INTEGER PRIMARY KEY NOT NULL, token TEXT NOT NULL)")
+        if (!journal.baseFile.exists() && !File(journal.baseFile.path + ".bak").exists()) return
+        val record = journal.openRead().bufferedReader().use { JSONObject(it.readText()) }
+        val id = record.getString("id")
+        val hadPrevious = record.getBoolean("had_previous")
+        val committed = db.query("SELECT token FROM library_restore_marker WHERE id = 1").use {
+            it.moveToFirst() && it.getString(0) == id
+        }
+        if (committed) {
+            check(media.isDirectory) { "Restored media directory is missing" }
+            check(!previous.exists() || previous.deleteRecursively()) { "Cannot remove previous library" }
+        } else if (hadPrevious && previous.exists()) {
+            check(!media.exists() || media.deleteRecursively()) { "Cannot remove interrupted restore" }
+            check(previous.renameTo(media)) { "Cannot recover previous library" }
+        } else if (!hadPrevious) {
+            check(!media.exists() || media.deleteRecursively()) { "Cannot remove interrupted restore" }
+        }
+        journal.delete()
+    }
+}

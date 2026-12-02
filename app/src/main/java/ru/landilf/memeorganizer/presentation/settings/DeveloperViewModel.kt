@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,15 +64,18 @@ enum class DebugExportStatus {
     SimulatedIndexingFailureError
 }
 
-enum class DeveloperModelReleaseNotice { None, Installed, Offline, RateLimited, InsufficientStorage, Incompatible, Error }
+enum class DeveloperModelReleaseNotice { None, Installed, Offline, RateLimited, InsufficientStorage, Incompatible, CompatibilityUnknown, NetworkError, HttpError, Error }
 
 data class DeveloperModelReleaseUiState(
     val visible: Boolean = false,
     val loading: Boolean = false,
+    val checkingCompatibility: Boolean = false,
     val releases: List<ModelRelease> = emptyList(),
     val installedTag: String? = null,
     val selectedRelease: ModelRelease? = null,
     val progress: ModelDownloadProgress? = null,
+    val httpStatus: Int? = null,
+    val errorDetails: String? = null,
     val notice: DeveloperModelReleaseNotice = DeveloperModelReleaseNotice.None
 )
 
@@ -90,6 +95,35 @@ class DeveloperViewModel @Inject constructor(
 ) : ViewModel() {
     private val _status = MutableStateFlow(DebugExportStatus.Idle)
     val status = _status.asStateFlow()
+    private val _testErrorDetails = MutableStateFlow<String?>(null)
+    val testErrorDetails = _testErrorDetails.asStateFlow()
+    private var operationJob: Job? = null
+    private val _cancelling = MutableStateFlow(false)
+    val cancelling = _cancelling.asStateFlow()
+    private var modelInstallJob: Job? = null
+    private var modelSelectionJob: Job? = null
+
+    private fun launchOperation(block: suspend CoroutineScope.() -> Unit) {
+        operationJob = viewModelScope.launch(block = block).also { job ->
+            job.invokeOnCompletion { cause ->
+                if (cause is CancellationException) {
+                    _status.value = DebugExportStatus.Idle
+                    _cancelling.value = false
+                }
+            }
+        }
+    }
+
+    fun cancelOperation() {
+        if (_status.value.isBusy() && !_cancelling.value) {
+            _cancelling.value = true
+            operationJob?.cancel()
+        }
+    }
+
+    fun cancelModelInstall() {
+        modelInstallJob?.cancel()
+    }
     private val _reindexedCount = MutableStateFlow(0)
     val reindexedCount = _reindexedCount.asStateFlow()
     private val _modelReleaseState = MutableStateFlow(DeveloperModelReleaseUiState())
@@ -107,10 +141,14 @@ class DeveloperViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setIndexingParallelism(value) }
     }
 
+    fun setVideoOcrFpsQuarters(value: Int) {
+        viewModelScope.launch { settingsRepository.setVideoOcrFpsQuarters(value) }
+    }
+
     fun export(destination: Uri, includeMedia: Boolean) {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.Exporting
-        viewModelScope.launch {
+        launchOperation {
             try {
                 if (includeMedia) exporter.exportFullBundle(destination) else exporter.exportLogs(
                     destination
@@ -127,12 +165,13 @@ class DeveloperViewModel @Inject constructor(
 
     fun clearStatus() {
         _status.update { DebugExportStatus.Idle }
+        _testErrorDetails.value = null
     }
 
     fun clearLogs() {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.Clearing
-        viewModelScope.launch {
+        launchOperation {
             try {
                 exporter.clearLogs()
                 _status.value = DebugExportStatus.ClearSuccess
@@ -152,7 +191,7 @@ class DeveloperViewModel @Inject constructor(
     private fun reindexAll() {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.Reindexing
-        viewModelScope.launch {
+        launchOperation {
             try {
                 val result = searchRepository.reindexAll()
                 _reindexedCount.value = result.indexedCount
@@ -174,13 +213,14 @@ class DeveloperViewModel @Inject constructor(
 
     fun runFusionSmokeTest() {
         if (_status.value.isBusy()) return
+        _testErrorDetails.value = null
         _status.value = DebugExportStatus.TestingFusion
-        viewModelScope.launch {
+        launchOperation {
             try {
                 val modelPackage = modelInstaller.activePackage()
                 if (modelPackage == null) {
                     _status.value = DebugExportStatus.FusionTestUnavailable
-                    return@launch
+                    return@launchOperation
                 }
                 _status.value = when (val result = fusionSmokeTestRunner.run(modelPackage)) {
                     is FusionSmokeTestResult.Passed -> {
@@ -194,6 +234,7 @@ class DeveloperViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "fusion.smoke_test.failed" }
+                _testErrorDetails.value = android.util.Log.getStackTraceString(error)
                 _status.value = DebugExportStatus.FusionTestError
             }
         }
@@ -201,8 +242,9 @@ class DeveloperViewModel @Inject constructor(
 
     fun runOcrSmokeTest() {
         if (_status.value.isBusy()) return
+        _testErrorDetails.value = null
         _status.value = DebugExportStatus.TestingOcr
-        viewModelScope.launch {
+        launchOperation {
             try {
                 val modelPackage = modelInstaller.activePackage()
                 _status.value = when {
@@ -213,6 +255,7 @@ class DeveloperViewModel @Inject constructor(
             } catch (error: CancellationException) { throw error
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "ocr.smoke_test.failed" }
+                _testErrorDetails.value = android.util.Log.getStackTraceString(error)
                 _status.value = DebugExportStatus.OcrTestError
             }
         }
@@ -220,8 +263,9 @@ class DeveloperViewModel @Inject constructor(
 
     fun runAsrSmokeTest() {
         if (_status.value.isBusy()) return
+        _testErrorDetails.value = null
         _status.value = DebugExportStatus.TestingAsr
-        viewModelScope.launch {
+        launchOperation {
             try {
                 val modelPackage = modelInstaller.activePackage()
                 _status.value = when {
@@ -236,6 +280,7 @@ class DeveloperViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "asr.smoke_test.failed" }
+                _testErrorDetails.value = android.util.Log.getStackTraceString(error)
                 _status.value = DebugExportStatus.AsrTestError
             }
         }
@@ -246,7 +291,7 @@ class DeveloperViewModel @Inject constructor(
             _modelReleaseState.value.progress != null
         ) return
         _modelReleaseState.value = DeveloperModelReleaseUiState(visible = true, loading = true)
-        viewModelScope.launch {
+        modelSelectionJob = viewModelScope.launch {
             try {
                 val installedTag = modelInstaller.activePackage()?.releaseTag
                 val releases = modelUpdater.availableReleases()
@@ -275,7 +320,30 @@ class DeveloperViewModel @Inject constructor(
     }
 
     fun selectModelRelease(release: ModelRelease) {
-        _modelReleaseState.update { it.copy(selectedRelease = release) }
+        if (_modelReleaseState.value.loading || _modelReleaseState.value.progress != null) return
+        _modelReleaseState.update { it.copy(loading = true, checkingCompatibility = true, notice = DeveloperModelReleaseNotice.None, errorDetails = null) }
+        modelSelectionJob = viewModelScope.launch {
+            try {
+                val checkedRelease = modelUpdater.checkReleaseCompatibility(release)
+                _modelReleaseState.update { it.copy(loading = false, checkingCompatibility = false, selectedRelease = checkedRelease) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: ModelUpdateOfflineException) {
+                _modelReleaseState.update { it.copy(loading = false, checkingCompatibility = false, notice = DeveloperModelReleaseNotice.Offline) }
+            } catch (_: ru.landilf.memeorganizer.data.ml.IncompatibleModelException) {
+                _modelReleaseState.update { it.copy(loading = false, checkingCompatibility = false, notice = DeveloperModelReleaseNotice.Incompatible) }
+            } catch (_: ru.landilf.memeorganizer.data.ml.MissingModelCompatibilityException) {
+                _modelReleaseState.update { it.copy(loading = false, checkingCompatibility = false, notice = DeveloperModelReleaseNotice.CompatibilityUnknown) }
+            } catch (error: Exception) {
+                AppLogger.mlError(error) { "developer.model_releases.compatibility.failed" }
+                _modelReleaseState.update {
+                    it.copy(loading = false, checkingCompatibility = false,
+                        notice = if (error is ru.landilf.memeorganizer.data.update.GitHubHttpException && error.rateLimited) {
+                            DeveloperModelReleaseNotice.RateLimited
+                        } else DeveloperModelReleaseNotice.Error)
+                }
+            }
+        }
     }
 
     fun dismissModelReleaseSelection() {
@@ -284,8 +352,9 @@ class DeveloperViewModel @Inject constructor(
 
     fun dismissModelReleasePicker() {
         if (_modelReleaseState.value.progress != null) return
+        modelSelectionJob?.cancel()
         _modelReleaseState.update {
-            it.copy(visible = false, selectedRelease = null, releases = emptyList(), notice = DeveloperModelReleaseNotice.None)
+            it.copy(visible = false, loading = false, checkingCompatibility = false, selectedRelease = null, releases = emptyList(), notice = DeveloperModelReleaseNotice.None, errorDetails = null)
         }
     }
 
@@ -296,10 +365,11 @@ class DeveloperViewModel @Inject constructor(
             it.copy(
                 selectedRelease = null,
                 progress = ModelDownloadProgress.Downloading(0, release.archiveSizeBytes),
+                errorDetails = null,
                 notice = DeveloperModelReleaseNotice.None
             )
         }
-        viewModelScope.launch {
+        modelInstallJob = viewModelScope.launch {
             try {
                 modelUpdater.downloadAndInstall(release) { progress ->
                     _modelReleaseState.update { it.copy(progress = progress) }
@@ -318,25 +388,31 @@ class DeveloperViewModel @Inject constructor(
                     notice = DeveloperModelReleaseNotice.Installed
                 )
             } catch (error: CancellationException) {
+                _modelReleaseState.value = DeveloperModelReleaseUiState()
                 throw error
-            } catch (_: ModelUpdateOfflineException) {
+            } catch (error: ModelUpdateOfflineException) {
                 _modelReleaseState.update {
-                    it.copy(visible = true, progress = null, notice = DeveloperModelReleaseNotice.Offline)
+                    it.copy(visible = true, progress = null, notice = DeveloperModelReleaseNotice.Offline, errorDetails = error.stackTraceToString())
                 }
             } catch (error: InsufficientModelStorageException) {
                 AppLogger.mlError(error) { "developer.model_releases.install.storage_insufficient" }
                 _modelReleaseState.update {
-                    it.copy(visible = true, progress = null, notice = DeveloperModelReleaseNotice.InsufficientStorage)
+                    it.copy(visible = true, progress = null, notice = DeveloperModelReleaseNotice.InsufficientStorage, errorDetails = error.stackTraceToString())
                 }
             } catch (error: ru.landilf.memeorganizer.data.ml.IncompatibleModelException) {
                 AppLogger.mlError(error) { "developer.model_releases.install.incompatible" }
                 _modelReleaseState.update {
-                    it.copy(visible = true, progress = null, notice = DeveloperModelReleaseNotice.Incompatible)
+                    it.copy(visible = true, progress = null, notice = DeveloperModelReleaseNotice.Incompatible, errorDetails = error.stackTraceToString())
                 }
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "developer.model_releases.install.failed" }
+                val notice = when (error) {
+                    is ru.landilf.memeorganizer.data.ml.ModelDownloadNetworkException -> DeveloperModelReleaseNotice.NetworkError
+                    is ru.landilf.memeorganizer.data.update.GitHubHttpException -> if (error.rateLimited) DeveloperModelReleaseNotice.RateLimited else DeveloperModelReleaseNotice.HttpError
+                    else -> DeveloperModelReleaseNotice.Error
+                }
                 _modelReleaseState.update {
-                    it.copy(visible = true, progress = null, notice = DeveloperModelReleaseNotice.Error)
+                    it.copy(visible = true, progress = null, notice = notice, httpStatus = (error as? ru.landilf.memeorganizer.data.update.GitHubHttpException)?.statusCode, errorDetails = error.stackTraceToString())
                 }
             }
         }
@@ -345,7 +421,7 @@ class DeveloperViewModel @Inject constructor(
     fun simulateIndexingFailure(memeId: Long) {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.SimulatingIndexingFailure
-        viewModelScope.launch {
+        launchOperation {
             try {
                 mediaIndexingRepository.simulateFailureForDebug(memeId)
                 _status.value = DebugExportStatus.SimulatedIndexingFailure

@@ -22,7 +22,8 @@ class AsrMediaProcessor @Inject constructor(
     suspend fun process(
         meme: MemeEntity,
         modelPackage: TextModelPackage,
-        metrics: AsrIndexingMetrics = AsrIndexingMetrics(runtimeAvailable = false)
+        metrics: AsrIndexingMetrics = AsrIndexingMetrics(runtimeAvailable = false),
+        onStageChanged: (IndexingStage) -> Unit = {}
     ): AsrIndexingMetrics? {
         if (!meme.mimeType.startsWith(VIDEO_MIME_PREFIX)) return null
         val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
@@ -41,7 +42,9 @@ class AsrMediaProcessor @Inject constructor(
         val chunks = mutableListOf<ExtractedTextChunkEntity>()
         var inferenceMs = 0L
         try {
+            onStageChanged(IndexingStage.ExtractingAudio)
             val extraction = VideoAudioChunkExtractor().extract(file) { audioChunk ->
+                onStageChanged(IndexingStage.RecognizingSpeech)
                 val inferenceStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
                 val text = try {
                     engine.transcribe(audioChunk.samples)
@@ -62,6 +65,7 @@ class AsrMediaProcessor @Inject constructor(
                     metrics.textChunkCount++
                     metrics.textCharacterCount += text.length
                 }
+                onStageChanged(IndexingStage.ExtractingAudio)
             }
             metrics.audioTrackFound = extraction.audioTrackFound
             metrics.audioDecodeMs = extraction.decodeMs

@@ -6,6 +6,7 @@ import androidx.room.withTransaction
 import androidx.documentfile.provider.DocumentFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,6 +27,8 @@ import ru.landilf.memeorganizer.domain.model.backup.LibraryRestoreSummary
 import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.domain.model.meme.MemeTextRules
 import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
+import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
+import ru.landilf.memeorganizer.core.logging.AppLogger
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -41,9 +44,11 @@ class LibraryBackupRepositoryImpl @Inject constructor(
     private val database: AppDatabase,
     private val memeDao: MemeDao,
     private val tagDao: TagDao,
-    private val albumDao: AlbumDao
+    private val albumDao: AlbumDao,
+    private val thumbnailRepository: MemeThumbnailRepository
 ) : LibraryBackupRepository {
     private val automaticBackupMutex = Mutex()
+    private val restoreMutex = Mutex()
 
     override suspend fun create(destination: Uri): LibraryBackupSummary = withContext(Dispatchers.IO) {
         val snapshot = database.withTransaction { createSnapshot() }
@@ -138,20 +143,31 @@ class LibraryBackupRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun restore(source: Uri): LibraryRestoreSummary = withContext(Dispatchers.IO) {
-        val archive = copyArchiveToCache(source)
-        val stagingRoot = File(context.filesDir, ".restore-${UUID.randomUUID()}")
-        try {
-            ZipFile(archive).use { zip ->
-                val snapshot = readSnapshot(zip)
-                val candidateMediaDirectory = File(stagingRoot, "memes")
-                extractMedia(zip, snapshot, candidateMediaDirectory)
-                replaceLibrary(snapshot, candidateMediaDirectory)
-                LibraryRestoreSummary(snapshot.memes.size, snapshot.albums.size)
+    override suspend fun restore(source: Uri): LibraryRestoreSummary = restoreMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val archive = copyArchiveToCache(source)
+            val stagingRoot = File(context.filesDir, ".restore-${UUID.randomUUID()}")
+            try {
+                ZipFile(archive).use { zip ->
+                    val snapshot = readSnapshot(zip).let { backup ->
+                        backup.copy(memes = backup.memes.map { it.copy(storedFileName = UUID.randomUUID().toString()) })
+                    }
+                    val candidateMediaDirectory = File(stagingRoot, "memes")
+                    extractMedia(zip, snapshot, candidateMediaDirectory)
+                    withContext(NonCancellable) {
+                        replaceLibrary(snapshot, candidateMediaDirectory)
+                        try {
+                            thumbnailRepository.scheduleAfterRestore()
+                        } catch (error: Exception) {
+                            AppLogger.app { "backup.restore.thumbnail_schedule_failed type=${error.javaClass.simpleName}" }
+                        }
+                    }
+                    LibraryRestoreSummary(snapshot.memes.size, snapshot.albums.size)
+                }
+            } finally {
+                archive.delete()
+                stagingRoot.deleteRecursively()
             }
-        } finally {
-            archive.delete()
-            stagingRoot.deleteRecursively()
         }
     }
 
@@ -251,16 +267,14 @@ class LibraryBackupRepositoryImpl @Inject constructor(
         snapshot: LibraryBackupSnapshot,
         candidateMediaDirectory: File
     ) {
-        val previousDirectory = File(context.filesDir, ".memes-before-restore-${UUID.randomUUID()}")
+        val recovery = LibraryRestoreRecovery(context)
+        val sqlite = database.openHelper.writableDatabase
+        recovery.recover(sqlite)
         val hadPreviousDirectory = mediaDirectory.exists()
-        if (hadPreviousDirectory && !mediaDirectory.renameTo(previousDirectory)) {
-            error("Cannot prepare current library for restore")
-        }
-        if (!candidateMediaDirectory.renameTo(mediaDirectory)) {
-            if (hadPreviousDirectory) previousDirectory.renameTo(mediaDirectory)
-            error("Cannot activate restored media")
-        }
+        val restoreId = recovery.begin(hadPreviousDirectory)
         try {
+            if (hadPreviousDirectory) recovery.movePrevious()
+            check(candidateMediaDirectory.renameTo(mediaDirectory)) { "Cannot activate restored media" }
             database.withTransaction {
                 albumDao.deleteAll()
                 memeDao.deleteAll()
@@ -308,15 +322,17 @@ class LibraryBackupRepositoryImpl @Inject constructor(
                         }
                     )
                 }
+                recovery.markCommitted(sqlite, restoreId)
             }
         } catch (error: Exception) {
-            val failedDirectory = File(context.filesDir, ".memes-failed-restore-${UUID.randomUUID()}")
-            if (mediaDirectory.exists()) mediaDirectory.renameTo(failedDirectory)
-            if (hadPreviousDirectory) previousDirectory.renameTo(mediaDirectory)
-            failedDirectory.deleteRecursively()
+            try {
+                recovery.recover(sqlite)
+            } catch (recoveryError: Exception) {
+                error.addSuppressed(recoveryError)
+            }
             throw error
         }
-        previousDirectory.deleteRecursively()
+        recovery.recover(sqlite)
     }
 
     private fun LibraryBackupSnapshot.toJson(): JSONObject = JSONObject()

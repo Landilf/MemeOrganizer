@@ -37,6 +37,7 @@ class MemeDetailsRepositoryImplTest {
             LightLogStore(context, database.lightLogDao()),
             object : MemeThumbnailRepository {
                 override suspend fun scheduleMissing() = Unit
+                override suspend fun scheduleAfterRestore() = Unit
                 override suspend fun delete(storedFileName: String) = Unit
             }
         )

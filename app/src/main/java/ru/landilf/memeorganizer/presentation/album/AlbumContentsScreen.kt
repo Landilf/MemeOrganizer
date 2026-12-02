@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.album
 
+import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -14,16 +15,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.NavigationBar
+import ru.landilf.memeorganizer.presentation.common.SelectionAction
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -57,6 +61,8 @@ import java.io.File
 fun AlbumContentsScreen(
     title: String,
     memes: List<Meme>,
+    gridState: LazyGridState = rememberLazyGridState(),
+    selectionResetVersion: Int = 0,
     loading: Boolean = false,
     indexingStatuses: Map<Long, MediaIndexingStatus>,
     onBack: () -> Unit,
@@ -71,6 +77,7 @@ fun AlbumContentsScreen(
     val context = LocalContext.current
     val supportsSelection = onRemoveMemes != null || onProcessSelected != null
     var selected by remember { mutableStateOf(setOf<Long>()) }
+    LaunchedEffect(selectionResetVersion) { selected = emptySet() }
     BackHandler(enabled = supportsSelection && selected.isNotEmpty()) { selected = emptySet() }
     BackHandler(enabled = !supportsSelection || selected.isEmpty(), onBack = onBack)
     Scaffold(
@@ -127,16 +134,11 @@ fun AlbumContentsScreen(
         },
         bottomBar = {
             if (onRemoveMemes != null && selected.isNotEmpty()) {
-                BottomAppBar {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(onClick = {
-                            onRemoveMemes(selected)
-                            selected = emptySet()
-                        }) {
-                            Icon(Icons.Default.Delete, null)
-                            Text(stringResource(R.string.albums_remove_memes))
-                        }
-                    }
+                NavigationBar {
+                    SelectionAction(stringResource(R.string.albums_remove_memes), Icons.Default.Delete, onClick = {
+                        onRemoveMemes(selected)
+                        selected = emptySet()
+                    })
                 }
             }
         }
@@ -157,6 +159,7 @@ fun AlbumContentsScreen(
         } else {
             LazyVerticalGrid(
                 modifier = Modifier.fillMaxSize().padding(padding),
+                state = gridState,
                 columns = GridCells.Fixed(3),
                 contentPadding = PaddingValues(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),

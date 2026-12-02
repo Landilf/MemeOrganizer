@@ -12,11 +12,15 @@ import ru.landilf.memeorganizer.R
 fun ConfirmationDialog(
     @StringRes title: Int,
     @StringRes message: Int,
+    @StringRes confirmLabel: Int,
+    @StringRes dismissLabel: Int = R.string.cancel_button,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) = ConfirmationDialog(
     title = { Text(stringResource(title)) },
     message = { Text(stringResource(message)) },
+    confirmLabel = confirmLabel,
+    dismissLabel = dismissLabel,
     onConfirm = onConfirm,
     onDismiss = onDismiss
 )
@@ -25,6 +29,8 @@ fun ConfirmationDialog(
 fun ConfirmationDialog(
     title: @Composable () -> Unit,
     message: @Composable () -> Unit,
+    @StringRes confirmLabel: Int,
+    @StringRes dismissLabel: Int = R.string.cancel_button,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -33,13 +39,13 @@ fun ConfirmationDialog(
         title = title,
         text = message,
         dismissButton = {
-            TextButton(onClick = onConfirm) {
-                Text(stringResource(R.string.yes_button))
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(dismissLabel))
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.no_button))
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(confirmLabel))
             }
         }
     )

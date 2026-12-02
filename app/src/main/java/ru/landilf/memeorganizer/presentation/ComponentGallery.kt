@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation
 
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.AppSwitch
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.widget.Toast
@@ -17,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.presentation.theme.MemeOrganizerTheme
+import ru.landilf.memeorganizer.presentation.theme.ThemeTransition
+import ru.landilf.memeorganizer.presentation.theme.rememberThemeTransitionState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,7 +35,9 @@ fun ComponentGallery(
     var selected by rememberSaveable { mutableStateOf(true) }
     var tagTapCount by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val transition = rememberThemeTransitionState()
     MemeOrganizerTheme(darkTheme = dark) {
+        ThemeTransition(transition, dark) {
         Scaffold(topBar = {
             TopAppBar(title = {}, navigationIcon = {
                 IconButton(onClick = onBack) {
@@ -53,7 +58,9 @@ fun ComponentGallery(
                         stringResource(R.string.theme_preview_dark_theme),
                         modifier = Modifier.weight(1f)
                     )
-                    AppSwitch(checked = dark, onCheckedChange = { dark = it })
+                    AppSwitch(checked = dark, onCheckedChange = { target ->
+                        transition.change(dark, target) { dark = target }
+                    })
                 }
                 Text(
                     stringResource(R.string.theme_preview_title),
@@ -103,6 +110,7 @@ fun ComponentGallery(
                 }
                 LinearProgressIndicator(progress = { 0.6f }, modifier = Modifier.fillMaxWidth())
             }
+        }
         }
     }
 }

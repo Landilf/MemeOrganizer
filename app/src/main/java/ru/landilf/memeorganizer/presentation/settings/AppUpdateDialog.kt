@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.content.Intent
 import android.net.Uri
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,6 +67,7 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
         val message = when (state.notice) {
             AppUpdateNotice.Offline -> R.string.settings_model_update_offline
             AppUpdateNotice.Incompatible -> R.string.settings_app_update_incompatible
+            AppUpdateNotice.PermissionDenied -> R.string.settings_app_update_permission_denied
             else -> R.string.settings_app_update_error
         }
         AlertDialog(
@@ -86,6 +87,7 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
         ConfirmationDialog(
             title = R.string.app_update_permission_title,
             message = R.string.app_update_permission_message,
+            confirmLabel = R.string.dialog_open_settings,
             onConfirm = {
                 permissionDialog = false
                 try {
@@ -105,12 +107,13 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
     }
 
     state.downloadProgress?.let { progress ->
+        var cancelling by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = {},
             title = { Text(stringResource(R.string.app_update_progress_title)) },
             text = {
                 Column {
-                    Text(stringResource(R.string.app_update_downloading))
+                    Text(stringResource(if (cancelling) R.string.operation_cancelling else R.string.app_update_downloading))
                     LinearProgressIndicator(
                         progress = { progress },
                         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.section)
@@ -118,7 +121,11 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
                     Text(stringResource(R.string.model_update_progress_percent, (progress * 100).toInt()))
                 }
             },
-            confirmButton = {}
+            confirmButton = {
+                TextButton(onClick = { cancelling = true; viewModel.cancelDownload() }, enabled = !cancelling) {
+                    Text(stringResource(R.string.cancel_button))
+                }
+            }
         )
         return
     }
@@ -128,6 +135,7 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
         message = {
             Text(stringResource(R.string.app_update_available_message, release.tag, release.size / (1024f * 1024f)))
         },
+        confirmLabel = R.string.dialog_download,
         onConfirm = { viewModel.download(release) },
         onDismiss = { viewModel.postpone(release) }
     )

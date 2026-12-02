@@ -45,6 +45,7 @@ class AppSettingsRepositoryImpl @Inject constructor(
                 ?: UpdateCheckPeriod.Weekly,
             developerModeEnabled = values[DEVELOPER_MODE_ENABLED] ?: false,
             indexingParallelism = (values[INDEXING_PARALLELISM] ?: 3).coerceIn(1, 7),
+            videoOcrFpsQuarters = (values[VIDEO_OCR_FPS_QUARTERS] ?: 4).coerceIn(1, 10),
             automaticBackupEnabled = values[AUTOMATIC_BACKUP_ENABLED] ?: false,
             automaticBackupPeriod = values[AUTOMATIC_BACKUP_PERIOD_DAYS]
                 ?.let { days -> AutomaticBackupPeriod.entries.firstOrNull { it.days == days.toLong() } }
@@ -96,6 +97,11 @@ class AppSettingsRepositoryImpl @Inject constructor(
         context.appSettingsDataStore.edit { it[INDEXING_PARALLELISM] = value }
     }
 
+    override suspend fun setVideoOcrFpsQuarters(value: Int) {
+        require(value in 1..10)
+        context.appSettingsDataStore.edit { it[VIDEO_OCR_FPS_QUARTERS] = value }
+    }
+
     override suspend fun setAutomaticBackupEnabled(enabled: Boolean) {
         context.appSettingsDataStore.edit { it[AUTOMATIC_BACKUP_ENABLED] = enabled }
     }
@@ -140,6 +146,7 @@ class AppSettingsRepositoryImpl @Inject constructor(
         val UPDATE_CHECK_PERIOD_DAYS = intPreferencesKey("update_check_period_days")
         val DEVELOPER_MODE_ENABLED = booleanPreferencesKey("developer_mode_enabled")
         val INDEXING_PARALLELISM = intPreferencesKey("indexing_parallelism")
+        val VIDEO_OCR_FPS_QUARTERS = intPreferencesKey("video_ocr_fps_quarters")
         val AUTOMATIC_BACKUP_ENABLED = booleanPreferencesKey("automatic_backup_enabled")
         val AUTOMATIC_BACKUP_PERIOD_DAYS = intPreferencesKey("automatic_backup_period_days")
         val AUTOMATIC_BACKUP_DIRECTORY_URI = stringPreferencesKey("automatic_backup_directory_uri")

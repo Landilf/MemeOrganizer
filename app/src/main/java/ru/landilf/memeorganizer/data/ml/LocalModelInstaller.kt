@@ -9,8 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import ru.landilf.memeorganizer.core.logging.AppLogger
+import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
 import java.io.File
 import java.io.InputStream
 import java.io.IOException
@@ -27,22 +30,32 @@ class InsufficientModelStorageException(
 ) : IOException("Insufficient storage for model package")
 
 @Singleton
-class LocalModelInstaller @Inject constructor(@param:ApplicationContext private val context: Context) {
+class LocalModelInstaller @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val queryCache: QueryEmbeddingCache
+) {
+    private val _modelAvailable = MutableStateFlow<Boolean?>(null)
+    val modelAvailable = _modelAvailable.asStateFlow()
     private val directory get() = File(context.filesDir, "models/text")
     private val pointer get() = AtomicFile(File(directory, "active"))
 
     suspend fun activePackage(): TextModelPackage? = withContext(Dispatchers.IO) {
-        if (!pointer.baseFile.isFile) return@withContext null
+        if (!pointer.baseFile.isFile) {
+            _modelAvailable.value = false
+            return@withContext null
+        }
         val id = pointer.readFully().toString(Charsets.UTF_8)
         require(id.matches(Regex("[0-9a-f-]{36}")))
         try {
             TextModelPackage.load(File(directory, id)).also { model ->
+                _modelAvailable.value = true
                 AppLogger.ml {
                     "model.active tag=${model.releaseTag} sha=${model.modelSha256.take(12)} " +
                         "dim=${model.dimension}"
                 }
             }
         } catch (error: Exception) {
+            _modelAvailable.value = false
             AppLogger.ml { "model.active.invalid type=${error.javaClass.simpleName}" }
             null
         }
@@ -51,22 +64,24 @@ class LocalModelInstaller @Inject constructor(@param:ApplicationContext private 
     suspend fun install(uri: Uri): TextModelPackage = withContext(Dispatchers.IO) {
         val input =
             context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot read archive")
-        installArchive(input, expectedArchiveSha256 = null, expectedReleaseTag = null, onArchiveReadFinished = {})
+        installArchive(input, expectedArchiveSha256 = null, expectedReleaseTag = null, expectedCompatibility = null, onArchiveReadFinished = {})
     }
 
     suspend fun installDownloaded(
         input: InputStream,
         expectedArchiveSha256: String,
         expectedReleaseTag: String,
+        expectedCompatibility: ReleaseCompatibility? = null,
         onArchiveReadFinished: () -> Unit
     ): TextModelPackage = withContext(Dispatchers.IO) {
-        installArchive(input, expectedArchiveSha256, expectedReleaseTag, onArchiveReadFinished)
+        installArchive(input, expectedArchiveSha256, expectedReleaseTag, expectedCompatibility, onArchiveReadFinished)
     }
 
     private suspend fun installArchive(
         input: InputStream,
         expectedArchiveSha256: String?,
         expectedReleaseTag: String?,
+        expectedCompatibility: ReleaseCompatibility?,
         onArchiveReadFinished: () -> Unit
     ): TextModelPackage {
         AppLogger.ml { "model.install.start" }
@@ -139,6 +154,13 @@ class LocalModelInstaller @Inject constructor(@param:ApplicationContext private 
             require(expectedReleaseTag == null || model.releaseTag == expectedReleaseTag) {
                 "Model release tag does not match the selected release"
             }
+            val manifest = org.json.JSONObject(File(staged, "preset_manifest.json").readText())
+            expectedCompatibility?.validateManifest(manifest)
+            val embeddedCompatibility = File(staged, "compatibility.json")
+            if (embeddedCompatibility.isFile) {
+                val json = org.json.JSONObject(embeddedCompatibility.readText())
+                ReleaseCompatibility.parse(json, model.releaseTag, json.getString("asset_name")).validateManifest(manifest)
+            }
             currentCoroutineContext().ensureActive()
             val output = pointer.startWrite()
             try {
@@ -147,6 +169,12 @@ class LocalModelInstaller @Inject constructor(@param:ApplicationContext private 
                 pointer.failWrite(output); throw e
             }
             activated = true
+            _modelAvailable.value = true
+            try {
+                queryCache.clear()
+            } catch (error: Exception) {
+                AppLogger.mlError(error) { "model.query_cache.clear_failed" }
+            }
             removeInactivePackages(activeId = id)
             AppLogger.ml {
                 "model.install.done tag=${model.releaseTag} sha=${
@@ -190,6 +218,7 @@ class LocalModelInstaller @Inject constructor(@param:ApplicationContext private 
         val PACKAGE_ROOT = Regex("meme-organizer-(?:text-champion|multimodal-v\\d+)")
         val SUPPORTED_FILES = setOf(
             "preset_manifest.json",
+            "compatibility.json",
             "text_encoder_int8.onnx",
             "smoke_test_pack.json",
             "README.md",

@@ -5,19 +5,25 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Movie
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import ru.landilf.memeorganizer.data.ml.ChronologicalTrackAccumulator
+import ru.landilf.memeorganizer.data.ml.OcrTrackEvent
 import ru.landilf.memeorganizer.data.ml.OcrImageLoader
 import ru.landilf.memeorganizer.data.ml.OnnxOcrEngine
 import ru.landilf.memeorganizer.data.ml.TextModelPackage
 import ru.landilf.memeorganizer.data.storage.dao.ExtractedTextChunkDao
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
+import ru.landilf.memeorganizer.core.media.findVideoDurationMs
 import ru.landilf.memeorganizer.domain.model.ml.ExtractedTextSource
 import ru.landilf.memeorganizer.domain.model.ml.OcrImage
 import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
+import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,7 +32,8 @@ import kotlin.math.roundToInt
 @Singleton
 class OcrMediaProcessor @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val extractedTextChunkDao: ExtractedTextChunkDao
+    private val extractedTextChunkDao: ExtractedTextChunkDao,
+    private val settings: AppSettingsRepository
 ) {
     suspend fun process(meme: MemeEntity, modelPackage: TextModelPackage, profile: OcrProfile): Boolean {
         val video = meme.mimeType.startsWith("video/")
@@ -47,11 +54,15 @@ class OcrMediaProcessor @Inject constructor(
             } ?: return false
             try {
                 val blocks = linkedMapOf<String, Pair<Long?, String>>()
+                val tracking = modelPackage.components["ocr_det"]?.trackAccumulation.takeIf { video }
+                val events = mutableListOf<OcrTrackEvent>()
                 suspend fun processFrame(image: OcrImage, timestampMs: Long?) {
                     currentCoroutineContext().ensureActive()
                     profile.frames++
                     engine.recognize(image).forEach { block ->
-                        blocks.putIfAbsent(block.text.normalizedForDeduplication(), timestampMs to block.text)
+                        if (tracking != null && timestampMs != null) {
+                            events.add(OcrTrackEvent(block.text, timestampMs, block.confidence))
+                        } else blocks.putIfAbsent(block.text.normalizedForDeduplication(), timestampMs to block.text)
                     }
                 }
 
@@ -60,10 +71,14 @@ class OcrMediaProcessor @Inject constructor(
                     meme.mimeType == "image/gif" -> processGifFrames(file, yolo, ::processFrame)
                     else -> processFrame(OcrImageLoader.load(file), null)
                 }
-                profile.textBlocks = blocks.size
+                val output = if (tracking != null) {
+                    ChronologicalTrackAccumulator(tracking.windowMs, tracking.fuzzyThreshold).assemble(events)
+                        .map { it.timestampMs to it.text }
+                } else blocks.values.toList()
+                profile.textBlocks = output.size
                 extractedTextChunkDao.deleteForMemeAndSource(meme.id, ExtractedTextSource.Ocr.storageValue)
-                if (blocks.isNotEmpty()) extractedTextChunkDao.insertAll(
-                    blocks.values.map { (timestampMs, text) ->
+                if (output.isNotEmpty()) extractedTextChunkDao.insertAll(
+                    output.map { (timestampMs, text) ->
                         ExtractedTextChunkEntity(
                             memeId = meme.id,
                             source = ExtractedTextSource.Ocr.storageValue,
@@ -88,7 +103,9 @@ class OcrMediaProcessor @Inject constructor(
         try {
             retriever.setDataSource(file.absolutePath)
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull()?.takeIf { it > 0 } ?: error("Cannot determine video duration")
+                ?.toLongOrNull()?.takeIf { it > 0 }
+                ?: findVideoDurationMs(context, Uri.fromFile(file))
+                ?: error("Cannot determine video duration")
             val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
             val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
             val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull()
@@ -96,7 +113,8 @@ class OcrMediaProcessor @Inject constructor(
             val target = if (width != null && height != null && width > 0 && height > 0) {
                 scaledSize(if (rotated) height else width, if (rotated) width else height)
             } else null
-            for (timestampMs in animatedFrameTimestamps(durationMs)) {
+            val fpsQuarters = settings.observeSettings().first().videoOcrFpsQuarters
+            for (timestampMs in videoFrameTimestamps(durationMs, fpsQuarters)) {
                 currentCoroutineContext().ensureActive()
                 val timeUs = timestampMs * 1_000L
                 val bitmap = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && target != null) {
@@ -173,9 +191,18 @@ class OcrMediaProcessor @Inject constructor(
 
 }
 
-internal fun animatedFrameTimestamps(durationMs: Long): Sequence<Long> {
+internal fun animatedFrameTimestamps(durationMs: Long, intervalMs: Long = 500L): Sequence<Long> {
     require(durationMs > 0)
+    require(intervalMs > 0)
     return generateSequence(0L) { previous ->
-        if (durationMs - previous > 500L) previous + 500L else null
+        if (durationMs - previous > intervalMs) previous + intervalMs else null
     }
+}
+
+internal fun videoFrameTimestamps(durationMs: Long, fpsQuarters: Int): Sequence<Long> {
+    require(durationMs > 0)
+    require(fpsQuarters in 1..10)
+    return generateSequence(0L) { it + 1 }
+        .map { index -> index * 4_000L / fpsQuarters }
+        .takeWhile { it < durationMs }
 }

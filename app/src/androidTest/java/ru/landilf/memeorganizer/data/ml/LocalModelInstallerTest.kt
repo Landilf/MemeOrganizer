@@ -15,6 +15,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.GZIPOutputStream
+import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
 
 @RunWith(AndroidJUnit4::class)
 class LocalModelInstallerTest {
@@ -25,7 +26,7 @@ class LocalModelInstallerTest {
         val context = object : android.content.ContextWrapper(base) {
             override fun getFilesDir() = testDir
         }
-        val installer = LocalModelInstaller(context)
+        val installer = LocalModelInstaller(context, QueryEmbeddingCache(context))
         val hash = MessageDigest.getInstance("SHA-256").digest("model".toByteArray())
             .joinToString("") { "%02x".format(it) }
         val manifest =

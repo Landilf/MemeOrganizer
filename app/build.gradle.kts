@@ -27,6 +27,16 @@ room {
     schemaDirectory("$projectDir/schemas")
 }
 
+val sharedSherpaAar = rootProject.layout.buildDirectory.file("sherpa-shared/sherpa-shared-2.0.3.aar")
+val buildSharedSherpa by tasks.registering(Exec::class) {
+    description = "Build Sherpa against the app's shared ONNX Runtime"
+    inputs.file(rootProject.file("scripts/build_sherpa_shared.sh"))
+    outputs.file(sharedSherpaAar)
+    workingDir(rootProject.projectDir)
+    environment("SHERPA_BUILD_DIR", rootProject.layout.buildDirectory.dir("sherpa-shared").get().asFile.absolutePath)
+    commandLine("bash", "scripts/build_sherpa_shared.sh")
+}
+
 android {
     namespace = "ru.landilf.memeorganizer"
     compileSdk {
@@ -43,6 +53,10 @@ android {
         versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The shared Sherpa build currently supports these three ABIs.
+        ndk {
+            abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
         externalNativeBuild {
             cmake {
                 arguments += "-DANDROID_STL=c++_shared"
@@ -77,9 +91,7 @@ android {
         buildConfig = true
     }
     packaging {
-        jniLibs {
-            pickFirsts += "lib/**/libonnxruntime.so"
-        }
+        jniLibs.excludes += "lib/x86/**"
     }
     externalNativeBuild {
         cmake {
@@ -96,8 +108,8 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         variant.outputs.forEach { output ->
-            output.versionCode.set(2001000)
-            output.versionName.set("2.1.0-dev")
+            output.versionCode.set(3000000)
+            output.versionName.set("3.0.0-dev")
         }
     }
 }
@@ -127,11 +139,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.onnxruntime.android)
-    implementation(libs.sherpa.onnx) {
-        artifact {
-            type = "aar"
-        }
-    }
+    implementation(files(sharedSherpaAar).builtBy(buildSharedSherpa))
     implementation(libs.commons.compress)
     implementation(libs.djl.tokenizers)
     runtimeOnly(libs.djl.tokenizer.native)

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -20,12 +21,15 @@ import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import javax.inject.Inject
 
-enum class ModelUpdateNotice { None, UpToDate, Offline, RateLimited, Installed, InsufficientStorage, Incompatible, Error }
+enum class ModelUpdateNotice { None, UpToDate, Offline, RateLimited, Installed, InsufficientStorage, Incompatible, NetworkError, HttpError, Error }
 
 data class ModelUpdateUiState(
     val checking: Boolean = false,
     val available: ModelRelease? = null,
     val progress: ModelDownloadProgress? = null,
+    val resultVisible: Boolean = false,
+    val httpStatus: Int? = null,
+    val errorDetails: String? = null,
     val notice: ModelUpdateNotice = ModelUpdateNotice.None
 )
 
@@ -38,6 +42,23 @@ class ModelUpdateViewModel @Inject constructor(
     ViewModel() {
     private val _state = MutableStateFlow(ModelUpdateUiState())
     val state = _state.asStateFlow()
+    private var installJob: Job? = null
+
+    private var checkJob: Job? = null
+
+    fun cancelCheck() {
+        checkJob?.cancel()
+        checkJob = null
+        _state.update { it.copy(checking = false, notice = ModelUpdateNotice.None) }
+    }
+
+    fun cancelDownload() {
+        installJob?.cancel()
+    }
+
+    fun dismissResult() {
+        _state.update { it.copy(resultVisible = false, notice = ModelUpdateNotice.None, errorDetails = null) }
+    }
 
     init {
         viewModelScope.launch {
@@ -50,7 +71,7 @@ class ModelUpdateViewModel @Inject constructor(
     fun checkForUpdates(manual: Boolean = true) {
         if (_state.value.checking || _state.value.progress != null) return
         _state.update { it.copy(checking = true, notice = ModelUpdateNotice.None) }
-        viewModelScope.launch {
+        checkJob = viewModelScope.launch {
             try {
                 val period = settingsRepository.observeSettings().first().updateCheckPeriod
                 when (val result = updater.checkForUpdate(manual, period.days * 24 * 60 * 60 * 1_000)) {
@@ -104,10 +125,10 @@ class ModelUpdateViewModel @Inject constructor(
                 progress = ModelDownloadProgress.Downloading(
                     0,
                     release.archiveSizeBytes
-                ), notice = ModelUpdateNotice.None
+                ), notice = ModelUpdateNotice.None, resultVisible = false, errorDetails = null
             )
         }
-        viewModelScope.launch {
+        installJob = viewModelScope.launch {
             try {
                 updater.downloadAndInstall(release) { progress -> _state.update { it.copy(progress = progress) } }
                 try {
@@ -121,24 +142,31 @@ class ModelUpdateViewModel @Inject constructor(
                     it.copy(
                         available = null,
                         progress = null,
+                        resultVisible = true,
                         notice = ModelUpdateNotice.Installed
                     )
                 }
             } catch (error: CancellationException) {
+                _state.update { it.copy(available = null, progress = null, notice = ModelUpdateNotice.None) }
                 throw error
-            } catch (_: ModelUpdateOfflineException) {
-                _state.update { it.copy(progress = null, notice = ModelUpdateNotice.Offline) }
+            } catch (error: ModelUpdateOfflineException) {
+                _state.update { it.copy(progress = null, resultVisible = true, notice = ModelUpdateNotice.Offline, errorDetails = error.stackTraceToString()) }
             } catch (error: InsufficientModelStorageException) {
                 AppLogger.mlError(error) { "update.install.storage_insufficient" }
                 _state.update {
-                    it.copy(progress = null, notice = ModelUpdateNotice.InsufficientStorage)
+                    it.copy(progress = null, resultVisible = true, notice = ModelUpdateNotice.InsufficientStorage, errorDetails = error.stackTraceToString())
                 }
             } catch (error: ru.landilf.memeorganizer.data.ml.IncompatibleModelException) {
                 AppLogger.mlError(error) { "update.install.incompatible" }
-                _state.update { it.copy(progress = null, notice = ModelUpdateNotice.Incompatible) }
+                _state.update { it.copy(progress = null, resultVisible = true, notice = ModelUpdateNotice.Incompatible, errorDetails = error.stackTraceToString()) }
             } catch (error: Exception) {
                 AppLogger.mlError(error) { "update.install.failed" }
-                _state.update { it.copy(progress = null, notice = ModelUpdateNotice.Error) }
+                val notice = when (error) {
+                    is ru.landilf.memeorganizer.data.ml.ModelDownloadNetworkException -> ModelUpdateNotice.NetworkError
+                    is ru.landilf.memeorganizer.data.update.GitHubHttpException -> if (error.rateLimited) ModelUpdateNotice.RateLimited else ModelUpdateNotice.HttpError
+                    else -> ModelUpdateNotice.Error
+                }
+                _state.update { it.copy(progress = null, resultVisible = true, notice = notice, httpStatus = (error as? ru.landilf.memeorganizer.data.update.GitHubHttpException)?.statusCode, errorDetails = error.stackTraceToString()) }
             }
         }
     }

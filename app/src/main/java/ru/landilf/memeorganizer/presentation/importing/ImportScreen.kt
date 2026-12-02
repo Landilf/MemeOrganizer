@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.importing
 
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -28,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
+import ru.landilf.memeorganizer.presentation.common.SelectionAction
+import androidx.compose.material3.NavigationBar
 import ru.landilf.memeorganizer.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +74,8 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
         ConfirmationDialog(
             title = R.string.import_cancel_confirmation_title,
             message = R.string.import_cancel_confirmation_message,
+            confirmLabel = R.string.dialog_cancel_import,
+            dismissLabel = R.string.dialog_continue,
             onConfirm = {
                 confirmCancel = false
                 viewModel.setSources(emptyList())
@@ -93,6 +98,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                 )
             },
             message = { Text(stringResource(R.string.import_remove_confirmation_message)) },
+            confirmLabel = R.string.dialog_remove,
             onConfirm = {
                 val removed = pendingRemoval.toSet()
                 if (fullScreenSource != null) {
@@ -237,23 +243,11 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
             )
         },
         bottomBar = {
-            if (state.selected.isNotEmpty() && !state.importing) BottomAppBar {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = viewModel::selectAll) {
-                        Icon(
-                            Icons.Default.SelectAll,
-                            null
-                        ); Text(stringResource(R.string.import_select_all))
-                    }
-                    TextButton(onClick = {
-                        pendingRemoval = state.selected.toList()
-                    }) {
-                        Icon(
-                            Icons.Default.Delete,
-                            null
-                        ); Text(stringResource(R.string.import_delete))
-                    }
-                }
+            if (state.selected.isNotEmpty() && !state.importing) NavigationBar {
+                SelectionAction(stringResource(R.string.import_select_all), Icons.Default.SelectAll, onClick = viewModel::selectAll)
+                SelectionAction(stringResource(R.string.import_delete), Icons.Default.Delete, onClick = {
+                    pendingRemoval = state.selected.toList()
+                })
             }
         },
         floatingActionButton = {

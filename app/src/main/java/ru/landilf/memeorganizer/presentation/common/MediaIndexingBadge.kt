@@ -27,6 +27,13 @@ fun MediaIndexingBadge(
     onClick: (() -> Unit)? = null
 ) {
     val appearance = when (status) {
+        null -> IndexingBadgeAppearance(
+            label = R.string.indexing_status_unprocessed,
+            icon = Icons.Default.Schedule,
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+        )
+
         MediaIndexingStatus.Pending -> IndexingBadgeAppearance(
             label = R.string.indexing_status_pending,
             icon = Icons.Default.Schedule,
@@ -55,7 +62,7 @@ fun MediaIndexingBadge(
             contentColor = MaterialTheme.colorScheme.onErrorContainer
         )
 
-        null, MediaIndexingStatus.Done -> null
+        MediaIndexingStatus.Done -> null
     } ?: return
 
     Surface(

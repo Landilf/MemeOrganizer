@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.library
 
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +22,7 @@ import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.domain.model.meme.MemeTextRules
 import ru.landilf.memeorganizer.domain.model.meme.TagSuggestion
+import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -89,22 +91,12 @@ fun MemeDetailsEditorDialog(
             inputError = false
         }
     }
-    if (confirmClose) AlertDialog(
-        onDismissRequest = { confirmClose = false },
-        title = { Text(stringResource(R.string.edit_discard_title)) },
-        text = { Text(stringResource(R.string.edit_discard_message)) },
-        dismissButton = {
-            TextButton(onClick = { confirmClose = false; onClose() }) {
-                Text(
-                    stringResource(R.string.yes_button)
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                confirmClose = false
-            }) { Text(stringResource(R.string.no_button)) }
-        }
+    if (confirmClose) ConfirmationDialog(
+        title = R.string.edit_discard_title,
+        message = R.string.edit_discard_message,
+        confirmLabel = R.string.dialog_discard,
+        onConfirm = { confirmClose = false; onClose() },
+        onDismiss = { confirmClose = false }
     )
     Dialog(onDismissRequest = ::close) {
         Surface(

@@ -115,6 +115,7 @@ fun DeleteMemesConfirmationDialog(
 ) = ConfirmationDialog(
     title = R.string.library_delete_title,
     message = R.string.library_delete_message,
+    confirmLabel = R.string.dialog_delete,
     onConfirm = onConfirm,
     onDismiss = onDismiss
 )

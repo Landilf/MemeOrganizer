@@ -8,6 +8,8 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -37,12 +39,11 @@ internal class VideoAudioChunkExtractor {
             val inputFormat = extractor.getTrackFormat(trackIndex)
             val mimeType = requireNotNull(inputFormat.getString(MediaFormat.KEY_MIME))
             extractor.selectTrack(trackIndex)
-            val configuredDecoder = MediaCodec.createDecoderByType(mimeType).apply {
-                configure(inputFormat, null, null, 0)
-                start()
-                decoderStarted = true
-            }
+            val configuredDecoder = MediaCodec.createDecoderByType(mimeType)
             decoder = configuredDecoder
+            configuredDecoder.configure(inputFormat, null, null, 0)
+            configuredDecoder.start()
+            decoderStarted = true
             decodeTrack(extractor, configuredDecoder, inputFormat) { chunk ->
                 val callbackStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
                 try {
@@ -79,6 +80,7 @@ internal class VideoAudioChunkExtractor {
         var inputEnded = false
         var outputEnded = false
         while (!outputEnded) {
+            currentCoroutineContext().ensureActive()
             if (!inputEnded) {
                 val inputIndex = decoder.dequeueInputBuffer(CODEC_TIMEOUT_US)
                 if (inputIndex >= 0) {

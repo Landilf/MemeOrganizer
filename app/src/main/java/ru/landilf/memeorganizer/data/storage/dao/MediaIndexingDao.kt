@@ -49,16 +49,23 @@ interface MediaIndexingDao {
             runId = NULL,
             processingStartedAtMillis = NULL,
             updatedAtMillis = :updatedAtMillis
-        WHERE runId IN (
+        WHERE status IN (:pendingStatus, :runningStatus) AND runId IN (
             SELECT id FROM media_indexing_runs WHERE finishedAtMillis IS NULL
         )
         """
     )
     suspend fun cancelActiveRuns(
         pendingStatus: String,
+        runningStatus: String,
         reason: String,
         updatedAtMillis: Long
     )
+
+    @Query("UPDATE media_indexing SET status = :running, lastError = NULL, updatedAtMillis = :at, processingStartedAtMillis = :at WHERE memeId = :id AND runId = :runId AND status = :pending")
+    suspend fun startIfPending(id: Long, runId: Long, pending: String, running: String, at: Long): Int
+
+    @Query("UPDATE media_indexing SET status = :status, attemptCount = :attempts, lastError = :error, updatedAtMillis = :at, processingStartedAtMillis = NULL WHERE memeId = :id AND runId = :runId AND status = :running")
+    suspend fun finishIfRunning(id: Long, runId: Long, running: String, status: String, attempts: Int, error: String?, at: Long): Int
 
     @Query("DELETE FROM media_indexing WHERE memeId = :memeId")
     suspend fun deleteByMemeId(memeId: Long)

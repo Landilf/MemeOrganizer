@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,6 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
+import ru.landilf.memeorganizer.presentation.theme.RadioOutline
+
+@Composable
+fun SettingsButtonLabel(text: String) {
+    Text(text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+}
 
 @Composable
 fun SettingsSectionTitle(text: String, modifier: Modifier = Modifier) {
@@ -73,7 +80,12 @@ fun <T> SettingsRadioGroup(
                             shape = CircleShape
                         )
                     )
-                    RadioButton(selected = selected == option, onClick = null, enabled = enabled)
+                    RadioButton(
+                        selected = selected == option,
+                        onClick = null,
+                        enabled = enabled,
+                        colors = RadioButtonDefaults.colors(unselectedColor = RadioOutline)
+                    )
                 }
                 Text(
                     text = label(option),

@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
+import ru.landilf.memeorganizer.core.media.playbackCopyFile
+import ru.landilf.memeorganizer.core.media.preparePlaybackCopy
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
 import ru.landilf.memeorganizer.domain.model.importing.ImportFailure
@@ -93,6 +95,15 @@ class MemeRepositoryImpl @Inject constructor(
                         }
                     }
                     val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (mimeType.equals("video/mp4", ignoreCase = true) && memeDao.findByHash(hash) == null) {
+                        try {
+                            preparePlaybackCopy(context, target)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.w("MemeImport", "Could not prepare video for seeking", e)
+                        }
+                    }
                     val entity = MemeEntity(
                         fileName = fileName, mediaType = mediaType.name,
                         mimeType = mimeType, addedAtMillis = System.currentTimeMillis(),
@@ -120,7 +131,10 @@ class MemeRepositoryImpl @Inject constructor(
                             .any { it.errno == OsConstants.ENOSPC }
                 ImportResult.Failed(if (noSpace) ImportFailure.InsufficientStorage else ImportFailure.StorageError)
             } finally {
-                if (!committed) target.delete()
+                if (!committed) {
+                    target.delete()
+                    playbackCopyFile(context, target).delete()
+                }
             }
         }
 }

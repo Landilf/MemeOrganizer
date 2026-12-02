@@ -25,6 +25,26 @@ class SearchQueryExpansionTest {
         val result = SearchQueryExpansion.expand("кот в капюшоне")
 
         assertEquals("кот в капюшоне", result.value)
-        assertEquals("laughter-v1", result.version)
+        assertEquals("laughter-v2", result.version)
+    }
+
+    @Test
+    fun `normalizes case and surrounding whitespace before expansion`() {
+        assertEquals(SearchQueryExpansion.expand("кот"), SearchQueryExpansion.expand(" КОТ "))
+        assertEquals(
+            SearchQueryExpansion.expand("hahaha смех"),
+            SearchQueryExpansion.expand("  HAHAHA СМЕХ  ")
+        )
+    }
+
+    @Test
+    fun `normalizes case independently of device locale`() {
+        val previous = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr"))
+            assertEquals("image", SearchQueryExpansion.expand(" IMAGE ").value)
+        } finally {
+            java.util.Locale.setDefault(previous)
+        }
     }
 }
