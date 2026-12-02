@@ -14,13 +14,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import ru.landilf.memeorganizer.presentation.AppRoot
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val sharedMediaSources = MutableSharedFlow<List<String>>(replay = 1, extraBufferCapacity = 1)
+    private val openOperationHistory = Channel<Unit>(Channel.BUFFERED)
+    private val operationHistoryRequests = openOperationHistory.receiveAsFlow()
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -28,6 +32,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         publishSharedMedia(intent)
+        publishNotificationIntent(intent)
         var firstFrameReady = false
         val contentView = window.decorView
         contentView.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
@@ -39,7 +44,7 @@ class MainActivity : ComponentActivity() {
             }
         })
         setContent {
-            AppRoot(sharedMediaSources.asSharedFlow()) { firstFrameReady = true }
+            AppRoot(sharedMediaSources.asSharedFlow(), operationHistoryRequests) { firstFrameReady = true }
         }
         if (
             savedInstanceState == null &&
@@ -57,6 +62,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         publishSharedMedia(intent)
+        publishNotificationIntent(intent)
+    }
+
+    private fun publishNotificationIntent(intent: Intent) {
+        if (intent.action == ACTION_OPEN_OPERATION_HISTORY) {
+            intent.action = null
+            openOperationHistory.trySend(Unit)
+        }
     }
 
     private fun publishSharedMedia(intent: Intent) {
@@ -88,4 +101,8 @@ class MainActivity : ComponentActivity() {
     private fun isSupportedMediaType(mimeType: String): Boolean =
         mimeType.startsWith("image/", ignoreCase = true) ||
             mimeType.startsWith("video/", ignoreCase = true)
+
+    companion object {
+        const val ACTION_OPEN_OPERATION_HISTORY = "ru.landilf.memeorganizer.OPEN_OPERATION_HISTORY"
+    }
 }

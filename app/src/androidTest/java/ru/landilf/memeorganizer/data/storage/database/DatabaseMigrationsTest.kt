@@ -87,7 +87,8 @@ class DatabaseMigrationsTest {
                     DatabaseMigrations.MIGRATION_10_11,
                     DatabaseMigrations.MIGRATION_11_12,
                     DatabaseMigrations.MIGRATION_12_13,
-                    DatabaseMigrations.MIGRATION_13_14
+                    DatabaseMigrations.MIGRATION_13_14,
+                    DatabaseMigrations.MIGRATION_14_15
                 )
                 .build()
             try {
@@ -318,6 +319,23 @@ class DatabaseMigrationsTest {
                         while (cursor.moveToNext()) add(cursor.getString(1))
                     }
                     assertTrue("cancelledAtMillis" in names)
+                }
+            }
+    }
+
+    @Test
+    fun migratesVersion14AndPreservesIndexingWithUnknownModelVersion() {
+        helper.createDatabase(databaseName, 14).apply {
+            execSQL("INSERT INTO memes (id, fileName, mediaType, mimeType, addedAtMillis, contentHash, storedFileName, description, isFavorite, usageCount) VALUES (1, 'a', 'Image', 'image/png', 1, 'hash', 'file', '', 0, 0)")
+            execSQL("INSERT INTO media_indexing (memeId, status, attemptCount, updatedAtMillis) VALUES (1, 'partial', 0, 1)")
+            close()
+        }
+        helper.runMigrationsAndValidate(databaseName, 15, true, DatabaseMigrations.MIGRATION_14_15)
+            .use { database ->
+                database.query("SELECT status, modelReleaseTag FROM media_indexing WHERE memeId = 1").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("partial", cursor.getString(0))
+                    assertTrue(cursor.isNull(1))
                 }
             }
     }

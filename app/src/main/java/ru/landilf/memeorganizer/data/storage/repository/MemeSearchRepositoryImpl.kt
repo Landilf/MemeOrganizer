@@ -88,7 +88,9 @@ class MemeSearchRepositoryImpl @Inject constructor(
         withContext(Dispatchers.IO) {
             if (query.isBlank()) return@withContext emptyList()
             val totalStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
+            val packageLoadStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
             val modelPackage = installer.activePackage() ?: return@withContext emptyList()
+            val packageLoadMs = elapsedMs(packageLoadStartedAt)
             val expandedQuery = SearchQueryExpansion.expand(query)
             val databaseStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
             val documents = searchDocuments()
@@ -103,6 +105,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
                 recordEmptySearchImpression(
                     query = query,
                     modelPackage = modelPackage,
+                    packageLoadMs = packageLoadMs,
                     databaseMs = databaseMs,
                     modelMs = null,
                     denseMs = null,
@@ -177,6 +180,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
                 recordEmptySearchImpression(
                     query = query,
                     modelPackage = modelPackage,
+                    packageLoadMs = packageLoadMs,
                     databaseMs = databaseMs,
                     modelMs = encodeMs,
                     denseMs = denseMs,
@@ -254,7 +258,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
                 )
                 .put(
                     "latency_ms",
-                    JSONObject().put("database_search", databaseMs).put(
+                    JSONObject().put("model_package_load", packageLoadMs).put("database_search", databaseMs).put(
                         "model",
                         JSONObject().put("text_encoder", encodeMs ?: JSONObject.NULL)
                             .put("visual_text_encoder", JSONObject.NULL)
@@ -506,6 +510,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
     private suspend fun recordEmptySearchImpression(
         query: String,
         modelPackage: TextModelPackage,
+        packageLoadMs: Long,
         databaseMs: Long,
         modelMs: Long?,
         denseMs: Long?,
@@ -530,6 +535,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
                 .put("relevance_filter", relevanceFilterJson(corpusSize, bm25Threshold))
                 .put(
                     "latency_ms", JSONObject()
+                        .put("model_package_load", packageLoadMs)
                         .put("database_search", databaseMs)
                         .put(
                             "model", JSONObject()

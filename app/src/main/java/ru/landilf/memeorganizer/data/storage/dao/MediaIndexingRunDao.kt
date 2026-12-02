@@ -49,6 +49,20 @@ interface MediaIndexingRunDao {
         finishedAtMillis: Long
     )
 
+    @Query("""
+        UPDATE media_indexing_runs
+        SET totalCount = totalCount - 1,
+            finishedAtMillis = CASE WHEN completedCount + failedCount >= totalCount - 1
+                THEN :at ELSE NULL END,
+            totalPausedDurationMillis = totalPausedDurationMillis + CASE
+                WHEN pausedAtMillis IS NOT NULL AND completedCount + failedCount >= totalCount - 1
+                THEN :at - pausedAtMillis ELSE 0 END,
+            pausedAtMillis = CASE WHEN completedCount + failedCount >= totalCount - 1
+                THEN NULL ELSE pausedAtMillis END
+        WHERE id = :runId AND finishedAtMillis IS NULL AND totalCount > completedCount + failedCount
+    """)
+    suspend fun removePendingItem(runId: Long, at: Long)
+
     @Query(
         "UPDATE media_indexing_runs SET pausedAtMillis = :pausedAtMillis WHERE finishedAtMillis IS NULL AND pausedAtMillis IS NULL"
     )

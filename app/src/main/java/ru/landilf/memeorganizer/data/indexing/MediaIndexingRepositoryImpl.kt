@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.data.indexing
 
 import android.content.Context
+import androidx.room.withTransaction
 import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -9,6 +10,7 @@ import androidx.work.workDataOf
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
@@ -17,6 +19,8 @@ import javax.inject.Singleton
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
 import ru.landilf.memeorganizer.data.storage.dao.MediaIndexingDao
 import ru.landilf.memeorganizer.data.storage.dao.MediaIndexingRunDao
+import ru.landilf.memeorganizer.data.storage.database.AppDatabase
+import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingRunEntity
 import ru.landilf.memeorganizer.core.logging.AppLogger
@@ -35,7 +39,9 @@ class MediaIndexingRepositoryImpl @Inject constructor(
     private val memeDao: MemeDao,
     private val indexingNotifier: IndexingNotifier,
     private val queueController: IndexingQueueController,
-    private val thumbnailRepository: MemeThumbnailRepository
+    private val thumbnailRepository: MemeThumbnailRepository,
+    private val database: AppDatabase,
+    private val modelInstaller: LocalModelInstaller
 ) : MediaIndexingRepository {
     override suspend fun enqueue(memeId: Long) {
         thumbnailRepository.scheduleMissing()
@@ -134,29 +140,38 @@ class MediaIndexingRepositoryImpl @Inject constructor(
     override suspend fun reprocessAll(): Int = scheduleNewRun(memeDao.getAll().map { it.id })
 
     private suspend fun scheduleNewRun(memeIds: List<Long>): Int = withContext(Dispatchers.IO) {
-        val distinctIds = memeIds.distinct()
-        if (distinctIds.isEmpty()) return@withContext 0
+        val requestedIds = memeIds.distinct()
+        if (requestedIds.isEmpty()) return@withContext 0
         val updatedAtMillis = System.currentTimeMillis()
         val queuePaused = queueController.isPaused()
-        val runId = indexingRunDao.insert(
-            MediaIndexingRunEntity(
-                startedAtMillis = updatedAtMillis,
-                totalCount = distinctIds.size,
-                pausedAtMillis = if (queuePaused) updatedAtMillis else null
-            )
-        )
-        distinctIds.forEach { memeId ->
-            indexingDao.upsert(
-                MediaIndexingEntity(
-                    memeId = memeId,
-                    status = MediaIndexingStatus.Pending.storageValue,
-                    attemptCount = 0,
-                    lastError = null,
-                    updatedAtMillis = updatedAtMillis,
-                    runId = runId
+        val scheduled = database.withTransaction {
+            val existingIds = requestedIds.chunked(500)
+                .flatMap { memeDao.getByIds(it) }.map { it.id }.toSet()
+            val distinctIds = requestedIds.filter { it in existingIds }
+            if (distinctIds.isEmpty()) return@withTransaction null
+            val runId = indexingRunDao.insert(
+                MediaIndexingRunEntity(
+                    startedAtMillis = updatedAtMillis,
+                    totalCount = distinctIds.size,
+                    pausedAtMillis = if (queuePaused) updatedAtMillis else null
                 )
             )
-        }
+            distinctIds.forEach { memeId ->
+                indexingDao.upsert(
+                    MediaIndexingEntity(
+                        memeId = memeId,
+                        status = MediaIndexingStatus.Pending.storageValue,
+                        attemptCount = 0,
+                        lastError = null,
+                        updatedAtMillis = updatedAtMillis,
+                        runId = runId
+                    )
+                )
+            }
+            runId to distinctIds
+        } ?: return@withContext 0
+        val (runId, distinctIds) = scheduled
+        AppLogger.ml { "media_indexing.run_scheduled run_id=$runId count=${distinctIds.size} paused=$queuePaused" }
         if (!queuePaused) {
             indexingNotifier.showProgress(completedCount = 0, totalCount = distinctIds.size)
         }
@@ -167,10 +182,10 @@ class MediaIndexingRepositoryImpl @Inject constructor(
     }
 
     override fun observeStatuses(): Flow<Map<Long, MediaIndexingStatus>> =
-        indexingDao.observeAll().map { entries ->
+        combine(indexingDao.observeAll(), modelInstaller.activeReleaseTag) { entries, activeTag ->
             entries.mapNotNull { entry ->
                 MediaIndexingStatus.fromStorageValue(entry.status)?.let { status ->
-                    entry.memeId to status
+                    entry.memeId to displayIndexingStatus(status, entry.modelReleaseTag, activeTag)
                 }
             }.toMap()
         }
@@ -200,6 +215,7 @@ class MediaIndexingRepositoryImpl @Inject constructor(
     override fun observeQueuePaused(): Flow<Boolean> = queueController.paused
 
     private fun enqueueWork(memeId: Long, runId: Long) {
+        AppLogger.ml { "media_indexing.work_enqueue_requested meme_id=$memeId run_id=$runId" }
         WorkManager.getInstance(context).enqueueUniqueWork(
             workName(memeId),
             ExistingWorkPolicy.REPLACE,
@@ -225,4 +241,14 @@ class MediaIndexingRepositoryImpl @Inject constructor(
         private const val DEBUG_FAILURE_REASON = "DebugFailure: simulated by developer"
         private const val BACKOFF_SECONDS = 30L
     }
+}
+
+internal fun displayIndexingStatus(
+    status: MediaIndexingStatus,
+    processedTag: String?,
+    activeTag: String?
+): MediaIndexingStatus {
+    if (status != MediaIndexingStatus.Partial && status != MediaIndexingStatus.Done) return status
+    if (processedTag == null) return MediaIndexingStatus.VersionUnknown
+    return if (activeTag != null && processedTag != activeTag) MediaIndexingStatus.Outdated else status
 }

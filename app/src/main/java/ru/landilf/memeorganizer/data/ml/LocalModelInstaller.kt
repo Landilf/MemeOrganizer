@@ -36,12 +36,15 @@ class LocalModelInstaller @Inject constructor(
 ) {
     private val _modelAvailable = MutableStateFlow<Boolean?>(null)
     val modelAvailable = _modelAvailable.asStateFlow()
+    private val _activeReleaseTag = MutableStateFlow<String?>(null)
+    val activeReleaseTag = _activeReleaseTag.asStateFlow()
     private val directory get() = File(context.filesDir, "models/text")
     private val pointer get() = AtomicFile(File(directory, "active"))
 
     suspend fun activePackage(): TextModelPackage? = withContext(Dispatchers.IO) {
         if (!pointer.baseFile.isFile) {
             _modelAvailable.value = false
+            _activeReleaseTag.value = null
             return@withContext null
         }
         val id = pointer.readFully().toString(Charsets.UTF_8)
@@ -49,6 +52,7 @@ class LocalModelInstaller @Inject constructor(
         try {
             TextModelPackage.load(File(directory, id)).also { model ->
                 _modelAvailable.value = true
+                _activeReleaseTag.value = model.releaseTag
                 AppLogger.ml {
                     "model.active tag=${model.releaseTag} sha=${model.modelSha256.take(12)} " +
                         "dim=${model.dimension}"
@@ -56,6 +60,7 @@ class LocalModelInstaller @Inject constructor(
             }
         } catch (error: Exception) {
             _modelAvailable.value = false
+            _activeReleaseTag.value = null
             AppLogger.ml { "model.active.invalid type=${error.javaClass.simpleName}" }
             null
         }
@@ -170,6 +175,7 @@ class LocalModelInstaller @Inject constructor(
             }
             activated = true
             _modelAvailable.value = true
+            _activeReleaseTag.value = model.releaseTag
             try {
                 queryCache.clear()
             } catch (error: Exception) {

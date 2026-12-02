@@ -65,6 +65,15 @@
     <string name="indexing_status_running">Обрабатывается</string>
     <string name="indexing_status_partial">Текст готов</string>
     <string name="indexing_status_failed">Ошибка</string>
+    <string name="indexing_status_outdated">Обработано другой версией</string>
+    <string name="indexing_status_version_unknown">Версия обработки неизвестна</string>
+    <string name="indexing_status_unprocessed_description">Файл ещё не добавлен в очередь обработки.</string>
+    <string name="indexing_status_pending_description">Файл ожидает обработки в очереди. Очередь может быть приостановлена или ожидать установки модели.</string>
+    <string name="indexing_status_running_description">Файл сейчас обрабатывается.</string>
+    <string name="indexing_status_partial_description">Обработка текста завершена. Распознанного текста может не быть, если модель его не обнаружила.</string>
+    <string name="indexing_status_failed_description">Не удалось обработать файл. Можно попробовать ещё раз.</string>
+    <string name="indexing_status_outdated_description">Файл обработан другой версией модели. Прежние результаты сохранены; при необходимости запусти повторную обработку.</string>
+    <string name="indexing_status_version_unknown_description">Версия модели, которой обработан файл, неизвестна. При необходимости запусти повторную обработку.</string>
     <string name="library_reprocess">Повторить обработку</string>
     <string name="library_process_incomplete_title">Обработать оставшиеся файлы?</string>
     <string name="library_process_incomplete_message">Будут обработаны только ожидающие обработки файлы и файлы с ошибкой в выбранной области: %1$d. Остальные файлы не изменятся.</string>
@@ -106,7 +115,7 @@
     <string name="indexing_cancel_title">Отменить обработку?</string>
     <string name="indexing_cancel_message">Текущий запуск будет остановлен. Незавершённые файлы не будут продолжены автоматически; их можно обработать повторно вручную.</string>
     <string name="indexing_failure_title">Ошибка обработки</string>
-    <string name="indexing_failure_message">Последняя причина: %1$s</string>
+    <string name="indexing_failure_message">Не удалось обработать файл. Можно попробовать ещё раз.\n\nПоследняя причина: %1$s</string>
     <string name="indexing_failure_retry">Повторить</string>
     <string name="indexing_history_running">Выполняется</string>
     <string name="indexing_history_completed">Завершено</string>
@@ -155,8 +164,8 @@
     <string name="import_remove_multiple_confirmation_title">Убрать файлы: %1$d?</string>
     <string name="import_selected_count">Выбрано: %1$d</string>
     <string name="import_progress">Добавление: %1$d / %2$d</string>
-    <string name="import_summary">Добавлено: %1$d, дубликатов: %2$d, ошибок: %3$d</string>
-    <string name="import_interrupted">Импорт прерван. Успешно добавлено: %1$d</string>
+    <string name="import_summary">Добавлено: %1$d\nДубликатов: %2$d\nОшибок: %3$d</string>
+    <string name="import_interrupted">Импорт прерван\nУспешно добавлено: %1$d</string>
     <string name="import_file_count">%1$d</string>
 
     <string name="media_preview_unavailable">Предпросмотр недоступен</string>

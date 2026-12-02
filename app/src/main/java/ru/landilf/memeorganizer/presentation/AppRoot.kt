@@ -87,6 +87,7 @@ private const val SEARCH_CANDIDATE_IDS_KEY = "search_candidate_ids"
 @Composable
 fun AppRoot(
     sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emptyFlow(),
+    openOperationHistory: Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
     onFirstFrameReady: () -> Unit = {}
 ) {
     val navController = rememberNavController()
@@ -132,6 +133,11 @@ fun AppRoot(
             if (sources.isEmpty()) return@collect
             importViewModel.setSources(sources)
             navController.navigate("import") { launchSingleTop = true }
+        }
+    }
+    LaunchedEffect(openOperationHistory) {
+        openOperationHistory.collect {
+            navController.navigate("indexingHistory") { launchSingleTop = true }
         }
     }
     MemeOrganizerTheme(darkTheme = darkTheme) {

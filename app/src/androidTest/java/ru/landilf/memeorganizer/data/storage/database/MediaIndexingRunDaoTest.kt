@@ -11,9 +11,36 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingRunEntity
+import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
+import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 
 @RunWith(AndroidJUnit4::class)
 class MediaIndexingRunDaoTest {
+    @Test
+    fun interruptedAttemptReturnsToPendingWithoutOverwritingNewAttempt() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(), AppDatabase::class.java
+        ).build()
+        try {
+            val id = database.memeDao().insert(MemeEntity(
+                fileName = "cat.png", mediaType = "Image", mimeType = "image/png",
+                addedAtMillis = 1, contentHash = "hash", storedFileName = "cat"
+            ))
+            val runId = database.mediaIndexingRunDao().insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
+            val dao = database.mediaIndexingDao()
+            dao.upsert(MediaIndexingEntity(id, "running", 0, null, 10, runId, 10))
+            assertEquals(0, dao.resetInterruptedAttempt(id, runId, "running", "pending", 9, 20))
+            assertEquals("running", dao.getByMemeId(id)?.status)
+            assertEquals(1, dao.resetInterruptedAttempt(id, runId, "running", "pending", 10, 20))
+            val reset = requireNotNull(dao.getByMemeId(id))
+            assertEquals("pending", reset.status)
+            assertNull(reset.processingStartedAtMillis)
+            assertEquals(runId, reset.runId)
+        } finally {
+            database.close()
+        }
+    }
+
     @Test
     fun historyLimitAndClearPreserveActiveRuns() = runBlocking {
         val database = Room.inMemoryDatabaseBuilder(

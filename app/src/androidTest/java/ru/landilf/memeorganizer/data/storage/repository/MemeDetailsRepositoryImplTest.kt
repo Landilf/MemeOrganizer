@@ -13,6 +13,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
+import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
+import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingRunEntity
 import ru.landilf.memeorganizer.core.logging.LightLogStore
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
@@ -87,5 +89,39 @@ class MemeDetailsRepositoryImplTest {
         assertFalse(file.exists())
         assertNull(database.memeDao().getById(id))
         assertEquals(0, repository.observeTags().first().single().usageCount)
+    }
+
+    @Test
+    fun deletingPendingMemeCompletesRunWhenRemainingItemsAreFinished() = runBlocking {
+        val runId = database.mediaIndexingRunDao().insert(
+            MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 2, completedCount = 1)
+        )
+        database.mediaIndexingDao().upsert(
+            MediaIndexingEntity(id, "pending", 0, null, 1, runId)
+        )
+
+        repository.delete(setOf(id))
+
+        val run = requireNotNull(database.mediaIndexingRunDao().getById(runId))
+        assertEquals(1, run.totalCount)
+        assertEquals(1, run.completedCount)
+        assertNotNull(run.finishedAtMillis)
+        assertNull(database.mediaIndexingDao().getByMemeId(id))
+    }
+
+    @Test
+    fun deletingCompletedMemeDoesNotChangeRunTotals() = runBlocking {
+        val runId = database.mediaIndexingRunDao().insert(
+            MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 2, completedCount = 1)
+        )
+        database.mediaIndexingDao().upsert(
+            MediaIndexingEntity(id, "partial", 0, null, 1, runId)
+        )
+
+        repository.delete(setOf(id))
+
+        val run = requireNotNull(database.mediaIndexingRunDao().getById(runId))
+        assertEquals(2, run.totalCount)
+        assertNull(run.finishedAtMillis)
     }
 }

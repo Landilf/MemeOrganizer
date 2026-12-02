@@ -479,7 +479,13 @@ internal fun MainTabsScreen(
     LaunchedEffect(summaryText) {
         if (summaryText != null) {
             onSummaryShown()
-            scope.launch { snackbar.showSnackbar(summaryText) }
+            scope.launch {
+                snackbar.showSnackbar(
+                    message = summaryText,
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long
+                )
+            }
         }
     }
 
