@@ -16,6 +16,9 @@ Intermediate files and the generated AAR live under the ignored
 output, but the next build will download dependencies and compile all three
 architectures again. The script defaults to two parallel compile jobs; set
 `SHERPA_JOBS` to change this. CI installs the same NDK and CMake versions.
+CI and release workflows cache the generated AAR separately, keyed by runner
+platform and build inputs. A cache miss still builds all three architectures;
+subsequent runs can reuse the AAR through `SHERPA_CACHED_AAR`.
 
 The shared build has passed ASR smoke tests and a speech-video search check as
 reported by the user. Complete validation of every supported ABI and 16 KB

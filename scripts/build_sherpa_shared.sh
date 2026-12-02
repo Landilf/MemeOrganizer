@@ -5,6 +5,12 @@ set -euo pipefail
 # Run from any directory; output is deliberately outside version control.
 repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
 work_dir="${SHERPA_BUILD_DIR:-$repo_dir/build/sherpa-shared}"
+if [[ -n "${SHERPA_CACHED_AAR:-}" && -f "$SHERPA_CACHED_AAR" ]]; then
+    mkdir -p "$work_dir"
+    cp "$SHERPA_CACHED_AAR" "$work_dir/sherpa-shared-2.0.3.aar"
+    echo 'Using cached Sherpa AAR'
+    exit 0
+fi
 sdk_dir="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 if [[ -z "$sdk_dir" && -f "$repo_dir/local.properties" ]]; then
     sdk_dir="$(sed -n 's/^sdk\.dir=//p' "$repo_dir/local.properties" | head -n 1)"

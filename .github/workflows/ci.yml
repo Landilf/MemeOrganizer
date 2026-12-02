@@ -38,8 +38,21 @@ jobs:
           test -n "${sdkmanager_path}"
           "${sdkmanager_path}" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
+      - name: Cache shared Sherpa AAR
+        uses: actions/cache@v4
+        with:
+          path: .ci-cache/sherpa-shared-2.0.3.aar
+          key: sherpa-aar-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build_sherpa_shared.sh') }}
+
       - name: Run unit tests and build debug APK
+        env:
+          SHERPA_CACHED_AAR: ${{ github.workspace }}/.ci-cache/sherpa-shared-2.0.3.aar
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+      - name: Prepare Sherpa AAR for cache
+        run: |
+          mkdir -p .ci-cache
+          cp build/sherpa-shared/sherpa-shared-2.0.3.aar .ci-cache/
 
       - name: Upload debug APK
         if: success()
