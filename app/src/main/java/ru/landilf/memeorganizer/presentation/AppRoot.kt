@@ -194,12 +194,14 @@ fun AppRoot(
                 val clearError by libraryViewModel.indexingHistoryClearError.collectAsStateWithLifecycle()
                 val modelAvailable by libraryViewModel.modelAvailable.collectAsStateWithLifecycle()
                 val activeStages by libraryViewModel.indexingStages.collectAsStateWithLifecycle()
+                val estimateData by libraryViewModel.indexingEstimateData.collectAsStateWithLifecycle()
                 IndexingHistoryScreen(
                     progress = progress,
                     runs = runs.orEmpty(),
                     updateRuns = updateRuns,
                     loading = runs == null,
                     activeStages = activeStages.values.toList(),
+                    estimateData = estimateData,
                     queuePaused = queuePaused,
                     waitingForModel = modelAvailable == false && progress != null,
                     onOpenModelSettings = { navController.navigate("settings?tab=updates") },

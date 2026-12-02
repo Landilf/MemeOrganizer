@@ -7,8 +7,24 @@ import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 
+data class EstimateQueueRow(
+    val id: Long,
+    val mimeType: String,
+    val storedFileName: String,
+    val runId: Long,
+    val processingStartedAtMillis: Long?
+)
+
 @Dao
 interface MediaIndexingDao {
+    @Query("""
+        SELECT m.id, m.mimeType, m.storedFileName, i.runId, i.processingStartedAtMillis
+        FROM media_indexing i JOIN memes m ON m.id = i.memeId
+        JOIN media_indexing_runs r ON r.id = i.runId
+        WHERE r.finishedAtMillis IS NULL AND i.status IN ('pending', 'running')
+        ORDER BY i.updatedAtMillis, m.id
+    """)
+    fun observeEstimateQueue(): Flow<List<EstimateQueueRow>>
     @Query("SELECT * FROM media_indexing")
     fun observeAll(): Flow<List<MediaIndexingEntity>>
 

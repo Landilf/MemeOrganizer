@@ -281,7 +281,7 @@
     <string name="developer_indexing_parallelism_description">От 1 до 7 файлов. При уменьшении текущие задачи завершатся; новые начнутся, когда освободится место.</string>
     <string name="developer_logs_description">Экспорт содержит события поиска и индексации, поисковые запросы, описания и теги. Медиафайлы добавляются только в полный Debug Bundle.</string>
     <string name="developer_include_media">Включить копии мемов</string>
-    <string name="developer_include_media_warning">Копии мемов включены по умолчанию. Полный Debug Bundle может быть большим и содержит ваши медиафайлы. Передавайте его только тем, кому доверяете.</string>
+    <string name="developer_include_media_warning">Копии мемов включены по умолчанию. Полный Debug Bundle может быть большим и содержит ваши медиафайлы и распознанный текст с изображений и видео. Передавайте его только тем, кому доверяете.</string>
     <string name="developer_operation_title">Операция</string>
     <string name="developer_error_show">Показать ошибку</string>
     <string name="developer_error_hide">Скрыть ошибку</string>
@@ -291,6 +291,7 @@
     <string name="developer_export_logs">Выгрузить логи</string>
     <string name="developer_export_success">Экспорт завершён.</string>
     <string name="developer_export_error">Не удалось выгрузить логи.</string>
+    <string name="developer_export_cleanup_error">Экспорт отменён, но удалить неполный файл не удалось. Удалите его вручную в выбранной папке.</string>
     <string name="developer_clear_logs">Очистить локальные логи</string>
     <string name="developer_clear_logs_title">Очистить логи?</string>
     <string name="developer_clear_logs_message">Будут удалены Light Log, технические логи и их показатели состояния только на этом устройстве. Уже выгруженные архивы не изменятся.</string>

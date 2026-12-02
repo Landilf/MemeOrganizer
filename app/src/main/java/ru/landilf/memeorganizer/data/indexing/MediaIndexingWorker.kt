@@ -9,6 +9,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -109,6 +110,11 @@ class MediaIndexingWorker(
                 }
             }
             if (!recorded) return Result.success()
+            withContext(NonCancellable + Dispatchers.IO) {
+                runCatching {
+                    dependencies.indexingEstimateSource().record(runId, meme.mimeType, meme.storedFileName, finishedAtMillis - startedAtMillis)
+                }
+            }
             indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
             AppLogger.ml { "media_indexing.partial meme_id=$memeId" }
             if (notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)) {
@@ -224,4 +230,5 @@ interface MediaIndexingWorkerEntryPoint {
     fun thumbnailCache(): ThumbnailCache
     fun executionLock(): IndexingExecutionLock
     fun activeIndexingStages(): ActiveIndexingStages
+    fun indexingEstimateSource(): IndexingEstimateSource
 }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,6 +41,7 @@ enum class DebugExportStatus {
     Exporting,
     ExportSuccess,
     ExportError,
+    ExportCleanupError,
     Clearing,
     ClearSuccess,
     ClearError,
@@ -103,11 +105,11 @@ class DeveloperViewModel @Inject constructor(
     private var modelInstallJob: Job? = null
     private var modelSelectionJob: Job? = null
 
-    private fun launchOperation(block: suspend CoroutineScope.() -> Unit) {
-        operationJob = viewModelScope.launch(block = block).also { job ->
+    private fun launchOperation(start: CoroutineStart = CoroutineStart.DEFAULT, block: suspend CoroutineScope.() -> Unit) {
+        operationJob = viewModelScope.launch(start = start, block = block).also { job ->
             job.invokeOnCompletion { cause ->
                 if (cause is CancellationException) {
-                    _status.value = DebugExportStatus.Idle
+                    if (_status.value != DebugExportStatus.ExportCleanupError) _status.value = DebugExportStatus.Idle
                     _cancelling.value = false
                 }
             }
@@ -148,13 +150,16 @@ class DeveloperViewModel @Inject constructor(
     fun export(destination: Uri, includeMedia: Boolean) {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.Exporting
-        launchOperation {
+        launchOperation(start = CoroutineStart.UNDISPATCHED) {
             try {
                 if (includeMedia) exporter.exportFullBundle(destination) else exporter.exportLogs(
                     destination
                 )
                 _status.value = DebugExportStatus.ExportSuccess
             } catch (error: CancellationException) {
+                if (!exporter.deleteCancelledExport(destination)) {
+                    _status.value = DebugExportStatus.ExportCleanupError
+                }
                 throw error
             } catch (error: Exception) {
                 AppLogger.app { "debug.export.failed type=${error.javaClass.simpleName}" }

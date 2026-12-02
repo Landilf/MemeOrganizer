@@ -16,12 +16,11 @@ import ru.landilf.memeorganizer.domain.model.ml.OcrEngine
 import ru.landilf.memeorganizer.domain.model.ml.OcrImage
 import ru.landilf.memeorganizer.domain.model.ml.OcrTextBlock
 import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
+import ru.landilf.memeorganizer.domain.model.ml.OcrDetectorStats
 import java.nio.FloatBuffer
 import java.security.MessageDigest
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 /** YOLO text detection and PP-OCR recognition without OpenCV. */
 internal class YoloOcrEngine private constructor(
@@ -54,10 +53,11 @@ internal class YoloOcrEngine private constructor(
             val boxes = lineClustering?.let { clusterTextLines(detected, it) } ?: detected
             val blocks = boxes.mapNotNull { box ->
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                val key = cropDigest(source, box)
+                val crop = expandNarrowOcrBox(box, image.width, image.height)
+                val key = cropDigest(source, crop)
                 val cached = previousFrameText[key]
                 if (cached != null) profile?.let { it.recognizerCacheHits++ }
-                val recognition = cached ?: recognizeBox(source, box) ?: return@mapNotNull null
+                val recognition = cached ?: recognizeBox(source, crop) ?: return@mapNotNull null
                 currentFrameText[key] = recognition
                 OcrTextBlock(
                     text = recognition.first,
@@ -101,19 +101,11 @@ internal class YoloOcrEngine private constructor(
     }
 
     private fun detect(source: Bitmap): List<YoloTextBox> {
-        val scale = min(INPUT_SIZE.toFloat() / source.width, INPUT_SIZE.toFloat() / source.height)
-        val width = (source.width * scale).roundToInt().coerceAtLeast(1)
-        val height = (source.height * scale).roundToInt().coerceAtLeast(1)
-        val scaleX = width.toFloat() / source.width
-        val scaleY = height.toFloat() / source.height
-        val left = (INPUT_SIZE - width) / 2
-        val top = (INPUT_SIZE - height) / 2
         val inputBitmap = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
         val pixels = IntArray(INPUT_SIZE * INPUT_SIZE)
         try {
             Canvas(inputBitmap).apply {
-                drawColor(Color.rgb(114, 114, 114))
-                drawBitmap(source, null, Rect(left, top, left + width, top + height), Paint(Paint.FILTER_BITMAP_FLAG))
+                drawBitmap(source, null, Rect(0, 0, INPUT_SIZE, INPUT_SIZE), Paint(Paint.FILTER_BITMAP_FLAG))
             }
             inputBitmap.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
         } finally {
@@ -132,26 +124,23 @@ internal class YoloOcrEngine private constructor(
                 @Suppress("UNCHECKED_CAST")
                 val channels = (output[0].value as Array<Array<FloatArray>>)[0]
                 require(channels.size == 5 && channels.all { it.size == channels[0].size })
+                val stats = profile?.let { it.detectorStats ?: OcrDetectorStats().also { value -> it.detectorStats = value } }
                 channels[0].indices.mapNotNull { index ->
                     val score = channels[4][index]
+                    stats?.recordScore(score, CONFIDENCE_THRESHOLD)
                     if (!score.isFinite() || score < CONFIDENCE_THRESHOLD || score > 1f) return@mapNotNull null
                     val x = channels[0][index]
                     val y = channels[1][index]
                     val w = channels[2][index]
                     val h = channels[3][index]
                     if (!x.isFinite() || !y.isFinite() || !w.isFinite() || !h.isFinite() || w <= 0f || h <= 0f) return@mapNotNull null
-                    val box = YoloTextBox(
-                        ((x - w / 2 - left) / scaleX).coerceIn(0f, source.width.toFloat()),
-                        ((y - h / 2 - top) / scaleY).coerceIn(0f, source.height.toFloat()),
-                        ((x + w / 2 - left) / scaleX).coerceIn(0f, source.width.toFloat()),
-                        ((y + h / 2 - top) / scaleY).coerceIn(0f, source.height.toFloat()),
-                        score
-                    )
-                    box.takeIf { it.right > it.left && it.bottom > it.top }
+                    mapYoloBox(x, y, w, h, score, source.width, source.height, INPUT_SIZE)
                 }
             }
         }
-        return suppressOverlappingTextBoxes(candidates, NMS_THRESHOLD)
+        val remaining = suppressOverlappingTextBoxes(candidates, NMS_THRESHOLD)
+        profile?.detectorStats?.recordBoxes(candidates.size, remaining.map { it.score })
+        return remaining
             .sortedWith(compareBy<YoloTextBox> { it.top }.thenBy { it.left })
     }
 
@@ -216,7 +205,7 @@ internal class YoloOcrEngine private constructor(
         private const val INPUT_SIZE = 640
         private const val RECOGNIZER_HEIGHT = 48
         private const val RECOGNIZER_WIDTH = 2048
-        private const val CONFIDENCE_THRESHOLD = 0.4f
+        private const val CONFIDENCE_THRESHOLD = 0.3f
         private const val NMS_THRESHOLD = 0.45f
 
         fun open(det: ModelPackageComponent, rec: ModelPackageComponent, profile: OcrProfile?): YoloOcrEngine {
@@ -248,6 +237,34 @@ internal inline fun <T> timedOcrModel(profile: OcrProfile?, detector: Boolean, b
 }
 
 internal data class YoloTextBox(val left: Float, val top: Float, val right: Float, val bottom: Float, val score: Float)
+
+internal fun mapYoloBox(
+    x: Float, y: Float, width: Float, height: Float, score: Float,
+    imageWidth: Int, imageHeight: Int, inputSize: Int
+): YoloTextBox? {
+    val scaleX = imageWidth.toFloat() / inputSize
+    val scaleY = imageHeight.toFloat() / inputSize
+    val box = YoloTextBox(
+        ((x - width / 2) * scaleX).coerceIn(0f, imageWidth.toFloat()),
+        ((y - height / 2) * scaleY).coerceIn(0f, imageHeight.toFloat()),
+        ((x + width / 2) * scaleX).coerceIn(0f, imageWidth.toFloat()),
+        ((y + height / 2) * scaleY).coerceIn(0f, imageHeight.toFloat()),
+        score
+    )
+    return box.takeIf { it.right - it.left > 3f && it.bottom - it.top > 3f }
+}
+
+/** Limits extra context to small, tall crops until the cutoff is validated against OCR samples. */
+internal fun expandNarrowOcrBox(box: YoloTextBox, imageWidth: Int, imageHeight: Int): YoloTextBox {
+    val width = box.right - box.left
+    val height = box.bottom - box.top
+    if (imageWidth <= 0 || imageHeight <= 0 || width <= 0f || height < 1.5f * width ||
+        height > imageHeight * 0.1f) return box
+    val targetWidth = minOf(height, imageWidth.toFloat())
+    val center = (box.left + box.right) / 2f
+    val left = (center - targetWidth / 2f).coerceIn(0f, imageWidth - targetWidth)
+    return box.copy(left = left, right = left + targetWidth)
+}
 
 internal fun clusterTextLines(boxes: List<YoloTextBox>, config: LineClustering): List<YoloTextBox> {
     val lines = mutableListOf<MutableList<YoloTextBox>>()

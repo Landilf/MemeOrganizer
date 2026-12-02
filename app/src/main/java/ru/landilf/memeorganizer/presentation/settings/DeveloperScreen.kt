@@ -300,6 +300,11 @@ fun DeveloperScreen(viewModel: DeveloperViewModel, onDisableDeveloperMode: () ->
                                     Modifier.padding(top = AppSpacing.section)
                                 )
 
+                                DebugExportStatus.ExportCleanupError -> Text(
+                                    stringResource(R.string.developer_export_cleanup_error),
+                                    Modifier.padding(top = AppSpacing.section)
+                                )
+
                                 DebugExportStatus.ClearSuccess -> Text(
                                     stringResource(R.string.developer_clear_logs_success),
                                     Modifier.padding(top = AppSpacing.section)

@@ -50,14 +50,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStage
+import ru.landilf.memeorganizer.data.indexing.IndexingEstimateData
 import ru.landilf.memeorganizer.data.indexing.IndexingStage
 import ru.landilf.memeorganizer.data.update.UpdateHistoryEntry
 import ru.landilf.memeorganizer.data.update.UpdateHistoryResult
 import ru.landilf.memeorganizer.data.update.UpdateKind
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingProgress
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingRun
+import ru.landilf.memeorganizer.domain.model.ml.estimateIndexingRemaining
 import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.EmptyState
@@ -72,6 +76,7 @@ fun IndexingHistoryScreen(
     updateRuns: List<UpdateHistoryEntry>,
     loading: Boolean,
     activeStages: List<ActiveIndexingStage>,
+    estimateData: IndexingEstimateData?,
     queuePaused: Boolean,
     waitingForModel: Boolean,
     onOpenModelSettings: () -> Unit,
@@ -189,6 +194,7 @@ fun IndexingHistoryScreen(
                             IndexingProgressCard(
                                 progress = current,
                                 activeStages = activeStages,
+                                estimateData = estimateData,
                                 queuePaused = queuePaused,
                                 waitingForModel = waitingForModel,
                                 onOpenModelSettings = onOpenModelSettings,
@@ -269,6 +275,7 @@ private fun UpdateRunCard(update: UpdateHistoryEntry, modifier: Modifier = Modif
 fun IndexingProgressCard(
     progress: MediaIndexingProgress,
     activeStages: List<ActiveIndexingStage>,
+    estimateData: IndexingEstimateData?,
     queuePaused: Boolean,
     waitingForModel: Boolean,
     onOpenModelSettings: () -> Unit,
@@ -278,10 +285,25 @@ fun IndexingProgressCard(
     modifier: Modifier = Modifier
 ) {
     var filesExpanded by rememberSaveable { mutableStateOf(false) }
+    val smoother = remember(progress.startedAtMillis, progress.totalCount) { RemainingTimeSmoother() }
+    var smoothedRemaining by remember(smoother) { mutableStateOf<Long?>(null) }
     val now by produceState(System.currentTimeMillis(), progress) {
         while (true) {
             value = System.currentTimeMillis()
             delay(1_000)
+        }
+    }
+    LaunchedEffect(now, progress, activeStages, estimateData, queuePaused, waitingForModel, smoother) {
+        smoothedRemaining = if (queuePaused || waitingForModel) {
+            smoother.reset()
+            null
+        } else {
+            val estimate = estimateData?.takeIf { it.items.size == progress.remainingCount }?.let {
+                withContext(Dispatchers.Default) {
+                    estimateIndexingRemaining(it.items, it.samples, progress.averageItemDurationMillis, now)
+                }
+            } ?: progress.estimatedRemainingMillis(now, activeStages.map { it.startedAtMillis })
+            smoother.update(now, estimate)
         }
     }
     Card(modifier) {
@@ -315,7 +337,7 @@ fun IndexingProgressCard(
                 text = if (queuePaused) {
                     stringResource(R.string.indexing_progress_paused)
                 } else {
-                    progress.estimatedRemainingMillis(now, activeStages.map { it.startedAtMillis })?.let { remaining ->
+                    smoothedRemaining?.let { remaining ->
                         stringResource(R.string.indexing_progress_remaining, formatDuration(remaining))
                     } ?: stringResource(
                         if (progress.processedCount == 0) R.string.indexing_progress_estimating
