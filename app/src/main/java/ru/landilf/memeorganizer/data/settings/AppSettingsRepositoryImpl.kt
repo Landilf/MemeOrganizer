@@ -28,6 +28,8 @@ class AppSettingsRepositoryImpl @Inject constructor(
 ) : AppSettingsRepository {
     override fun observeSettings(): Flow<AppSettings> = context.appSettingsDataStore.data.map { values ->
         AppSettings(
+            alternativeDropdownMenus = values[ALTERNATIVE_DROPDOWN_MENUS] ?: false,
+            expandableSortMenu = values[EXPANDABLE_SORT_MENU] ?: false,
             themeMode = values[THEME_MODE]
                 ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
                 ?: ThemeMode.System,
@@ -55,6 +57,14 @@ class AppSettingsRepositoryImpl @Inject constructor(
             automaticBackupLastSuccessAtMillis = values[AUTOMATIC_BACKUP_LAST_SUCCESS],
             automaticBackupLastError = values[AUTOMATIC_BACKUP_LAST_ERROR]
         )
+    }
+
+    override suspend fun setExpandableSortMenu(enabled: Boolean) {
+        context.appSettingsDataStore.edit { it[EXPANDABLE_SORT_MENU] = enabled }
+    }
+
+    override suspend fun setAlternativeDropdownMenus(enabled: Boolean) {
+        context.appSettingsDataStore.edit { it[ALTERNATIVE_DROPDOWN_MENUS] = enabled }
     }
 
     override suspend fun setThemeMode(mode: ThemeMode) {
@@ -137,6 +147,8 @@ class AppSettingsRepositoryImpl @Inject constructor(
     }
 
     private companion object {
+        val EXPANDABLE_SORT_MENU = booleanPreferencesKey("expandable_sort_menu")
+        val ALTERNATIVE_DROPDOWN_MENUS = booleanPreferencesKey("alternative_dropdown_menus")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LIBRARY_SORT_DIRECTION = stringPreferencesKey("library_sort_direction")

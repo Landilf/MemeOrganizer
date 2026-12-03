@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.window.PopupProperties
 
 const val DROPDOWN_MENU_ANIMATION_DURATION_MILLIS = 300
+val LocalAlternativeDropdownMenus = staticCompositionLocalOf { false }
 internal val LocalDropdownMenuVisible = staticCompositionLocalOf { false }
 
 @Composable
@@ -37,6 +38,7 @@ fun AnimatedDropdownMenu(
     offset: DpOffset = DpOffset.Zero,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val useContainer = showContainer || LocalAlternativeDropdownMenus.current
     var popupExpanded by remember { mutableStateOf(expanded) }
     var menuVisible by remember { mutableStateOf(expanded) }
 
@@ -80,14 +82,14 @@ fun AnimatedDropdownMenu(
     ) {
         Surface(
             modifier = Modifier.graphicsLayer {
-                this.alpha = if (showContainer) alpha else 1f
-                scaleX = if (showContainer) scale else 1f
-                scaleY = if (showContainer) scale else 1f
+                this.alpha = if (useContainer) alpha else 1f
+                scaleX = if (useContainer) scale else 1f
+                scaleY = if (useContainer) scale else 1f
             },
-            shape = if (showContainer) MenuDefaults.shape else RectangleShape,
-            color = if (showContainer) MenuDefaults.containerColor else Color.Transparent,
-            tonalElevation = if (showContainer) MenuDefaults.TonalElevation else 0.dp,
-            shadowElevation = if (showContainer) MenuDefaults.ShadowElevation else 0.dp
+            shape = if (useContainer) MenuDefaults.shape else RectangleShape,
+            color = if (useContainer) MenuDefaults.containerColor else Color.Transparent,
+            tonalElevation = if (useContainer) MenuDefaults.TonalElevation else 0.dp,
+            shadowElevation = if (useContainer) MenuDefaults.ShadowElevation else 0.dp
         ) {
             CompositionLocalProvider(LocalDropdownMenuVisible provides menuVisible) {
                 Column(Modifier.padding(vertical = 8.dp), content = content)

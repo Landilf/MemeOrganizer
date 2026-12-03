@@ -24,6 +24,14 @@ class AppSettingsViewModel @Inject constructor(
     val loadedSettings: StateFlow<AppSettings?> = repository.observeSettings()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    fun setExpandableSortMenu(enabled: Boolean) {
+        viewModelScope.launch { repository.setExpandableSortMenu(enabled) }
+    }
+
+    fun setAlternativeDropdownMenus(enabled: Boolean) {
+        viewModelScope.launch { repository.setAlternativeDropdownMenus(enabled) }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { repository.setThemeMode(mode) }
     }

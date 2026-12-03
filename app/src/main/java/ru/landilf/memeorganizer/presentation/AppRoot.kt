@@ -2,6 +2,8 @@ package ru.landilf.memeorganizer.presentation
 
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.AppSwitch
+import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -155,6 +157,7 @@ fun AppRoot(
                 modelUpdateViewModel::dismissResult
             )
         }
+        CompositionLocalProvider(LocalAlternativeDropdownMenus provides rootSettings.alternativeDropdownMenus) {
         ThemeTransition(themeTransition, darkTheme) {
         NavHost(navController = navController, startDestination = "library") {
             composable("library") {
@@ -439,6 +442,30 @@ fun AppRoot(
                                         onSelect = ::changeTheme
                                     )
                                     HorizontalDivider(Modifier.padding(vertical = AppSpacing.section))
+                                    SettingsSectionTitle(stringResource(R.string.settings_dropdown_menu_style))
+                                    SettingsRadioGroup(
+                                        options = listOf(false, true),
+                                        selected = appSettings.alternativeDropdownMenus,
+                                        onSelect = appSettingsViewModel::setAlternativeDropdownMenus,
+                                        label = { alternative ->
+                                            stringResource(
+                                                if (alternative) R.string.settings_dropdown_menu_style_panel
+                                                else R.string.settings_dropdown_menu_style_floating
+                                            )
+                                        }
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(stringResource(R.string.settings_expandable_sort_menu), modifier = Modifier.weight(1f))
+                                        AppSwitch(
+                                            checked = appSettings.expandableSortMenu,
+                                            onCheckedChange = appSettingsViewModel::setExpandableSortMenu
+                                        )
+                                    }
+                                    SettingsDescription(stringResource(R.string.settings_expandable_sort_menu_description))
+                                    HorizontalDivider(Modifier.padding(vertical = AppSpacing.section))
                                     SettingsSectionTitle(stringResource(R.string.settings_system_albums))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -611,6 +638,7 @@ fun AppRoot(
             }
         }
 
+        }
         }
     }
 }

@@ -31,6 +31,8 @@ enum class UpdateCheckPeriod(val days: Long) {
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
+    val alternativeDropdownMenus: Boolean = false,
+    val expandableSortMenu: Boolean = false,
     val librarySort: LibrarySort = LibrarySort.AddedAt,
     val librarySortDirection: SortDirection = SortDirection.Descending,
     val showRecentlyAddedAlbum: Boolean = true,

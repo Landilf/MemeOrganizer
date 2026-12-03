@@ -43,6 +43,7 @@ import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.presentation.common.FullMedia
+import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
 import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
 import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
 import ru.landilf.memeorganizer.presentation.common.StaggeredMenuItem
@@ -303,14 +304,14 @@ fun LibraryViewer(
                                         exportLauncher.launch(meme.fileName)
                                     }
                                 )
-                                Spacer(Modifier.height(8.dp))
+                                if (!LocalAlternativeDropdownMenus.current) Spacer(Modifier.height(8.dp))
                                 ViewerMenuItem(1, itemCount, stringResource(R.string.library_delete), Icons.Default.Delete,
                                     onClick = {
                                         secondaryMenuExpanded = false
                                         pendingDelete = memes.getOrNull(pager.currentPage)?.id
                                     }
                                 )
-                                Spacer(Modifier.height(8.dp))
+                                if (!LocalAlternativeDropdownMenus.current) Spacer(Modifier.height(8.dp))
                                 ViewerMenuItem(2, itemCount, stringResource(R.string.albums_add_memes), Icons.Default.Collections,
                                     enabled = albums.any { it.id != currentAlbumId },
                                     onClick = {
@@ -319,7 +320,7 @@ fun LibraryViewer(
                                     }
                                 )
                                 if (currentAlbumId != null) {
-                                    Spacer(Modifier.height(8.dp))
+                                    if (!LocalAlternativeDropdownMenus.current) Spacer(Modifier.height(8.dp))
                                     ViewerMenuItem(3, itemCount, stringResource(R.string.albums_remove_meme), Icons.Default.Remove,
                                         onClick = {
                                             secondaryMenuExpanded = false
@@ -350,11 +351,14 @@ private fun ViewerMenuItem(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    val alternative = LocalAlternativeDropdownMenus.current
+    val menuIcon: @Composable () -> Unit = { Icon(icon, contentDescription = null) }
     StaggeredMenuItem(order = itemCount - order - 1, itemCount = itemCount, fromBelow = true) {
         FloatingMenuItemSurface(modifier = Modifier.heightIn(min = 56.dp)) {
             DropdownMenuItem(
                 text = { Text(title, style = MaterialTheme.typography.titleSmall) },
-                leadingIcon = { Icon(icon, contentDescription = null) },
+                leadingIcon = if (alternative) null else menuIcon,
+                trailingIcon = if (alternative) menuIcon else null,
                 enabled = enabled,
                 onClick = onClick,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)

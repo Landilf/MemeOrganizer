@@ -16,6 +16,11 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -30,8 +35,12 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.History
 import androidx.compose.animation.core.animateFloatAsState
@@ -63,6 +72,8 @@ import ru.landilf.memeorganizer.presentation.common.MediaThumbnail
 import ru.landilf.memeorganizer.presentation.common.MediaIndexingBadge
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.SelectionAction
+import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
+import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
 import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
 import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
 import ru.landilf.memeorganizer.presentation.common.StaggeredMenuItem
@@ -511,63 +522,23 @@ internal fun MainTabsScreen(
                                     contentDescription = stringResource(R.string.library_sort)
                                 )
                             }
-                            AnimatedDropdownMenu(
+                            if (!appSettings.expandableSortMenu) AnimatedDropdownMenu(
                                 expanded = sortMenuExpanded,
                                 modifier = Modifier.widthIn(min = 240.dp),
                                 showContainer = false,
                                 onDismissRequest = { sortMenuExpanded = false }
                             ) {
                                 LibrarySort.entries.forEachIndexed { index, sort ->
-                                    if (index > 0) Spacer(Modifier.height(8.dp))
+                                    if (index > 0 && !LocalAlternativeDropdownMenus.current) Spacer(Modifier.height(8.dp))
                                     StaggeredMenuItem(order = index, itemCount = LibrarySort.entries.size) {
                                         FloatingMenuItemSurface(modifier = Modifier.heightIn(min = 56.dp)) {
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                    ) {
-                                                        Box(Modifier.size(24.dp)) {
-                                                            androidx.compose.animation.AnimatedVisibility(
-                                                                visible = sort == appSettings.librarySort,
-                                                                enter = fadeIn(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS)),
-                                                                exit = fadeOut(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS))
-                                                            ) {
-                                                                Icon(
-                                                                    Icons.Default.Check,
-                                                                    contentDescription = null,
-                                                                    tint = MaterialTheme.colorScheme.primary
-                                                                )
-                                                            }
-                                                        }
-                                                        Box(Modifier.size(24.dp)) {
-                                                            androidx.compose.animation.AnimatedVisibility(
-                                                                visible = sort == appSettings.librarySort,
-                                                                enter = fadeIn(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS)),
-                                                                exit = fadeOut(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS))
-                                                            ) {
-                                                                SortDirectionIcon(direction = appSettings.librarySortDirection)
-                                                            }
-                                                        }
-                                                        Text(
-                                                            text = stringResource(sort.label),
-                                                            modifier = Modifier.weight(1f).basicMarquee(iterations = Int.MAX_VALUE),
-                                                            style = MaterialTheme.typography.titleSmall,
-                                                            maxLines = 1,
-                                                            softWrap = false
-                                                        )
-                                                    }
-                                                },
-                                                onClick = {
-                                                    if (sort == appSettings.librarySort) {
-                                                        onLibrarySortDirectionSelected(
-                                                            appSettings.librarySortDirection.next()
-                                                        )
-                                                    } else {
-                                                        onLibrarySortSelected(sort)
-                                                    }
-                                                },
-                                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                                            SortMenuOption(
+                                                sort = sort,
+                                                selected = appSettings.librarySort,
+                                                direction = appSettings.librarySortDirection,
+                                                iconOnRight = LocalAlternativeDropdownMenus.current,
+                                                onSortSelected = onLibrarySortSelected,
+                                                onDirectionSelected = onLibrarySortDirectionSelected
                                             )
                                         }
                                     }
@@ -708,6 +679,34 @@ internal fun MainTabsScreen(
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+        AnimatedExpander(expanded = appSettings.expandableSortMenu && sortMenuExpanded) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().selectableGroup()
+                        .padding(horizontal = AppSpacing.element, vertical = AppSpacing.element),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.element)
+                ) {
+                    LibrarySort.entries.forEach { sort ->
+                        SortExpanderOption(
+                            sort = sort,
+                            selected = sort == appSettings.librarySort,
+                            direction = appSettings.librarySortDirection,
+                            onClick = {
+                                if (sort == appSettings.librarySort) {
+                                    onLibrarySortDirectionSelected(appSettings.librarySortDirection.next())
+                                } else {
+                                    onLibrarySortSelected(sort)
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
         if (modelAvailable == false && indexingProgress != null) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -862,6 +861,113 @@ internal fun MainTabsScreen(
                 )
             }
         }
+        }
+    }
+}
+
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SortMenuOption(
+    sort: LibrarySort,
+    selected: LibrarySort,
+    direction: SortDirection,
+    iconOnRight: Boolean,
+    onSortSelected: (LibrarySort) -> Unit,
+    onDirectionSelected: (SortDirection) -> Unit
+) {
+    DropdownMenuItem(
+        text = {
+            val directionIcon: @Composable () -> Unit = {
+                Box(Modifier.size(24.dp)) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = sort == selected,
+                        enter = fadeIn(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS)),
+                        exit = fadeOut(tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS))
+                    ) {
+                        SortDirectionIcon(direction = direction)
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!iconOnRight) directionIcon()
+                Text(
+                    text = stringResource(sort.label),
+                    modifier = Modifier.weight(1f).basicMarquee(iterations = Int.MAX_VALUE),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (sort == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (iconOnRight) directionIcon()
+            }
+        },
+        onClick = {
+            if (sort == selected) onDirectionSelected(direction.next()) else onSortSelected(sort)
+        },
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+    )
+}
+
+
+@Composable
+private fun SortExpanderOption(
+    sort: LibrarySort,
+    selected: Boolean,
+    direction: SortDirection,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val icon = when (sort) {
+        LibrarySort.AddedAt -> Icons.Default.CalendarToday
+        LibrarySort.UsageCount -> Icons.Default.BarChart
+        LibrarySort.MediaType -> Icons.Default.PermMedia
+    }
+    val directionDescription = stringResource(
+        if (direction == SortDirection.Ascending) R.string.library_sort_ascending
+        else R.string.library_sort_descending
+    )
+    Surface(
+        modifier = modifier
+            .semantics { if (selected) stateDescription = directionDescription }
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        shape = MaterialTheme.shapes.large,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp)
+                .padding(horizontal = AppSpacing.caption, vertical = AppSpacing.element),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Top
+        ) {
+            Box(Modifier.fillMaxWidth().height(40.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp))
+                if (selected) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopEnd).size(24.dp),
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (direction == SortDirection.Ascending) Icons.Default.ArrowUpward
+                                    else Icons.Default.ArrowDownward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(AppSpacing.caption))
+            Text(
+                text = stringResource(sort.label),
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.Center
+            )
+
         }
     }
 }

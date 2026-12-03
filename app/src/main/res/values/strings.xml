@@ -57,6 +57,8 @@
     <string name="library_add_hint">Нажмите +, чтобы добавить файлы</string>
     <string name="library_empty">Здесь будут ваши мемы</string>
     <string name="library_sort">Сортировка</string>
+    <string name="library_sort_ascending">По возрастанию</string>
+    <string name="library_sort_descending">По убыванию</string>
     <string name="library_sort_added_at">По дате добавления</string>
     <string name="library_sort_usage_count">По частоте использования</string>
     <string name="library_sort_media_type">По типу файла</string>
@@ -368,4 +370,9 @@
     <string name="search_model_not_installed">Установите пакет моделей в настройках, чтобы пользоваться поиском.</string>
     <string name="search_empty">Ничего не найдено</string>
     <string name="search_error">Не удалось подготовить поиск. Попробуйте открыть его снова.</string>
+    <string name="settings_dropdown_menu_style">Вид выпадающих меню</string>
+    <string name="settings_dropdown_menu_style_floating">Отдельные кнопки</string>
+    <string name="settings_dropdown_menu_style_panel">Общая панель</string>
+    <string name="settings_expandable_sort_menu">Разворачивать сортировку под панелью</string>
+    <string name="settings_expandable_sort_menu_description">Показывать параметры сортировки под верхней панелью вместо выпадающего меню.</string>
 </resources>
