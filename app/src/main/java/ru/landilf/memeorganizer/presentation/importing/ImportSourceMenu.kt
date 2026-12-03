@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
 import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
 import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
 import ru.landilf.memeorganizer.presentation.common.StaggeredMenuItem
@@ -53,7 +54,7 @@ fun ImportSourceMenu(
                 onClick = onGallery
             )
         }
-        Spacer(Modifier.height(8.dp))
+        if (!LocalAlternativeDropdownMenus.current) Spacer(Modifier.height(8.dp))
         StaggeredMenuItem(order = 0, itemCount = 2, fromBelow = true) {
             ImportSourceItem(
                 title = R.string.library_import_files,
@@ -73,6 +74,22 @@ private fun ImportSourceItem(
     icon: ImageVector,
     onClick: () -> Unit
 ) {
+    val alternative = LocalAlternativeDropdownMenus.current
+    val menuIcon: @Composable () -> Unit = {
+        if (alternative) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        } else {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            ) {
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+    }
     FloatingMenuItemSurface {
         DropdownMenuItem(
             text = {
@@ -94,17 +111,8 @@ private fun ImportSourceItem(
                     )
                 }
             },
-            leadingIcon = {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ) {
-                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
-                    }
-                }
-            },
+            leadingIcon = if (alternative) null else menuIcon,
+            trailingIcon = if (alternative) menuIcon else null,
             onClick = onClick,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
         )

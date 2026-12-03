@@ -10,6 +10,8 @@ import ru.landilf.memeorganizer.domain.model.settings.UpdateCheckPeriod
 
 interface AppSettingsRepository {
     fun observeSettings(): Flow<AppSettings>
+    suspend fun setExpandableSortMenu(enabled: Boolean)
+    suspend fun setAlternativeDropdownMenus(enabled: Boolean)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setLibrarySort(sort: LibrarySort)
     suspend fun setLibrarySortDirection(direction: SortDirection)

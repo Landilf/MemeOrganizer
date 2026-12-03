@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.presentation.common
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -11,6 +12,10 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun FloatingMenuItemSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (LocalAlternativeDropdownMenus.current) {
+        Box(modifier.fillMaxWidth()) { content() }
+        return
+    }
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp),
         shape = MaterialTheme.shapes.large,
