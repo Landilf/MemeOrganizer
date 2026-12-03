@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 data class ReleaseCompatibility(
     val schemaVersion: String,
-    val tag: String?,
+    val tag: String,
     val assetName: String,
     val minVersion: Long,
     val maxVersion: Long?
@@ -15,22 +15,19 @@ data class ReleaseCompatibility(
         if (!supports(version)) throw IncompatibleModelException()
     }
 
-    fun validateManifest(manifest: JSONObject) {
-        require(manifest.getString("schema_version") == schemaVersion) { "Model schema differs from release metadata" }
-        if (tag != null) require(manifest.getString("release_tag") == tag) { "Model tag differs from release metadata" }
-        val range = manifest.getJSONObject("compatibility")
-        val max = if (range.isNull("max_app_version_code")) null else range.getLong("max_app_version_code")
-        require(range.getLong("min_app_version_code") == minVersion && max == maxVersion) {
-            "Model compatibility differs from release metadata"
-        }
-    }
+    fun toJson(): JSONObject = JSONObject()
+        .put("schema_version", schemaVersion)
+        .put("release_tag", tag)
+        .put("asset_name", assetName)
+        .put("min_app_version_code", minVersion)
+        .put("max_app_version_code", maxVersion ?: JSONObject.NULL)
 
     companion object {
         fun parse(json: JSONObject, tag: String, archiveName: String): ReleaseCompatibility {
             val schema = json.getString("schema_version")
-            require(schema in setOf("1.1.0", "1.2.0")) { "Unsupported compatibility schema" }
-            val releaseTag = if (json.isNull("release_tag")) null else json.getString("release_tag")
-            require(releaseTag == null || releaseTag == tag) { "Unexpected compatibility release tag" }
+            require(schema == "1.2.0") { "Unsupported compatibility schema" }
+            val releaseTag = json.getString("release_tag")
+            require(releaseTag == tag) { "Unexpected compatibility release tag" }
             val asset = json.getString("asset_name")
             require(asset == archiveName) { "Unexpected compatibility archive" }
             val min = json.getLong("min_app_version_code")

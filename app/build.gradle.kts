@@ -19,8 +19,8 @@ fun releaseSigningValue(propertyName: String, environmentName: String): String? 
     System.getenv(environmentName) ?: releaseSigningProperties.getProperty(propertyName)
 
 val releaseStoreFile = releaseSigningValue("storeFile", "RELEASE_STORE_FILE")
-val appVersionName = providers.gradleProperty("releaseVersionName").orElse("1.0.0").get()
-val appVersionCode = providers.gradleProperty("releaseVersionCode").orElse("1").get().toIntOrNull()
+val appVersionName = providers.gradleProperty("releaseVersionName").orElse("0.1.0").get()
+val appVersionCode = providers.gradleProperty("releaseVersionCode").orElse("1000").get().toIntOrNull()
     ?: error("releaseVersionCode must be an integer")
 
 room {
@@ -108,8 +108,8 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         variant.outputs.forEach { output ->
-            output.versionCode.set(3000000)
-            output.versionName.set("3.0.0-dev")
+            output.versionCode.set(1000)
+            output.versionName.set("0.1.0-dev")
         }
     }
 }

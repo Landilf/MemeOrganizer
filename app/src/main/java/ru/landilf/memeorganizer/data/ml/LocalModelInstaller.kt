@@ -155,16 +155,26 @@ class LocalModelInstaller @Inject constructor(
             onArchiveReadFinished()
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             val appVersionCode = PackageInfoCompat.getLongVersionCode(packageInfo)
-            val model = TextModelPackage.load(staged, appVersionCode = appVersionCode)
+            val embeddedCompatibility = File(staged, "compatibility.json")
+            val embedded = if (embeddedCompatibility.isFile) {
+                val json = org.json.JSONObject(embeddedCompatibility.readText())
+                val tag = expectedReleaseTag ?: json.getString("release_tag")
+                ReleaseCompatibility.parse(json, tag, json.getString("asset_name"))
+            } else null
+            embedded?.requireSupported(appVersionCode)
+            expectedCompatibility?.requireSupported(appVersionCode)
+            if (embedded != null && expectedCompatibility != null) {
+                require(embedded == expectedCompatibility) { "Embedded compatibility differs from release metadata" }
+            }
+            if (expectedReleaseTag != null) {
+                val metadata = expectedCompatibility ?: throw MissingModelCompatibilityException()
+                require(metadata.tag == expectedReleaseTag) { "Missing or unexpected compatibility release tag" }
+                embeddedCompatibility.writeText(metadata.toJson().toString())
+            }
+            require(embedded != null || expectedCompatibility != null) { "Missing compatibility metadata" }
+            val model = TextModelPackage.load(staged)
             require(expectedReleaseTag == null || model.releaseTag == expectedReleaseTag) {
                 "Model release tag does not match the selected release"
-            }
-            val manifest = org.json.JSONObject(File(staged, "preset_manifest.json").readText())
-            expectedCompatibility?.validateManifest(manifest)
-            val embeddedCompatibility = File(staged, "compatibility.json")
-            if (embeddedCompatibility.isFile) {
-                val json = org.json.JSONObject(embeddedCompatibility.readText())
-                ReleaseCompatibility.parse(json, model.releaseTag, json.getString("asset_name")).validateManifest(manifest)
             }
             currentCoroutineContext().ensureActive()
             val output = pointer.startWrite()
@@ -221,7 +231,7 @@ class LocalModelInstaller @Inject constructor(
         const val MAX_PACKAGE_BYTES = 1024L * MEBIBYTE
         const val MINIMUM_FREE_BYTES = 64L * MEBIBYTE
 
-        val PACKAGE_ROOT = Regex("meme-organizer-(?:text-champion|multimodal-v\\d+|mobile-v\\d+\\.\\d+\\.\\d+)")
+        val PACKAGE_ROOT = Regex("meme-organizer-mobile-v\\d+\\.\\d+\\.\\d+")
         val SUPPORTED_FILES = setOf(
             "preset_manifest.json",
             "compatibility.json",

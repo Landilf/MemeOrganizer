@@ -19,9 +19,9 @@ class OnnxTextEncoderTest {
     @Test
     fun tokenizerMatchesSmokeTokens() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val directory = File(context.filesDir, "models/text-champion")
+        val directory = File(context.filesDir, "models/mobile-test")
         assumeTrue(
-            "Place the extracted model bundle in ${directory.absolutePath}",
+            "Place the extracted model bundle and compatibility.json in ${directory.absolutePath}",
             File(directory, "preset_manifest.json").isFile
         )
         val modelPackage = TextModelPackage.load(directory)
@@ -57,9 +57,9 @@ class OnnxTextEncoderTest {
     @Test
     fun matchesOnnxSmokeVectors() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val directory = File(context.filesDir, "models/text-champion")
+        val directory = File(context.filesDir, "models/mobile-test")
         assumeTrue(
-            "Place the extracted model bundle in ${directory.absolutePath}",
+            "Place the extracted model bundle and compatibility.json in ${directory.absolutePath}",
             File(directory, "preset_manifest.json").isFile
         )
         val modelPackage = TextModelPackage.load(directory)
@@ -117,9 +117,9 @@ class OnnxTextEncoderTest {
     @Test
     fun preservesSmokeRankingWithReferenceBm25Scores() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val directory = File(context.filesDir, "models/text-champion")
+        val directory = File(context.filesDir, "models/mobile-test")
         assumeTrue(
-            "Place the extracted model bundle in ${directory.absolutePath}",
+            "Place the extracted model bundle and compatibility.json in ${directory.absolutePath}",
             File(directory, "preset_manifest.json").isFile
         )
         val smoke = JSONObject(File(directory, "smoke_test_pack.json").readText())

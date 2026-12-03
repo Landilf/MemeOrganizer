@@ -165,7 +165,9 @@
     <string name="import_selected_count">Выбрано: %1$d</string>
     <string name="import_progress">Добавление: %1$d / %2$d</string>
     <string name="import_summary">Добавлено: %1$d\nДубликатов: %2$d\nОшибок: %3$d</string>
-    <string name="import_interrupted">Импорт прерван\nУспешно добавлено: %1$d</string>
+    <string name="import_summary_title">Импорт завершён</string>
+    <string name="import_interrupted_title">Импорт прерван</string>
+    <string name="import_interrupted">Успешно добавлено: %1$d</string>
     <string name="import_file_count">%1$d</string>
 
     <string name="media_preview_unavailable">Предпросмотр недоступен</string>

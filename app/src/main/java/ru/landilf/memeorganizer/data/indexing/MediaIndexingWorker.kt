@@ -79,8 +79,14 @@ class MediaIndexingWorker(
         val modelPackage = dependencies.modelInstaller().activePackage()
         if (modelPackage == null) {
             AppLogger.ml { "media_indexing.waiting_for_model meme_id=$memeId" }
+            indexingRunDao.pauseActive(System.currentTimeMillis())
+            if (!queueController.isPaused() && dependencies.modelInstaller().activePackage() != null) {
+                indexingRunDao.resumeActive(System.currentTimeMillis())
+                return Result.retry()
+            }
             return Result.success()
         }
+        if (!queueController.isPaused()) indexingRunDao.resumeActive(System.currentTimeMillis())
         val startedAtMillis = System.currentTimeMillis()
         if (indexingDao.startIfPending(memeId, runId, MediaIndexingStatus.Pending.storageValue,
                 MediaIndexingStatus.Running.storageValue, startedAtMillis) == 0) {

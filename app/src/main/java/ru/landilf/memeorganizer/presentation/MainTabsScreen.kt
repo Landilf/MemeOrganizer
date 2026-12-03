@@ -70,7 +70,7 @@ import ru.landilf.memeorganizer.presentation.common.EmptyState
 import ru.landilf.memeorganizer.presentation.common.CancelSelectionButton
 import ru.landilf.memeorganizer.presentation.common.DROPDOWN_MENU_ANIMATION_DURATION_MILLIS
 import ru.landilf.memeorganizer.presentation.importing.ImportSummary
-import ru.landilf.memeorganizer.presentation.importing.asText
+import ru.landilf.memeorganizer.presentation.importing.ImportSummaryDialog
 import ru.landilf.memeorganizer.presentation.importing.ImportSourceMenu
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
 import ru.landilf.memeorganizer.presentation.library.LibraryViewer
@@ -130,7 +130,6 @@ internal fun MainTabsScreen(
         rememberPagerState(initialPage = MainTab.Home.ordinal, pageCount = { tabs.size })
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val snackbar = remember { SnackbarHostState() }
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     var sortMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var openedId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -282,7 +281,6 @@ internal fun MainTabsScreen(
         )
     }
     if (openedId != null) {
-        LaunchedEffect(openedId) { snackbar.currentSnackbarData?.dismiss() }
         val viewerMemes = when {
             openedFromAlbum -> albumMemes
             openedSystemAlbum != null -> systemAlbumMemes
@@ -470,28 +468,15 @@ internal fun MainTabsScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
             acceptUris(it)
         }
-    val summaryText = summary?.asText()
     val currentMemes = when (tabs[pagerState.currentPage]) {
         MainTab.Home -> sortedMemes
         MainTab.Favorites -> sortedMemes.filter { it.isFavorite }
         MainTab.Albums -> emptyList()
     }
-    LaunchedEffect(summaryText) {
-        if (summaryText != null) {
-            onSummaryShown()
-            scope.launch {
-                snackbar.showSnackbar(
-                    message = summaryText,
-                    withDismissAction = true,
-                    duration = SnackbarDuration.Long
-                )
-            }
-        }
-    }
+    summary?.let { ImportSummaryDialog(it, onSummaryShown) }
 
     val modelAvailable by libraryViewModel.modelAvailable.collectAsStateWithLifecycle()
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             CenterAlignedTopAppBar(colors = TopAppBarDefaults.topAppBarColors(
                 navigationIconContentColor = MaterialTheme.colorScheme.primary,

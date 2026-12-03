@@ -70,6 +70,9 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
     LaunchedEffect(state.sources, state.importing, state.summary) {
         if (state.sources.isEmpty() && !state.importing) onClose()
     }
+    if (state.sources.isNotEmpty() && !state.importing) {
+        state.summary?.let { ImportSummaryDialog(it, viewModel::clearSummary) }
+    }
     if (confirmCancel) {
         ConfirmationDialog(
             title = R.string.import_cancel_confirmation_title,
@@ -262,13 +265,6 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (state.summary != null && !state.importing) {
-                Text(
-                    state.summary.asText(),
-                    modifier = Modifier.padding(AppSpacing.subsection),
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
             if (state.importing) {
                 LinearProgressIndicator(
                     progress = { if (state.total == 0) 0f else state.completed.toFloat() / state.total },

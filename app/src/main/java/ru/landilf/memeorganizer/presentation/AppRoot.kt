@@ -187,7 +187,7 @@ fun AppRoot(
                     libraryViewModel = libraryViewModel,
                     onLibrarySortSelected = appSettingsViewModel::setLibrarySort,
                     onLibrarySortDirectionSelected = appSettingsViewModel::setLibrarySortDirection,
-                    summary = importState.summary,
+                    summary = importState.summary.takeIf { importState.sources.isEmpty() && !importState.importing },
                     onSummaryShown = importViewModel::clearSummary
                 )
             }

@@ -55,6 +55,11 @@ class MediaIndexingRepositoryImpl @Inject constructor(
 
     override suspend fun resumePending() {
         if (queueController.isPaused()) return
+        if (modelInstaller.activePackage() == null) {
+            indexingRunDao.pauseActive(System.currentTimeMillis())
+            return
+        }
+        indexingRunDao.resumeActive(System.currentTimeMillis())
         val pending = indexingDao.getByStatus(MediaIndexingStatus.Pending.storageValue)
             .filter { it.lastError != CANCELLED_REASON }
         pending.filter { it.runId != null }.forEach { item ->
@@ -117,7 +122,6 @@ class MediaIndexingRepositoryImpl @Inject constructor(
 
     override suspend fun resumeQueue() = withContext(Dispatchers.IO) {
         queueController.setPaused(false)
-        indexingRunDao.resumeActive(System.currentTimeMillis())
         resumePending()
     }
 
@@ -144,6 +148,7 @@ class MediaIndexingRepositoryImpl @Inject constructor(
         if (requestedIds.isEmpty()) return@withContext 0
         val updatedAtMillis = System.currentTimeMillis()
         val queuePaused = queueController.isPaused()
+        val waitingForModel = modelInstaller.activePackage() == null
         val scheduled = database.withTransaction {
             val existingIds = requestedIds.chunked(500)
                 .flatMap { memeDao.getByIds(it) }.map { it.id }.toSet()
@@ -153,7 +158,7 @@ class MediaIndexingRepositoryImpl @Inject constructor(
                 MediaIndexingRunEntity(
                     startedAtMillis = updatedAtMillis,
                     totalCount = distinctIds.size,
-                    pausedAtMillis = if (queuePaused) updatedAtMillis else null
+                    pausedAtMillis = if (queuePaused || waitingForModel) updatedAtMillis else null
                 )
             )
             distinctIds.forEach { memeId ->
