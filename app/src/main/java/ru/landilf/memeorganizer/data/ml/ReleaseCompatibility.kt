@@ -25,7 +25,7 @@ data class ReleaseCompatibility(
     companion object {
         fun parse(json: JSONObject, tag: String, archiveName: String): ReleaseCompatibility {
             val schema = json.getString("schema_version")
-            require(schema == "1.2.0") { "Unsupported compatibility schema" }
+            require(schema == "0.1.0") { "Unsupported compatibility schema" }
             val releaseTag = json.getString("release_tag")
             require(releaseTag == tag) { "Unexpected compatibility release tag" }
             val asset = json.getString("asset_name")

@@ -69,7 +69,7 @@ class LocalModelInstallerTest {
             assertEquals("v0.1.0-mobile", installer.activePackage()?.releaseTag)
             val incompatible = archive("incompatible.tgz", mapOf(
                 "meme-organizer-mobile-v0.1.0/preset_manifest.json" to manifest,
-                "meme-organizer-mobile-v0.1.0/compatibility.json" to metadata.replace("\"min_app_version_code\":1", "\"min_app_version_code\":999999999"),
+                "meme-organizer-mobile-v0.1.0/compatibility.json" to metadata.replace("\"min_app_version_code\":1000", "\"min_app_version_code\":999999999"),
                 "meme-organizer-mobile-v0.1.0/text_encoder_int8.onnx" to "model",
                 "meme-organizer-mobile-v0.1.0/tokenizer/tokenizer.json" to "{}"
             ))

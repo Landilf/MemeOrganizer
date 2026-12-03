@@ -22,4 +22,4 @@ internal fun modelTestManifest(hash: String, modelPath: String = "model.onnx"): 
         .put("provenance", JSONObject().put("onnx_sha256", hash)).put("components", components).toString()
 }
 
-internal const val MODEL_TEST_COMPATIBILITY = """{"schema_version":"1.2.0","release_tag":"v0.1.0-mobile","asset_name":"meme-organizer-mobile-v0.1.0.tar.gz","min_app_version_code":1,"max_app_version_code":null}"""
+internal const val MODEL_TEST_COMPATIBILITY = """{"schema_version":"0.1.0","release_tag":"v0.1.0-mobile","asset_name":"meme-organizer-mobile-v0.1.0.tar.gz","min_app_version_code":1000,"max_app_version_code":null}"""
