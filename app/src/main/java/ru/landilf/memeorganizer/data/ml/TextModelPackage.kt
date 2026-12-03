@@ -37,23 +37,10 @@ data class TextModelPackage(
 ) {
     companion object {
         /** Validates an already extracted package. This does not extract untrusted archives. */
-        fun load(directory: File, appVersionCode: Long? = null): TextModelPackage {
+        fun load(directory: File): TextModelPackage {
             val root = directory.canonicalFile
             val manifest = JSONObject(File(root, "preset_manifest.json").readText())
-            val schemaVersion = manifest.getString("schema_version")
-            require(schemaVersion in setOf("1.1.0", "1.2.0")) { "Unsupported manifest version" }
-            if (schemaVersion == "1.2.0") {
-                val compatibility = manifest.getJSONObject("compatibility")
-                val minVersion = compatibility.getLong("min_app_version_code")
-                val maxVersion = if (compatibility.isNull("max_app_version_code")) null
-                else compatibility.getLong("max_app_version_code")
-                require(minVersion > 0 && (maxVersion == null || maxVersion >= minVersion)) {
-                    "Invalid app version range"
-                }
-                if (appVersionCode != null &&
-                    (appVersionCode < minVersion || (maxVersion != null && appVersionCode > maxVersion))
-                ) throw IncompatibleModelException()
-            }
+            require(manifest.getString("schema_version") == "1.2.0") { "Unsupported manifest version" }
             require(manifest.getString("component") == "text_encoder") { "Expected text encoder" }
             fun asset(path: String): File {
                 val file = File(root, path).canonicalFile
@@ -85,9 +72,10 @@ data class TextModelPackage(
             val denseWeight = scoring.getDouble("dense_weight").toFloat()
             val bm25Weight = scoring.getDouble("bm25_weight").toFloat()
             require(denseWeight >= 0f && bm25Weight >= 0f && denseWeight + bm25Weight > 0f) { "Invalid hybrid weights" }
-            val releaseTag = manifest.getString("release_tag")
+            val metadata = JSONObject(File(root, "compatibility.json").readText())
+            val releaseTag = metadata.getString("release_tag")
             require(RELEASE_TAG.matches(releaseTag)) { "Invalid release tag" }
-            val components = loadComponents(manifest.optJSONArray("components"), ::asset)
+            val components = loadComponents(manifest.getJSONArray("components"), ::asset)
             components["ocr_det"]?.let { detector ->
                 if (detector.architecture != "yolo11n-text") throw IncompatibleModelException()
             }
@@ -113,10 +101,9 @@ data class TextModelPackage(
         }
 
         private fun loadComponents(
-            json: JSONArray?,
+            json: JSONArray,
             asset: (String) -> File
         ): Map<String, ModelPackageComponent> {
-            if (json == null || json.length() == 0) return emptyMap()
             val components = buildMap {
                 repeat(json.length()) { index ->
                     val component = json.getJSONObject(index)
@@ -146,8 +133,8 @@ data class TextModelPackage(
                         .optString("architecture").takeIf(String::isNotBlank)
                     val clustering = component.getJSONObject("preprocessing").optJSONObject("line_clustering")
                         ?.takeIf { it.getBoolean("enabled") }?.let {
-                            val y = if (it.has("vertical_overlap_ratio")) 1f - it.getDouble("vertical_overlap_ratio").toFloat() else it.getDouble("baseline_vertical_threshold").toFloat()
-                            val x = if (it.has("max_horizontal_gap_ratio")) it.getDouble("max_horizontal_gap_ratio").toFloat() else it.getDouble("horizontal_gap_multiplier").toFloat()
+                            val y = 1f - it.getDouble("vertical_overlap_ratio").toFloat()
+                            val x = it.getDouble("max_horizontal_gap_ratio").toFloat()
                             require(y.isFinite() && x.isFinite() && y > 0 && x > 0)
                             LineClustering(y, x)
                         }
@@ -199,7 +186,7 @@ data class TextModelPackage(
         }
 
         private fun isSupportedRuntime(component: String, runtime: String): Boolean = when (component) {
-            ASR_COMPONENT -> runtime == SHERPA_RUNTIME || runtime == LEGACY_SHERPA_RUNTIME || runtime == "onnx-nemo-ctc"
+            ASR_COMPONENT -> runtime == "onnx-nemo-ctc"
             else -> runtime == ONNX_RUNTIME
         }
 
@@ -207,8 +194,6 @@ data class TextModelPackage(
         private const val TEXT_ENCODER_COMPONENT = "text_encoder"
         private const val ASR_COMPONENT = "asr"
         private const val ONNX_RUNTIME = "onnxruntime"
-        private const val SHERPA_RUNTIME = "sherpa-onnx:1.10.37"
-        private const val LEGACY_SHERPA_RUNTIME = "sherpa-onnx"
         private val SUPPORTED_COMPONENTS = setOf(
             TEXT_ENCODER_COMPONENT,
             "ocr_det",

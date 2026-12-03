@@ -43,9 +43,20 @@ jobs:
         run: |
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             git fetch --tags --force
-            latest_tag="$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+            if git rev-parse -q --verify refs/tags/v0.1.0 >/dev/null; then
+              latest_tag="$(git tag --merged HEAD --contains v0.1.0 --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+              if [[ -z "${latest_tag}" ]]; then
+                echo "The v0.1.0 tag must be an ancestor of main" >&2
+                exit 1
+              fi
+            else
+              release_tag="v0.1.0"
+              create_tag=true
+            fi
 
-            if [[ -n "${latest_tag}" ]] && \
+            if [[ -n "${release_tag:-}" ]]; then
+              :
+            elif [[ -n "${latest_tag}" ]] && \
               [[ "$(git rev-list -n 1 "${latest_tag}")" == "$(git rev-parse HEAD)" ]] && \
               ! gh release view "${latest_tag}" >/dev/null 2>&1; then
               release_tag="${latest_tag}"

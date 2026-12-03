@@ -21,6 +21,8 @@ import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStages
+import ru.landilf.memeorganizer.data.indexing.IndexingEstimateSource
+import ru.landilf.memeorganizer.data.indexing.IndexingEstimateData
 import ru.landilf.memeorganizer.data.update.UpdateHistoryStore
 import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.domain.model.meme.Meme
@@ -88,6 +90,7 @@ class LibraryViewModel @Inject constructor(
     private val searchActionLog: SearchActionLogWriter,
     private val modelInstaller: LocalModelInstaller,
     private val activeIndexingStages: ActiveIndexingStages,
+    indexingEstimateSource: IndexingEstimateSource,
     private val updateHistory: UpdateHistoryStore
 ) : ViewModel() {
     init {
@@ -97,6 +100,8 @@ class LibraryViewModel @Inject constructor(
 
     val modelAvailable = modelInstaller.modelAvailable
     val indexingStages = activeIndexingStages.stages
+    val indexingEstimateData = indexingEstimateSource.estimates.map<IndexingEstimateData, IndexingEstimateData?> { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val memes: StateFlow<List<Meme>?> =
         observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

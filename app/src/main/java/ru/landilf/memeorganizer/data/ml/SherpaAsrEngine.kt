@@ -59,7 +59,7 @@ class SherpaAsrEngine private constructor(
         suspend fun open(modelPackage: TextModelPackage): SherpaAsrEngine? =
             withContext(Dispatchers.Default) {
                 val component = modelPackage.components[ASR_COMPONENT] ?: return@withContext null
-                if (component.runtime !in setOf(SHERPA_RUNTIME, "sherpa-onnx", "onnx-nemo-ctc")) return@withContext null
+                if (component.runtime != "onnx-nemo-ctc") return@withContext null
                 val tokens = component.auxiliaryFiles[TOKENS_PATH] ?: return@withContext null
                 val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
                 val recognizer = try {
@@ -90,7 +90,6 @@ class SherpaAsrEngine private constructor(
 
         const val SAMPLE_RATE_HZ = 16_000
         private const val ASR_COMPONENT = "asr"
-        private const val SHERPA_RUNTIME = "sherpa-onnx:1.10.37"
         private const val TOKENS_PATH = "asr/tokens.txt"
         private const val THREAD_COUNT = 2
     }

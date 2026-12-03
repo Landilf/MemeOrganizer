@@ -2,14 +2,18 @@ package ru.landilf.memeorganizer.core.logging
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import ru.landilf.memeorganizer.BuildConfig
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
+import ru.landilf.memeorganizer.data.storage.dao.ExtractedTextChunkDao
+import ru.landilf.memeorganizer.domain.model.ml.ExtractedTextSource
 import ru.landilf.memeorganizer.data.storage.dao.LightLogDao
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import java.io.BufferedWriter
@@ -25,6 +29,7 @@ import javax.inject.Singleton
 class DebugLogExporter @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val memeDao: MemeDao,
+    private val extractedTextChunkDao: ExtractedTextChunkDao,
     private val lightLogDao: LightLogDao,
     private val lightLog: LightLogStore,
     private val installer: LocalModelInstaller
@@ -32,6 +37,15 @@ class DebugLogExporter @Inject constructor(
     suspend fun clearLogs() = withContext(Dispatchers.IO) {
         lightLog.clear()
         AppLogger.clearPersistedEvents()
+    }
+
+    suspend fun deleteCancelledExport(destination: Uri): Boolean = withContext(NonCancellable + Dispatchers.IO) {
+        try {
+            DocumentsContract.deleteDocument(context.contentResolver, destination)
+        } catch (error: Exception) {
+            AppLogger.app { "debug.export.cleanup_failed type=${error.javaClass.simpleName}" }
+            false
+        }
     }
 
     suspend fun exportLogs(destination: Uri) = withContext(Dispatchers.IO) {
@@ -52,9 +66,30 @@ class DebugLogExporter @Inject constructor(
                     writeLightLogEvents(writer)
                 }
                 zip.writeFileEntry("technical_events.jsonl", eventsFile())
+                val memes = memeDao.getAll()
+                zip.writeLinesEntry("ocr_text.jsonl") { writer ->
+                    memes.forEach { meme ->
+                        currentCoroutineContext().ensureActive()
+                        extractedTextChunkDao.getForMeme(meme.id)
+                            .filter { it.source == ExtractedTextSource.Ocr.storageValue }
+                            .forEach { chunk ->
+                                currentCoroutineContext().ensureActive()
+                                writer.appendLine(
+                                    JSONObject()
+                                        .put("file_hash", meme.contentHash)
+                                        .put("source", chunk.source)
+                                        .put("timestamp_ms", chunk.timestampMs ?: JSONObject.NULL)
+                                        .put("text", chunk.text)
+                                        .put("model_release_tag", chunk.modelReleaseTag)
+                                        .put("created_at_ms", chunk.createdAtMillis)
+                                        .toString()
+                                )
+                            }
+                    }
+                }
                 val metadata = StringBuilder()
                 val exportContext = currentCoroutineContext()
-                memeDao.getAll().forEach { meme ->
+                memes.forEach { meme ->
                     exportContext.ensureActive()
                     val media = File(File(context.filesDir, "memes"), meme.storedFileName)
                     metadata.append(
@@ -151,10 +186,18 @@ class DebugLogExporter @Inject constructor(
         }
     }
 
-    private fun ZipOutputStream.writeFileEntry(name: String, file: File) {
+    private suspend fun ZipOutputStream.writeFileEntry(name: String, file: File) {
         putNextEntry(ZipEntry(name))
         try {
-            if (file.isFile) file.inputStream().buffered().use { it.copyTo(this) }
+            if (file.isFile) file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    write(buffer, 0, count)
+                }
+            }
         } finally {
             closeEntry()
         }

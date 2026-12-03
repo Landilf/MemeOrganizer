@@ -36,12 +36,15 @@ class LocalModelInstaller @Inject constructor(
 ) {
     private val _modelAvailable = MutableStateFlow<Boolean?>(null)
     val modelAvailable = _modelAvailable.asStateFlow()
+    private val _activeReleaseTag = MutableStateFlow<String?>(null)
+    val activeReleaseTag = _activeReleaseTag.asStateFlow()
     private val directory get() = File(context.filesDir, "models/text")
     private val pointer get() = AtomicFile(File(directory, "active"))
 
     suspend fun activePackage(): TextModelPackage? = withContext(Dispatchers.IO) {
         if (!pointer.baseFile.isFile) {
             _modelAvailable.value = false
+            _activeReleaseTag.value = null
             return@withContext null
         }
         val id = pointer.readFully().toString(Charsets.UTF_8)
@@ -49,6 +52,7 @@ class LocalModelInstaller @Inject constructor(
         try {
             TextModelPackage.load(File(directory, id)).also { model ->
                 _modelAvailable.value = true
+                _activeReleaseTag.value = model.releaseTag
                 AppLogger.ml {
                     "model.active tag=${model.releaseTag} sha=${model.modelSha256.take(12)} " +
                         "dim=${model.dimension}"
@@ -56,6 +60,7 @@ class LocalModelInstaller @Inject constructor(
             }
         } catch (error: Exception) {
             _modelAvailable.value = false
+            _activeReleaseTag.value = null
             AppLogger.ml { "model.active.invalid type=${error.javaClass.simpleName}" }
             null
         }
@@ -150,16 +155,26 @@ class LocalModelInstaller @Inject constructor(
             onArchiveReadFinished()
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             val appVersionCode = PackageInfoCompat.getLongVersionCode(packageInfo)
-            val model = TextModelPackage.load(staged, appVersionCode = appVersionCode)
+            val embeddedCompatibility = File(staged, "compatibility.json")
+            val embedded = if (embeddedCompatibility.isFile) {
+                val json = org.json.JSONObject(embeddedCompatibility.readText())
+                val tag = expectedReleaseTag ?: json.getString("release_tag")
+                ReleaseCompatibility.parse(json, tag, json.getString("asset_name"))
+            } else null
+            embedded?.requireSupported(appVersionCode)
+            expectedCompatibility?.requireSupported(appVersionCode)
+            if (embedded != null && expectedCompatibility != null) {
+                require(embedded == expectedCompatibility) { "Embedded compatibility differs from release metadata" }
+            }
+            if (expectedReleaseTag != null) {
+                val metadata = expectedCompatibility ?: throw MissingModelCompatibilityException()
+                require(metadata.tag == expectedReleaseTag) { "Missing or unexpected compatibility release tag" }
+                embeddedCompatibility.writeText(metadata.toJson().toString())
+            }
+            require(embedded != null || expectedCompatibility != null) { "Missing compatibility metadata" }
+            val model = TextModelPackage.load(staged)
             require(expectedReleaseTag == null || model.releaseTag == expectedReleaseTag) {
                 "Model release tag does not match the selected release"
-            }
-            val manifest = org.json.JSONObject(File(staged, "preset_manifest.json").readText())
-            expectedCompatibility?.validateManifest(manifest)
-            val embeddedCompatibility = File(staged, "compatibility.json")
-            if (embeddedCompatibility.isFile) {
-                val json = org.json.JSONObject(embeddedCompatibility.readText())
-                ReleaseCompatibility.parse(json, model.releaseTag, json.getString("asset_name")).validateManifest(manifest)
             }
             currentCoroutineContext().ensureActive()
             val output = pointer.startWrite()
@@ -170,6 +185,7 @@ class LocalModelInstaller @Inject constructor(
             }
             activated = true
             _modelAvailable.value = true
+            _activeReleaseTag.value = model.releaseTag
             try {
                 queryCache.clear()
             } catch (error: Exception) {
@@ -215,7 +231,7 @@ class LocalModelInstaller @Inject constructor(
         const val MAX_PACKAGE_BYTES = 1024L * MEBIBYTE
         const val MINIMUM_FREE_BYTES = 64L * MEBIBYTE
 
-        val PACKAGE_ROOT = Regex("meme-organizer-(?:text-champion|multimodal-v\\d+|mobile-v\\d+\\.\\d+\\.\\d+)")
+        val PACKAGE_ROOT = Regex("meme-organizer-mobile-v\\d+\\.\\d+\\.\\d+")
         val SUPPORTED_FILES = setOf(
             "preset_manifest.json",
             "compatibility.json",

@@ -6,7 +6,9 @@ enum class MediaIndexingStatus(val storageValue: String) {
     Running("running"),
     Partial("partial"),
     Done("done"),
-    Failed("failed");
+    Failed("failed"),
+    Outdated("outdated"),
+    VersionUnknown("version_unknown");
 
     companion object {
         fun fromStorageValue(value: String): MediaIndexingStatus? = entries.firstOrNull {

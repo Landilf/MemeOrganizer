@@ -24,5 +24,6 @@ data class MediaIndexingEntity(
     val lastError: String?,
     val updatedAtMillis: Long,
     val runId: Long? = null,
-    val processingStartedAtMillis: Long? = null
+    val processingStartedAtMillis: Long? = null,
+    val modelReleaseTag: String? = null
 )

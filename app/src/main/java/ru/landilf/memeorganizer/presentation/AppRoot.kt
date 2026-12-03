@@ -87,6 +87,7 @@ private const val SEARCH_CANDIDATE_IDS_KEY = "search_candidate_ids"
 @Composable
 fun AppRoot(
     sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emptyFlow(),
+    openOperationHistory: Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
     onFirstFrameReady: () -> Unit = {}
 ) {
     val navController = rememberNavController()
@@ -132,6 +133,11 @@ fun AppRoot(
             if (sources.isEmpty()) return@collect
             importViewModel.setSources(sources)
             navController.navigate("import") { launchSingleTop = true }
+        }
+    }
+    LaunchedEffect(openOperationHistory) {
+        openOperationHistory.collect {
+            navController.navigate("indexingHistory") { launchSingleTop = true }
         }
     }
     MemeOrganizerTheme(darkTheme = darkTheme) {
@@ -181,7 +187,7 @@ fun AppRoot(
                     libraryViewModel = libraryViewModel,
                     onLibrarySortSelected = appSettingsViewModel::setLibrarySort,
                     onLibrarySortDirectionSelected = appSettingsViewModel::setLibrarySortDirection,
-                    summary = importState.summary,
+                    summary = importState.summary.takeIf { importState.sources.isEmpty() && !importState.importing },
                     onSummaryShown = importViewModel::clearSummary
                 )
             }
@@ -194,12 +200,14 @@ fun AppRoot(
                 val clearError by libraryViewModel.indexingHistoryClearError.collectAsStateWithLifecycle()
                 val modelAvailable by libraryViewModel.modelAvailable.collectAsStateWithLifecycle()
                 val activeStages by libraryViewModel.indexingStages.collectAsStateWithLifecycle()
+                val estimateData by libraryViewModel.indexingEstimateData.collectAsStateWithLifecycle()
                 IndexingHistoryScreen(
                     progress = progress,
                     runs = runs.orEmpty(),
                     updateRuns = updateRuns,
                     loading = runs == null,
                     activeStages = activeStages.values.toList(),
+                    estimateData = estimateData,
                     queuePaused = queuePaused,
                     waitingForModel = modelAvailable == false && progress != null,
                     onOpenModelSettings = { navController.navigate("settings?tab=updates") },

@@ -4,6 +4,8 @@ import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.presentation.common.MediaThumbnail
@@ -88,7 +91,9 @@ fun SearchScreen(
                         onValueChange = onQueryChanged,
                         label = { Text(stringResource(R.string.search_query)) },
                         modifier = Modifier.fillMaxWidth().padding(AppSpacing.subsection),
-                        singleLine = true
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { hideKeyboard() })
                     )
                 }
                 if (state.preparing && state.query.isNotBlank()) item(span = {

@@ -34,7 +34,7 @@ import ru.landilf.memeorganizer.data.storage.entities.album.AlbumMemeEntity
         AlbumEntity::class,
         AlbumMemeEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {

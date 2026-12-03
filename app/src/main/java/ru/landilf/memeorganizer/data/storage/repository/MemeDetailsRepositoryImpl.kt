@@ -10,6 +10,7 @@ import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeTagEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.TagEntity
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
+import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 import ru.landilf.memeorganizer.domain.model.meme.MemeTextRules
 import ru.landilf.memeorganizer.domain.model.meme.TagSuggestion
 import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
@@ -85,7 +86,17 @@ class MemeDetailsRepositoryImpl @Inject constructor(
             val moved = file.exists()
             if (moved && !file.renameTo(pending)) throw java.io.IOException("Cannot remove file")
             try {
-                database.withTransaction { check(memes.deleteById(id) == 1) }
+                database.withTransaction {
+                    val indexing = database.mediaIndexingDao().getByMemeId(id)
+                    if (indexing?.status == MediaIndexingStatus.Pending.storageValue ||
+                        indexing?.status == MediaIndexingStatus.Running.storageValue
+                    ) {
+                        indexing?.runId?.let { runId ->
+                            database.mediaIndexingRunDao().removePendingItem(runId, System.currentTimeMillis())
+                        }
+                    }
+                    check(memes.deleteById(id) == 1)
+                }
             } catch (error: Exception) {
                 if (moved && !pending.renameTo(file)) error.addSuppressed(java.io.IOException("Cannot restore file"))
                 throw error

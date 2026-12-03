@@ -5,6 +5,15 @@ import org.junit.Test
 
 class YoloTextBoxTest {
     @Test
+    fun mapsStretchedDetectorCoordinatesAndRejectsTinyBoxes() {
+        val box = mapYoloBox(320f, 160f, 64f, 64f, 0.8f, 1280, 640, 640)!!
+        assertEquals(576f, box.left, 0f)
+        assertEquals(704f, box.right, 0f)
+        assertEquals(128f, box.top, 0f)
+        assertEquals(192f, box.bottom, 0f)
+        assertEquals(null, mapYoloBox(1f, 10f, 3f, 10f, 0.8f, 640, 640, 640))
+    }
+    @Test
     fun clusteringMergesNearbyWordsButKeepsDistantWordsAndRowsSeparate() {
         val boxes = listOf(
             YoloTextBox(0f, 0f, 10f, 10f, 0.8f),

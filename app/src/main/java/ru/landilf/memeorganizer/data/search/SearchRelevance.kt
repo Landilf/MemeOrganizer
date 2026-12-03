@@ -9,10 +9,15 @@ internal data class SearchRelevanceDecision(
     val exactTagMatch: Boolean,
     val passedByDense: Boolean,
     val passedByBm25: Boolean,
-    val passedByExactTag: Boolean
+    val passedByExactTag: Boolean,
+    val passedByPrefix: Boolean = false,
+    val passedBySymbol: Boolean = false,
+    val passedByFuzzy: Boolean = false,
+    val passedBySpacing: Boolean = false,
+    val passedByMixedScriptOcr: Boolean = false
 ) {
     val passed: Boolean
-        get() = passedByDense || passedByBm25 || passedByExactTag
+        get() = passedByDense || passedByBm25 || passedByExactTag || passedByPrefix || passedBySymbol || passedByFuzzy || passedBySpacing || passedByMixedScriptOcr
 }
 
 internal object SearchRelevance {
@@ -38,7 +43,12 @@ internal object SearchRelevance {
         tags: String,
         corpusSize: Int,
         denseScore: Float,
-        bm25Score: Float
+        bm25Score: Float,
+        prefixMatch: Boolean = false,
+        symbolMatch: Boolean = false,
+        fuzzyMatch: Boolean = false,
+        spacingMatch: Boolean = false,
+        mixedScriptOcrMatch: Boolean = false
     ): SearchRelevanceDecision {
         val bm25Threshold = bm25Threshold(corpusSize)
         val exactTagMatch = hasExactTagMatch(query, tags)
@@ -48,7 +58,12 @@ internal object SearchRelevance {
             exactTagMatch = exactTagMatch,
             passedByDense = denseScore >= DENSE_THRESHOLD,
             passedByBm25 = bm25Score >= bm25Threshold,
-            passedByExactTag = exactTagMatch
+            passedByExactTag = exactTagMatch,
+            passedByPrefix = prefixMatch,
+            passedBySymbol = symbolMatch,
+            passedByFuzzy = fuzzyMatch,
+            passedBySpacing = spacingMatch,
+            passedByMixedScriptOcr = mixedScriptOcrMatch
         )
     }
 
