@@ -28,9 +28,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -79,15 +82,15 @@ internal fun VideoPreview(
         remember(uri) { mutableStateOf(sourceFile != null && mimeType.equals("video/mp4", true)) }
     var started by remember(uri) { mutableStateOf(false) }
     var playing by remember(uri) { mutableStateOf(false) }
-    var position by remember(uri) { mutableStateOf(0) }
-    var duration by remember(uri) { mutableStateOf(0) }
+    var position by remember(uri) { mutableIntStateOf(0) }
+    var duration by remember(uri) { mutableIntStateOf(0) }
     var playerView by remember(uri) { mutableStateOf<VideoView?>(null) }
     var mediaPlayer by remember(uri) { mutableStateOf<MediaPlayer?>(null) }
     var scrubbing by remember(uri) { mutableStateOf(false) }
     var seekInFlight by remember(uri) { mutableStateOf(false) }
     var seekAvailable by remember(uri) { mutableStateOf(true) }
     var queuedSeek by remember(uri) { mutableStateOf<Int?>(null) }
-    var lastInteraction by remember(uri) { mutableStateOf(0L) }
+    var lastInteraction by remember(uri) { mutableLongStateOf(0L) }
     val sliderInteractions = remember(uri) { MutableInteractionSource() }
     val sliderPressed by sliderInteractions.collectIsPressedAsState()
     val sliderDragged by sliderInteractions.collectIsDraggedAsState()
@@ -303,9 +306,11 @@ internal fun VideoPreview(
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val progress = rememberSliderState()
+                progress.value =
+                    if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
                 Slider(
-                    value =
-                        if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                    state = progress,
                     onValueChange = {
                         lastInteraction++
                         scrubbing = true

@@ -82,17 +82,15 @@ class IndexingNotifier @Inject constructor(@param:ApplicationContext private val
                 PackageManager.PERMISSION_GRANTED
 
     private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel =
-                NotificationChannel(
-                    CHANNEL_ID,
-                    context.getString(R.string.indexing_notification_channel_name),
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                )
-            context
-                .getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(channel)
-        }
+        val channel =
+            NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.indexing_notification_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            )
+        context
+            .getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(channel)
     }
 
     @SuppressLint("MissingPermission")

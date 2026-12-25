@@ -2,11 +2,11 @@ package ru.landilf.memeorganizer.data.storage.repository
 
 import android.content.Context
 import android.database.sqlite.SQLiteFullException
-import android.net.Uri
 import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.OsConstants
 import android.webkit.MimeTypeMap
+import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -36,7 +36,7 @@ import ru.landilf.memeorganizer.domain.repository.MemeRepository
 class MemeRepositoryImpl
 @Inject
 constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val memeDao: MemeDao,
     private val mapper: MemeStorageMapper,
 ) : MemeRepository {
@@ -45,7 +45,7 @@ constructor(
 
     override suspend fun importMeme(source: ImportSource): ImportResult =
         withContext(Dispatchers.IO) {
-            val uri = Uri.parse(source.identifier)
+            val uri = source.identifier.toUri()
             val resolver = context.contentResolver
             val fileName =
                 try {

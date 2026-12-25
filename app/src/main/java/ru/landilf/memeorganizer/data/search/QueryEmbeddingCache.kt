@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.core.database.sqlite.transaction
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.security.MessageDigest
@@ -13,7 +14,7 @@ import ru.landilf.memeorganizer.data.ml.TextModelPackage
 
 /** Disposable, persistent cache; never contains library data or raw queries. */
 @Singleton
-class QueryEmbeddingCache @Inject constructor(@param:ApplicationContext context: Context) :
+class QueryEmbeddingCache @Inject constructor(@ApplicationContext context: Context) :
     SQLiteOpenHelper(context, "query_embedding_cache.db", null, 1) {
     private var tokenizerIdentity: Pair<Triple<String, Long, Long>, String>? = null
 
@@ -37,31 +38,24 @@ class QueryEmbeddingCache @Inject constructor(@param:ApplicationContext context:
     internal fun get(model: TextModelPackage, query: ExpandedSearchQuery): FloatArray? {
         val contract = contract(model, query.version)
         val key = digest("$contract\u0000${query.value}".toByteArray())
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
+        return writableDatabase.transaction {
             val bytes =
-                db.rawQuery("SELECT vector FROM embeddings WHERE cacheKey = ?", arrayOf(key)).use {
+                rawQuery("SELECT vector FROM embeddings WHERE cacheKey = ?", arrayOf(key)).use {
                     cursor ->
                     if (cursor.moveToFirst()) cursor.getBlob(0) else null
                 }
             if (bytes == null || bytes.size != model.dimension * Float.SIZE_BYTES) {
-                if (bytes != null) db.delete("embeddings", "cacheKey = ?", arrayOf(key))
-                db.setTransactionSuccessful()
-                return null
+                if (bytes != null) delete("embeddings", "cacheKey = ?", arrayOf(key))
+                return@transaction null
             }
             val vector = EmbeddingCodec.decode(bytes, model.dimension)
             if (vector.any { !it.isFinite() }) {
-                db.delete("embeddings", "cacheKey = ?", arrayOf(key))
-                db.setTransactionSuccessful()
-                return null
+                delete("embeddings", "cacheKey = ?", arrayOf(key))
+                return@transaction null
             }
-            db.delete("embeddings", "cacheKey = ?", arrayOf(key))
-            db.insertOrThrow("embeddings", null, values(key, contract, bytes))
-            db.setTransactionSuccessful()
-            return vector
-        } finally {
-            db.endTransaction()
+            delete("embeddings", "cacheKey = ?", arrayOf(key))
+            insertOrThrow("embeddings", null, values(key, contract, bytes))
+            vector
         }
     }
 
@@ -70,21 +64,16 @@ class QueryEmbeddingCache @Inject constructor(@param:ApplicationContext context:
         require(vector.size == model.dimension && vector.all { it.isFinite() })
         val contract = contract(model, query.version)
         val key = digest("$contract\u0000${query.value}".toByteArray())
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            db.delete("embeddings", "contract != ? OR cacheKey = ?", arrayOf(contract, key))
-            db.insertOrThrow(
+        writableDatabase.transaction {
+            delete("embeddings", "contract != ? OR cacheKey = ?", arrayOf(contract, key))
+            insertOrThrow(
                 "embeddings",
                 null,
                 values(key, contract, EmbeddingCodec.encode(vector)),
             )
-            db.execSQL(
+            execSQL(
                 "DELETE FROM embeddings WHERE id IN (SELECT id FROM embeddings ORDER BY id DESC LIMIT -1 OFFSET 1024)"
             )
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
     }
 

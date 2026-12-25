@@ -3,7 +3,7 @@ package ru.landilf.memeorganizer.data.ml
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import ru.landilf.memeorganizer.domain.model.ml.OcrImage
 
@@ -59,7 +59,7 @@ internal object OcrImageLoader {
 
     private fun Bitmap.withExifOrientation(file: File): Bitmap {
         val degrees =
-            when (ExifInterface(file.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
+            when (ExifInterface(file).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> 90f
                 ExifInterface.ORIENTATION_ROTATE_180 -> 180f
                 ExifInterface.ORIENTATION_ROTATE_270 -> 270f

@@ -101,7 +101,7 @@ constructor(
                             indexing?.status == MediaIndexingStatus.Pending.storageValue ||
                                 indexing?.status == MediaIndexingStatus.Running.storageValue
                         ) {
-                            indexing?.runId?.let { runId ->
+                            indexing.runId?.let { runId ->
                                 database
                                     .mediaIndexingRunDao()
                                     .removePendingItem(runId, System.currentTimeMillis())

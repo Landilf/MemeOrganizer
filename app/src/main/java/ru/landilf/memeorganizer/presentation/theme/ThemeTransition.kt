@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
@@ -40,7 +41,7 @@ internal constructor(private val view: android.view.View, private val scope: Cor
         pending = true
         scope.launch {
             reveal.snapTo(0f)
-            val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            val image = createBitmap(view.width, view.height)
             try {
                 PixelCopy.request(
                     activity.window,

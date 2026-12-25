@@ -25,18 +25,18 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
           cache: gradle
 
       - name: Install Android SDK platform
         run: |
           sdkmanager_path="$(find "${ANDROID_HOME}/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
           test -n "${sdkmanager_path}"
-          "${sdkmanager_path}" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          "${sdkmanager_path}" "platforms;android-37.1" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Cache shared Sherpa AAR
         uses: actions/cache@v4
@@ -47,7 +47,7 @@ jobs:
       - name: Run lint, unit tests and build debug APK
         env:
           SHERPA_CACHED_AAR: ${{ github.workspace }}/.ci-cache/sherpa-shared-2.0.3.aar
-        run: ./gradlew --no-daemon lintDebug testDebugUnitTest :app:koverHtmlReportDebug :app:koverHtmlReportBusiness assembleDebug
+        run: ./gradlew --no-daemon lintDebug :app:compileDebugAndroidTestKotlin testDebugUnitTest :app:koverHtmlReportDebug :app:koverHtmlReportBusiness assembleDebug
 
       - name: Upload JVM coverage report
         uses: actions/upload-artifact@v4
@@ -62,6 +62,9 @@ jobs:
           name: meme-organizer-coverage-business
           path: app/build/reports/kover/htmlBusiness/
           if-no-files-found: error
+
+      - name: Verify packaged Sherpa and ONNX Runtime for all supported ABIs
+        run: python3 scripts/check_sherpa_apk.py app/build/outputs/apk/debug/app-debug.apk
 
       - name: Prepare Sherpa AAR for cache
         run: |

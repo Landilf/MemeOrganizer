@@ -7,6 +7,8 @@ import android.graphics.Movie
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -199,7 +201,7 @@ constructor(
         for (timestampMs in timestamps) {
             currentCoroutineContext().ensureActive()
             movie.setTime(timestampMs.toInt())
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val bitmap = createBitmap(width, height)
             try {
                 val canvas = Canvas(bitmap)
                 canvas.scale(width.toFloat() / movie.width(), height.toFloat() / movie.height())
@@ -219,7 +221,7 @@ constructor(
         val (width, height) = scaledSize(bitmap.width, bitmap.height)
         val scaled =
             if (bitmap.width != width || bitmap.height != height) {
-                Bitmap.createScaledBitmap(bitmap, width, height, true)
+                bitmap.scale(width, height)
             } else bitmap
         try {
             process(OcrImageLoader.fromBitmap(scaled), timestampMs)

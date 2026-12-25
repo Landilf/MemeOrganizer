@@ -75,7 +75,7 @@ val buildSharedSherpa = tasks.register<Exec>("buildSharedSherpa") {
 android {
     namespace = "ru.landilf.memeorganizer"
     compileSdk {
-        version = release(36) {
+        version = release(37) {
             minorApiLevel = 1
         }
     }
@@ -152,7 +152,7 @@ androidComponents {
 dependencies {
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)
-    implementation(libs.androidx.constraintlayout)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
 
@@ -170,7 +170,8 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
+    // Android tests inherit the app runtime. Room migration serializers need core 1.8.1+.
+    debugImplementation(platform(libs.kotlinx.serialization.bom))
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.onnxruntime.android)
@@ -178,11 +179,11 @@ dependencies {
     implementation(libs.commons.compress)
     implementation(libs.djl.tokenizers)
     runtimeOnly(libs.djl.tokenizer.native)
-    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.documentfile)
 
     implementation(libs.hilt.android)
-    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     ksp(libs.hilt.compiler)
 
     testImplementation(libs.junit)

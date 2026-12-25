@@ -19,7 +19,7 @@ import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.presentation.common.EmptyState
 
-internal enum class SystemAlbum(@StringRes val title: Int) {
+internal enum class SystemAlbum(@param:StringRes val title: Int) {
     RecentlyAdded(R.string.albums_recently_added),
     RecentlyUsed(R.string.albums_recently_used),
 }

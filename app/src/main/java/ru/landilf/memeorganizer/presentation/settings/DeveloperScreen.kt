@@ -24,12 +24,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,7 +44,6 @@ import kotlin.math.roundToInt
 import ru.landilf.memeorganizer.BuildConfig
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
-import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.ErrorDetails
 import ru.landilf.memeorganizer.presentation.common.OperationDialog
 import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
@@ -65,16 +64,15 @@ fun DeveloperScreen(
     val memes by viewModel.memes.collectAsStateWithLifecycle()
     val modelReleaseState by viewModel.modelReleaseState.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    var parallelism by
+    val parallelism =
         remember(settings.indexingParallelism) {
-            mutableFloatStateOf(settings.indexingParallelism.toFloat())
+            SliderState(settings.indexingParallelism.toFloat(), steps = 5, trackRange = 1f..7f)
         }
-    var videoOcrFpsQuarters by
+    val videoOcrFpsQuarters =
         remember(settings.videoOcrFpsQuarters) {
-            mutableFloatStateOf(settings.videoOcrFpsQuarters.toFloat())
+            SliderState(settings.videoOcrFpsQuarters.toFloat(), steps = 8, trackRange = 1f..10f)
         }
     var includeMedia by rememberSaveable { mutableStateOf(true) }
-    var clearConfirmationVisible by rememberSaveable { mutableStateOf(false) }
     var failurePickerVisible by rememberSaveable { mutableStateOf(false) }
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -112,18 +110,6 @@ fun DeveloperScreen(
             )
         }
     ) { padding ->
-        if (clearConfirmationVisible) {
-            ConfirmationDialog(
-                title = R.string.developer_clear_logs_title,
-                message = R.string.developer_clear_logs_message,
-                confirmLabel = R.string.dialog_clear,
-                onConfirm = {
-                    clearConfirmationVisible = false
-                    viewModel.clearLogs()
-                },
-                onDismiss = { clearConfirmationVisible = false },
-            )
-        }
         if (failurePickerVisible) {
             AlertDialog(
                 onDismissRequest = { failurePickerVisible = false },
@@ -170,16 +156,14 @@ fun DeveloperScreen(
                 SettingsButtonLabel(stringResource(R.string.developer_mode_disable))
             }
             SettingsSectionTitle(
-                stringResource(R.string.developer_indexing_parallelism, parallelism.roundToInt())
+                stringResource(R.string.developer_indexing_parallelism, parallelism.value.roundToInt())
             )
             Slider(
-                value = parallelism,
-                onValueChange = { parallelism = it },
+                state = parallelism,
+                onValueChange = { parallelism.value = it },
                 onValueChangeFinished = {
-                    viewModel.setIndexingParallelism(parallelism.roundToInt())
+                    viewModel.setIndexingParallelism(parallelism.value.roundToInt())
                 },
-                valueRange = 1f..7f,
-                steps = 5,
             )
             SettingsCaption(
                 stringResource(R.string.developer_indexing_parallelism_description),
@@ -188,17 +172,15 @@ fun DeveloperScreen(
             SettingsSectionTitle(
                 stringResource(
                     R.string.developer_video_ocr_fps,
-                    videoOcrFpsQuarters.roundToInt() / 4f,
+                    videoOcrFpsQuarters.value.roundToInt() / 4f,
                 )
             )
             Slider(
-                value = videoOcrFpsQuarters,
-                onValueChange = { videoOcrFpsQuarters = it },
+                state = videoOcrFpsQuarters,
+                onValueChange = { videoOcrFpsQuarters.value = it },
                 onValueChangeFinished = {
-                    viewModel.setVideoOcrFpsQuarters(videoOcrFpsQuarters.roundToInt())
+                    viewModel.setVideoOcrFpsQuarters(videoOcrFpsQuarters.value.roundToInt())
                 },
-                valueRange = 1f..10f,
-                steps = 8,
             )
             SettingsCaption(
                 stringResource(R.string.developer_video_ocr_fps_description),
@@ -232,13 +214,6 @@ fun DeveloperScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.section),
             ) {
                 SettingsButtonLabel(stringResource(R.string.developer_export_logs))
-            }
-            OutlinedButton(
-                onClick = { clearConfirmationVisible = true },
-                enabled = !status.isBusy(),
-                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
-            ) {
-                SettingsButtonLabel(stringResource(R.string.developer_clear_logs))
             }
             OutlinedButton(
                 onClick = {
@@ -312,8 +287,6 @@ fun DeveloperScreen(
                                 when (status) {
                                     DebugExportStatus.Exporting ->
                                         DeveloperProgress(R.string.developer_export_in_progress)
-                                    DebugExportStatus.Clearing ->
-                                        DeveloperProgress(R.string.developer_clear_logs_in_progress)
 
                                     DebugExportStatus.Reindexing ->
                                         DeveloperProgress(R.string.developer_reindexing)
@@ -347,18 +320,6 @@ fun DeveloperScreen(
                                     DebugExportStatus.ExportCleanupError ->
                                         Text(
                                             stringResource(R.string.developer_export_cleanup_error),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.ClearSuccess ->
-                                        Text(
-                                            stringResource(R.string.developer_clear_logs_success),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.ClearError ->
-                                        Text(
-                                            stringResource(R.string.developer_clear_logs_error),
                                             Modifier.padding(top = AppSpacing.section),
                                         )
 

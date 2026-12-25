@@ -42,9 +42,6 @@ enum class DebugExportStatus {
     ExportSuccess,
     ExportError,
     ExportCleanupError,
-    Clearing,
-    ClearSuccess,
-    ClearError,
     Reindexing,
     ReindexSuccess,
     ReindexModelUnavailable,
@@ -187,22 +184,6 @@ constructor(
     fun clearStatus() {
         _status.update { DebugExportStatus.Idle }
         _testErrorDetails.value = null
-    }
-
-    fun clearLogs() {
-        if (_status.value.isBusy()) return
-        _status.value = DebugExportStatus.Clearing
-        launchOperation {
-            try {
-                exporter.clearLogs()
-                _status.value = DebugExportStatus.ClearSuccess
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                AppLogger.app { "debug.clear.failed type=${error.javaClass.simpleName}" }
-                _status.value = DebugExportStatus.ClearError
-            }
-        }
     }
 
     fun requestReindexAll() {
@@ -568,7 +549,6 @@ internal fun DebugExportStatus.isBusy(): Boolean =
     this in
         setOf(
             DebugExportStatus.Exporting,
-            DebugExportStatus.Clearing,
             DebugExportStatus.Reindexing,
             DebugExportStatus.TestingFusion,
             DebugExportStatus.TestingOcr,

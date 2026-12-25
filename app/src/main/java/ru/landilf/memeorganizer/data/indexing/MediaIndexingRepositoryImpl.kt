@@ -312,6 +312,6 @@ internal fun displayIndexingStatus(
 internal fun MediaIndexingEntity?.reusableRelease(): String? =
     when (this?.status) {
         MediaIndexingStatus.Partial.storageValue, MediaIndexingStatus.Done.storageValue ->
-            this?.modelReleaseTag
+            modelReleaseTag
         else -> null
     }

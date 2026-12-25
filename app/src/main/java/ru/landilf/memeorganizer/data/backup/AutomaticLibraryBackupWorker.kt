@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.data.backup
 
 import android.content.Context
+import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.hilt.EntryPoint
@@ -28,7 +29,7 @@ class AutomaticLibraryBackupWorker(appContext: Context, params: WorkerParameters
         return try {
             dependencies
                 .backupRepository()
-                .createInDirectory(android.net.Uri.parse(settings.automaticBackupDirectoryUri))
+                .createInDirectory(settings.automaticBackupDirectoryUri.toUri())
             settingsRepository.recordAutomaticBackupSuccess(System.currentTimeMillis())
             AppLogger.app { "backup.automatic.success" }
             Result.success()

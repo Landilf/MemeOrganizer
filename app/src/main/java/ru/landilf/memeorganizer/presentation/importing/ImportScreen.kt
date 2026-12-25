@@ -1,6 +1,5 @@
 package ru.landilf.memeorganizer.presentation.importing
 
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -32,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -153,7 +153,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
             ) {
                 HorizontalPager(pager, Modifier.fillMaxSize(), key = { state.sources[it] }) { page
                     ->
-                    val uri = Uri.parse(state.sources[page])
+                    val uri = state.sources[page].toUri()
                     val mime by
                         produceState<String?>(null, uri) {
                             value =
@@ -170,7 +170,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                             active = page == pager.settledPage,
                             controlsVisible = viewerControlsVisible,
                             interactionVersion = viewerInteraction,
-                            autoHideEnabled = editingSource == null && pendingRemoval == null,
+                            autoHideEnabled = editingSource == null && pendingRemoval.isEmpty(),
                             onToggleControls = { viewerControlsVisible = !viewerControlsVisible },
                         )
                 }
@@ -293,7 +293,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(state.sources, key = { it }) { source ->
-                    val uri = remember(source) { Uri.parse(source) }
+                    val uri = remember(source) { source.toUri() }
                     val mime by
                         produceState<String?>(null, uri) {
                             value =

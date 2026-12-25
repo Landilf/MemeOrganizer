@@ -198,7 +198,7 @@ fun IndexingHistoryScreen(
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.element),
                     ) {
                         if (showProgress)
-                            progress?.let { current ->
+                            progress.let { current ->
                                 item {
                                     IndexingProgressCard(
                                         progress = current,

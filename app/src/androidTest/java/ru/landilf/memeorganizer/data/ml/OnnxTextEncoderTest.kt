@@ -3,8 +3,7 @@ package ru.landilf.memeorganizer.data.ml
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import java.io.File
-import kotlin.math.sqrt
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -13,20 +12,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
+import java.io.File
+import kotlin.math.sqrt
 
 @RunWith(AndroidJUnit4::class)
 class OnnxTextEncoderTest {
+    private suspend fun smokeModel(): TextModelPackage {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fixture = File(context.filesDir, "models/mobile-test")
+        if (fixture.exists()) return TextModelPackage.load(fixture)
+
+        val required = InstrumentationRegistry.getArguments().getString("requireModel") == "true"
+        val installed = File(context.filesDir, "models/text/active").isFile
+        assumeTrue("Install a model or provide models/mobile-test", installed || required)
+        return QueryEmbeddingCache(context).use { cache ->
+            checkNotNull(LocalModelInstaller(context, cache).activePackage()) {
+                "A valid installed model or models/mobile-test fixture is required"
+            }
+        }
+    }
+
+    private fun smokePack(model: TextModelPackage) =
+        JSONObject(File(model.modelFile.parentFile, "smoke_test_pack.json").readText())
+
     @Test
     fun tokenizerMatchesSmokeTokens() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val directory = File(context.filesDir, "models/mobile-test")
-        assumeTrue(
-            "Place the extracted model bundle and compatibility.json in ${directory.absolutePath}",
-            File(directory, "preset_manifest.json").isFile,
-        )
-        val modelPackage = TextModelPackage.load(directory)
-        val samples =
-            JSONObject(File(directory, "smoke_test_pack.json").readText()).getJSONArray("samples")
+        val modelPackage = smokeModel()
+        val samples = smokePack(modelPackage).getJSONArray("samples")
         val tokenizer = HuggingFaceTextTokenizer.open(modelPackage)
         try {
             for (index in 0 until samples.length()) {
@@ -55,14 +68,8 @@ class OnnxTextEncoderTest {
 
     @Test
     fun matchesOnnxSmokeVectors() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val directory = File(context.filesDir, "models/mobile-test")
-        assumeTrue(
-            "Place the extracted model bundle and compatibility.json in ${directory.absolutePath}",
-            File(directory, "preset_manifest.json").isFile,
-        )
-        val modelPackage = TextModelPackage.load(directory)
-        val smoke = JSONObject(File(directory, "smoke_test_pack.json").readText())
+        val modelPackage = smokeModel()
+        val smoke = smokePack(modelPackage)
         val samples = smoke.getJSONArray("samples")
         val encoder = TextEmbeddingEngine.open(modelPackage)
         val tokenizer = HuggingFaceTextTokenizer.open(modelPackage)
@@ -113,14 +120,9 @@ class OnnxTextEncoderTest {
 
     @Test
     fun preservesSmokeRankingWithReferenceBm25Scores() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val directory = File(context.filesDir, "models/mobile-test")
-        assumeTrue(
-            "Place the extracted model bundle and compatibility.json in ${directory.absolutePath}",
-            File(directory, "preset_manifest.json").isFile,
-        )
-        val smoke = JSONObject(File(directory, "smoke_test_pack.json").readText())
-        val encoder = TextEmbeddingEngine.open(TextModelPackage.load(directory))
+        val modelPackage = smokeModel()
+        val smoke = smokePack(modelPackage)
+        val encoder = TextEmbeddingEngine.open(modelPackage)
         val vectors = mutableMapOf<String, FloatArray>()
         try {
             val samples = smoke.getJSONArray("samples")

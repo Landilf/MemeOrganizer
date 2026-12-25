@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import androidx.core.graphics.createBitmap
 import java.nio.FloatBuffer
 import java.security.MessageDigest
 import kotlin.math.ceil
@@ -37,7 +38,7 @@ private constructor(
 
     override suspend fun recognize(image: OcrImage): List<OcrTextBlock> =
         withContext(Dispatchers.Default) {
-            val source = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+            val source = createBitmap(image.width, image.height)
             try {
                 val row = IntArray(image.width)
                 repeat(image.height) { y ->
@@ -107,7 +108,7 @@ private constructor(
     }
 
     private fun detect(source: Bitmap): List<YoloTextBox> {
-        val inputBitmap = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
+        val inputBitmap = createBitmap(INPUT_SIZE, INPUT_SIZE)
         val pixels = IntArray(INPUT_SIZE * INPUT_SIZE)
         try {
             Canvas(inputBitmap).apply {
@@ -197,7 +198,7 @@ private constructor(
                 .toInt()
                 .coerceIn(1, RECOGNIZER_WIDTH)
         val paddedWidth = ((width + 31) / 32 * 32).coerceAtMost(RECOGNIZER_WIDTH)
-        val resized = Bitmap.createBitmap(width, RECOGNIZER_HEIGHT, Bitmap.Config.ARGB_8888)
+        val resized = createBitmap(width, RECOGNIZER_HEIGHT)
         val pixels = IntArray(width * RECOGNIZER_HEIGHT)
         try {
             Canvas(resized)

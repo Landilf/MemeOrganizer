@@ -20,7 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.R
@@ -31,7 +31,7 @@ import ru.landilf.memeorganizer.presentation.common.AppSwitch
 import ru.landilf.memeorganizer.presentation.common.OperationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
-private enum class SettingsTab(@StringRes val title: Int) {
+private enum class SettingsTab(@param:StringRes val title: Int) {
     General(R.string.settings_tab_general),
     Updates(R.string.settings_tab_updates),
     Backup(R.string.settings_tab_backup),

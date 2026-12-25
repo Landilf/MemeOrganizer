@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.core.database.sqlite.transaction
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,7 +30,7 @@ data class UpdateHistoryEntry(
 )
 
 @Singleton
-class UpdateHistoryStore @Inject constructor(@param:ApplicationContext context: Context) :
+class UpdateHistoryStore @Inject constructor(@ApplicationContext context: Context) :
     SQLiteOpenHelper(context, "update_history.db", null, 1) {
     private val changes = MutableStateFlow(0L)
 
@@ -80,9 +81,7 @@ class UpdateHistoryStore @Inject constructor(@param:ApplicationContext context: 
         result: UpdateHistoryResult,
     ) =
         withContext(Dispatchers.IO) {
-            val db = writableDatabase
-            db.beginTransaction()
-            try {
+            writableDatabase.transaction {
                 val values =
                     ContentValues().apply {
                         put("kind", kind.name)
@@ -91,13 +90,10 @@ class UpdateHistoryStore @Inject constructor(@param:ApplicationContext context: 
                         put("finished", System.currentTimeMillis())
                         put("result", result.name)
                     }
-                db.insertOrThrow("updates", null, values)
-                db.execSQL(
+                insertOrThrow("updates", null, values)
+                execSQL(
                     "DELETE FROM updates WHERE id NOT IN (SELECT id FROM updates ORDER BY started DESC, id DESC LIMIT 100)"
                 )
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
             }
             changes.update { it + 1 }
         }

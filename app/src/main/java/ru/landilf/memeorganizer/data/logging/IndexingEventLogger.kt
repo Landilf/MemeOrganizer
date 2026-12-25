@@ -29,7 +29,7 @@ constructor(private val memeDao: MemeDao, private val lightLog: LightLogStore) {
         val ocr = profile?.ocr
         val ocrInferenceMs =
             if (ocr?.detectorMs != null || ocr?.recognizerMs != null) {
-                (ocr?.detectorMs ?: 0) + (ocr?.recognizerMs ?: 0)
+                (ocr.detectorMs ?: 0) + (ocr.recognizerMs ?: 0)
             } else null
         lightLog.record(
             "indexing_event",

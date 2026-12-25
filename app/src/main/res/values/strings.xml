@@ -9,11 +9,6 @@
     <string name="app_name">Meme Organizer</string>
 
     <string name="back_button">Назад</string>
-
-    <string name="yes_button">Да</string>
-
-    <string name="no_button">Нет</string>
-
     <string name="cancel_button">Отмена</string>
     <string name="dialog_delete">Удалить</string>
     <string name="dialog_clear">Очистить</string>
@@ -36,7 +31,6 @@
     <string name="settings_tab_updates">Обновление</string>
     <string name="settings_tab_backup">Резервные копии</string>
     <string name="settings_tab_other">Прочее</string>
-    <string name="settings_empty">Настройки появятся позже</string>
     <string name="settings_theme_components">Посмотреть элементы темы</string>
     <string name="settings_developer">Для разработчиков</string>
     <string name="settings_theme_title">Тема</string>
@@ -255,7 +249,7 @@
     <string name="settings_model_update_installed">Новая модель установлена.</string>
     <string name="settings_model_update_error">Не удалось проверить или установить обновление модели.</string>
     <string name="settings_library_backup">Резервная копия библиотеки</string>
-    <string name="settings_library_backup_description">Архив включает мемы, описания, теги, альбомы, избранное и статистику использования. Модели, поисковые индексы и логи в него не входят.</string>
+    <string name="settings_library_backup_description">Архив включает мемы, описания, теги, альбомы, избранное и статистику использования. Модели, поисковые индексы и журналы в него не входят.</string>
     <string name="settings_create_library_backup">Создать архив библиотеки</string>
     <string name="settings_restore_library">Восстановить из архива</string>
     <string name="settings_restore_library_title">Восстановить библиотеку?</string>
@@ -299,17 +293,11 @@
     <string name="developer_error_show">Показать ошибку</string>
     <string name="developer_error_hide">Скрыть ошибку</string>
     <string name="operation_cancelling">Отмена операции…</string>
-    <string name="developer_export_in_progress">Выгрузка логов…</string>
-    <string name="developer_clear_logs_in_progress">Очистка логов…</string>
-    <string name="developer_export_logs">Выгрузить логи</string>
+    <string name="developer_export_in_progress">Выгрузка журналов…</string>
+    <string name="developer_export_logs">Выгрузить журналы</string>
     <string name="developer_export_success">Экспорт завершён.</string>
-    <string name="developer_export_error">Не удалось выгрузить логи.</string>
+    <string name="developer_export_error">Не удалось выгрузить журналы.</string>
     <string name="developer_export_cleanup_error">Экспорт отменён, но удалить неполный файл не удалось. Удалите его вручную в выбранной папке.</string>
-    <string name="developer_clear_logs">Очистить локальные логи</string>
-    <string name="developer_clear_logs_title">Очистить логи?</string>
-    <string name="developer_clear_logs_message">Будут удалены Light Log, технические логи и их показатели состояния только на этом устройстве. Уже выгруженные архивы не изменятся.</string>
-    <string name="developer_clear_logs_success">Локальные логи очищены.</string>
-    <string name="developer_clear_logs_error">Не удалось очистить локальные логи.</string>
     <string name="developer_reindex_all">Переиндексировать библиотеку</string>
     <string name="developer_reindexing">Переиндексация библиотеки…</string>
     <string name="developer_reindex_success">Переиндексация завершена: %1$d мем(ов) обработано.</string>
@@ -329,7 +317,7 @@
     <string name="developer_asr_smoke_testing">Проверка ASR-модели…</string>
     <string name="developer_asr_smoke_success">ASR-модель прошла Smoke Test Pack.</string>
     <string name="developer_asr_smoke_unavailable">Установите совместимый пакет моделей с ASR и smoke-тестом, чтобы выполнить проверку.</string>
-    <string name="developer_asr_smoke_error">Не удалось проверить ASR. Подробности доступны в диагностических логах.</string>
+    <string name="developer_asr_smoke_error">Не удалось проверить ASR. Подробности доступны в диагностических журналах.</string>
     <string name="developer_model_release_picker">Выбрать версию модели</string>
     <string name="developer_model_release_retry">Повторить</string>
     <string name="developer_model_release_picker_title">Версии модели</string>
@@ -399,7 +387,7 @@
     <string name="storage_warn_downloads">Удалить недокачанные файлы? В следующий раз загрузка начнётся с нуля. Установленная модель останется на устройстве.</string>
     <string name="storage_warn_temp">Удалить временные копии архивов и видео от предыдущих запусков? Резервные копии в выбранной папке сохранятся.</string>
     <string name="storage_warn_index">Удалить результаты распознавания текста и речи, поисковые векторы и статусы обработки? Для поиска потребуется заново обработать библиотеку. Медиа, описания и теги сохранятся.</string>
-    <string name="storage_warn_logs">Безвозвратно удалить накопленные диагностические журналы? Настройки записи сохранятся.</string>
+    <string name="storage_warn_logs">Безвозвратно удалить накопленные диагностические журналы? Настройки записи и ранее выгруженные архивы сохранятся.</string>
     <string name="storage_reindex">Индекс очищен. Чтобы восстановить поиск, запусти обработку всей библиотеки на главном экране.</string>
     <string name="storage_done">Очистка завершена.</string>
     <string name="storage_index_busy">Дождись завершения обработки или отмени очередь перед очисткой индекса.</string>

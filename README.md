@@ -109,7 +109,7 @@ Android-приложение для локального хранения, ор�
 
 ## Сборка из исходников
 
-Требования: Android Studio, JDK 17, Android SDK с `compileSdk 36`, NDK 28.2.13676358 и CMake 3.22.1. При первой сборке на Linux Gradle создаёт нативную библиотеку Sherpa; для этого нужны доступ к сети, Python 3, `curl` и `sha256sum`. Подробности — в [docs/sherpa_shared_build.md](docs/sherpa_shared_build.md).
+Требования: Android Studio, JDK 21 для Gradle (код приложения компилируется под Java 17), Android SDK с `compileSdk 37.1`, NDK 28.2.13676358 и CMake 3.22.1. При первой сборке на Linux Gradle создаёт нативную библиотеку Sherpa; для этого нужны доступ к сети, Python 3, `curl` и `sha256sum`. Подробности — в [docs/sherpa_shared_build.md](docs/sherpa_shared_build.md).
 
 ```bash
 git clone https://github.com/Landilf/MemeOrganaizer.git
@@ -122,6 +122,18 @@ APK появится в `app/build/outputs/apk/debug/`. Для запуска т
 ```bash
 ./gradlew testDebugUnitTest
 ./gradlew connectedDebugAndroidTest
+```
+
+### Проверка модели на устройстве
+
+Три теста `OnnxTextEncoderTest` проверяют токенизацию, эмбеддинги и ранжирование по эталонам из `smoke_test_pack.json`. Они используют распакованный пакет из `files/models/mobile-test`, если такой каталог есть, иначе берут активную модель приложения. Без обоих пакетов обычный прогон пропускает эти тесты.
+
+Для обязательной проверки установи модель в debug-сборке на тестовом устройстве и запусти команду ниже. При отсутствии пакета тесты завершатся ошибкой. Для одного прогона подключи одно устройство.
+
+```bash
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=ru.landilf.memeorganizer.data.ml.OnnxTextEncoderTest \
+  -Pandroid.testInstrumentationRunnerArguments.requireModel=true
 ```
 
 ## Покрытие кода

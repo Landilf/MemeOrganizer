@@ -62,12 +62,12 @@ class IndexingRecoverySchedulingTest {
             val factory =
                 object : WorkerFactory() {
                     override fun createWorker(
-                        context: Context,
+                        appContext: Context,
                         workerClassName: String,
-                        parameters: WorkerParameters,
+                        workerParameters: WorkerParameters,
                     ): ListenableWorker? {
                         if (workerClassName != MediaIndexingWorker::class.java.name) return null
-                        return object : CoroutineWorker(context, parameters) {
+                        return object : CoroutineWorker(appContext, workerParameters) {
                             override suspend fun doWork(): Result {
                                 val itemId = inputData.getLong(MediaIndexingWorker.MEME_ID_KEY, -1)
                                 val currentRun =

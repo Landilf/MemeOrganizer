@@ -125,7 +125,7 @@ internal fun MainTabsScreen(
     var albumRenameId by rememberSaveable { mutableStateOf<Long?>(null) }
     var albumDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
     var selected by rememberMemeSelection()
-    var selectionResetVersion by rememberSaveable { mutableStateOf(0) }
+    var selectionResetVersion by rememberSaveable { mutableIntStateOf(0) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var manualIndexingRequest by remember { mutableStateOf<ManualIndexingRequest?>(null) }
     val deleteError by libraryViewModel.deleteError.collectAsStateWithLifecycle()

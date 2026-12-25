@@ -1,7 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import java.io.File
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
@@ -94,7 +94,7 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
                 try {
                     permissionLauncher.launch(
                         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
-                            .setData(Uri.parse("package:${context.packageName}"))
+                            .setData("package:${context.packageName}".toUri())
                     )
                 } catch (_: Exception) {
                     viewModel.clearDownloadedApk(AppUpdateNotice.Error)

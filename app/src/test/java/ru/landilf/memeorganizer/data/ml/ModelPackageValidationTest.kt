@@ -27,7 +27,7 @@ class ModelPackageValidationTest {
 
     private fun asset(path: String): String {
         val file = folder.root.resolve(path)
-        file.parentFile.mkdirs()
+        requireNotNull(file.parentFile).mkdirs()
         file.writeText(path)
         return MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") {
             "%02x".format(it)

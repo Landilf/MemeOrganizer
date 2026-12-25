@@ -1,16 +1,16 @@
 package ru.landilf.memeorganizer.presentation
 
 import android.app.Activity
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -45,7 +45,6 @@ import ru.landilf.memeorganizer.presentation.theme.rememberThemeTransitionState
 
 private const val SEARCH_CANDIDATE_IDS_KEY = "search_candidate_ids"
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun AppRoot(
     sharedMediaSources: Flow<List<String>> = kotlinx.coroutines.flow.emptyFlow(),
@@ -54,12 +53,8 @@ fun AppRoot(
 ) {
     val navController = rememberNavController()
     fun backFrom(entry: NavBackStackEntry): Boolean {
-        if (
-            navController.currentBackStackEntry !== entry ||
-                navController.previousBackStackEntry == null
-        )
-            return false
-        return navController.popBackStack()
+        return !(navController.currentBackStackEntry !== entry ||
+                navController.previousBackStackEntry == null) && navController.popBackStack()
     }
     val rootSettingsViewModel: AppSettingsViewModel = hiltViewModel()
     val rootSettings =
