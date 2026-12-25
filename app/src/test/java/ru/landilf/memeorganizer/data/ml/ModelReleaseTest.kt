@@ -1,12 +1,12 @@
 package ru.landilf.memeorganizer.data.ml
 
+import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
-import java.io.IOException
 
 class ModelReleaseTest {
     private val archive = "package.tar.gz"
@@ -17,12 +17,19 @@ class ModelReleaseTest {
         val tag = "v$version-mobile"
         val assets = JSONArray()
         for (name in listOf(archive, "SHA256SUMS.txt", "compatibility.json")) {
-            assets.put(JSONObject().put("name", name).put("size", 100)
-                .put("browser_download_url", "https://example.org/$tag/$name"))
+            assets.put(
+                JSONObject()
+                    .put("name", name)
+                    .put("size", 100)
+                    .put("browser_download_url", "https://example.org/$tag/$name")
+            )
         }
         metadata[tag] = ReleaseCompatibility("1.0.0", tag, archive, min, max).toJson()
-        return JSONObject().put("tag_name", tag).put("assets", assets)
-            .put("draft", false).put("prerelease", false)
+        return JSONObject()
+            .put("tag_name", tag)
+            .put("assets", assets)
+            .put("draft", false)
+            .put("prerelease", false)
     }
 
     private fun select(vararg releases: JSONObject) =
@@ -52,7 +59,9 @@ class ModelReleaseTest {
 
     @Test
     fun ignoresDraftsAndPrereleasesBeforeFetchingMetadata() {
-        assertNull(select(release("1.0.0").put("draft", true), release("1.1.0").put("prerelease", true)))
+        assertNull(
+            select(release("1.0.0").put("draft", true), release("1.1.0").put("prerelease", true))
+        )
         assertEquals(emptyList<String>(), requested)
     }
 
@@ -75,7 +84,10 @@ class ModelReleaseTest {
         missingArchive.getJSONArray("assets").remove(0)
         val missingChecksum = release("3.0.0")
         missingChecksum.getJSONArray("assets").remove(1)
-        assertEquals("v1.0.0-mobile", select(release("bad"), missingArchive, missingChecksum, release("1.0.0"))?.tag)
+        assertEquals(
+            "v1.0.0-mobile",
+            select(release("bad"), missingArchive, missingChecksum, release("1.0.0"))?.tag,
+        )
     }
 
     @Test

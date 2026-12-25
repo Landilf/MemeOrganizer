@@ -9,10 +9,7 @@ data class MemeSearchResult(
     val impressionAtMs: Long,
     val score: Float,
     val textScore: Float,
-    val bm25Score: Float
+    val bm25Score: Float,
 )
 
-data class SearchPreparation(
-    val modelAvailable: Boolean,
-    val indexedCount: Int
-)
+data class SearchPreparation(val modelAvailable: Boolean, val indexedCount: Int)

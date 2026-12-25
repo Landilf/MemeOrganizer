@@ -30,46 +30,73 @@ class IndexingWorkSchedulerTest {
         val original = WorkManager.getInstance(context) as WorkManagerImpl
         val started = LinkedBlockingQueue<Pair<Long, Long>>()
         val stopped = LinkedBlockingQueue<Pair<Long, Long>>()
-        val factory = object : WorkerFactory() {
-            override fun createWorker(context: Context, workerClassName: String, parameters: WorkerParameters): ListenableWorker? {
-                if (workerClassName != MediaIndexingWorker::class.java.name) return null
-                return object : CoroutineWorker(context, parameters) {
-                    override suspend fun doWork(): Result {
-                        val identity = inputData.getLong(MediaIndexingWorker.MEME_ID_KEY, -1) to
-                            inputData.getLong(MediaIndexingWorker.RUN_ID_KEY, -1)
-                        started.put(identity)
-                        try {
-                            awaitCancellation()
-                        } finally {
-                            stopped.put(identity)
+        val factory =
+            object : WorkerFactory() {
+                override fun createWorker(
+                    context: Context,
+                    workerClassName: String,
+                    parameters: WorkerParameters,
+                ): ListenableWorker? {
+                    if (workerClassName != MediaIndexingWorker::class.java.name) return null
+                    return object : CoroutineWorker(context, parameters) {
+                        override suspend fun doWork(): Result {
+                            val identity =
+                                inputData.getLong(MediaIndexingWorker.MEME_ID_KEY, -1) to
+                                    inputData.getLong(MediaIndexingWorker.RUN_ID_KEY, -1)
+                            started.put(identity)
+                            try {
+                                awaitCancellation()
+                            } finally {
+                                stopped.put(identity)
+                            }
                         }
                     }
                 }
             }
-        }
-        WorkManagerTestInitHelper.initializeTestWorkManager(context,
-            Configuration.Builder().setWorkerFactory(factory).build())
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            Configuration.Builder().setWorkerFactory(factory).build(),
+        )
         val manager = WorkManager.getInstance(context)
         val scheduler = IndexingWorkScheduler(manager)
         try {
             scheduler.enqueue(41, 101).result.get(10, TimeUnit.SECONDS)
             assertEquals(41L to 101L, started.poll(10, TimeUnit.SECONDS))
-            val first = manager.getWorkInfosForUniqueWork(MediaIndexingRepositoryImpl.workName(41)).get().single().id
+            val first =
+                manager
+                    .getWorkInfosForUniqueWork(MediaIndexingRepositoryImpl.workName(41))
+                    .get()
+                    .single()
+                    .id
             scheduler.enqueue(41, 102).result.get(10, TimeUnit.SECONDS)
             assertEquals(41L to 102L, started.poll(10, TimeUnit.SECONDS))
-            val replacement = manager.getWorkInfosForUniqueWork(MediaIndexingRepositoryImpl.workName(41)).get()
-                .single { !it.state.isFinished }.id
+            val replacement =
+                manager
+                    .getWorkInfosForUniqueWork(MediaIndexingRepositoryImpl.workName(41))
+                    .get()
+                    .single { !it.state.isFinished }
+                    .id
             assertNotEquals(first, replacement)
             assertEquals(41L to 101L, stopped.poll(10, TimeUnit.SECONDS))
 
             scheduler.enqueue(42, 103).result.get(10, TimeUnit.SECONDS)
             assertEquals(42L to 103L, started.poll(10, TimeUnit.SECONDS))
             scheduler.cancel(41).result.get(10, TimeUnit.SECONDS)
-            assertEquals(WorkInfo.State.CANCELLED, requireNotNull(manager.getWorkInfoById(replacement).get()).state)
-            val second = manager.getWorkInfosForUniqueWork(MediaIndexingRepositoryImpl.workName(42)).get().single()
+            assertEquals(
+                WorkInfo.State.CANCELLED,
+                requireNotNull(manager.getWorkInfoById(replacement).get()).state,
+            )
+            val second =
+                manager
+                    .getWorkInfosForUniqueWork(MediaIndexingRepositoryImpl.workName(42))
+                    .get()
+                    .single()
             assertTrue(!second.state.isFinished)
             scheduler.cancelAll().result.get(10, TimeUnit.SECONDS)
-            assertEquals(WorkInfo.State.CANCELLED, requireNotNull(manager.getWorkInfoById(second.id).get()).state)
+            assertEquals(
+                WorkInfo.State.CANCELLED,
+                requireNotNull(manager.getWorkInfoById(second.id).get()).state,
+            )
         } finally {
             manager.cancelAllWork().result.get(10, TimeUnit.SECONDS)
             WorkManagerImpl.setDelegate(original)

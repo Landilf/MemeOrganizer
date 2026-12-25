@@ -36,8 +36,12 @@ class NarrowOcrCropTest {
     fun `only expands boxes up to ten percent of image height`() {
         val atLimit = YoloTextBox(40f, 0f, 45f, 20f, 1f)
         val overLimit = YoloTextBox(40f, 0f, 45f, 21f, 1f)
-        assertEquals(20f, expandNarrowOcrBox(atLimit, 100, 200).right -
-            expandNarrowOcrBox(atLimit, 100, 200).left, 0f)
+        assertEquals(
+            20f,
+            expandNarrowOcrBox(atLimit, 100, 200).right -
+                expandNarrowOcrBox(atLimit, 100, 200).left,
+            0f,
+        )
         assertEquals(overLimit, expandNarrowOcrBox(overLimit, 100, 200))
     }
 }

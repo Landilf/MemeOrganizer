@@ -12,20 +12,28 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 class IndexingWorkScheduler internal constructor(private val workManager: WorkManager) {
-    @Inject constructor(@ApplicationContext context: Context) : this(WorkManager.getInstance(context))
+    @Inject
+    constructor(@ApplicationContext context: Context) : this(WorkManager.getInstance(context))
 
-    internal fun enqueue(memeId: Long, runId: Long): Operation = workManager.enqueueUniqueWork(
-        MediaIndexingRepositoryImpl.workName(memeId),
-        ExistingWorkPolicy.REPLACE,
-        OneTimeWorkRequestBuilder<MediaIndexingWorker>()
-            .setInputData(workDataOf(MediaIndexingWorker.MEME_ID_KEY to memeId, MediaIndexingWorker.RUN_ID_KEY to runId))
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .addTag(MediaIndexingRepositoryImpl.INDEXING_WORK_TAG)
-            .build()
-    )
+    internal fun enqueue(memeId: Long, runId: Long): Operation =
+        workManager.enqueueUniqueWork(
+            MediaIndexingRepositoryImpl.workName(memeId),
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<MediaIndexingWorker>()
+                .setInputData(
+                    workDataOf(
+                        MediaIndexingWorker.MEME_ID_KEY to memeId,
+                        MediaIndexingWorker.RUN_ID_KEY to runId,
+                    )
+                )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .addTag(MediaIndexingRepositoryImpl.INDEXING_WORK_TAG)
+                .build(),
+        )
 
     internal fun cancel(memeId: Long): Operation =
         workManager.cancelUniqueWork(MediaIndexingRepositoryImpl.workName(memeId))
 
-    internal fun cancelAll(): Operation = workManager.cancelAllWorkByTag(MediaIndexingRepositoryImpl.INDEXING_WORK_TAG)
+    internal fun cancelAll(): Operation =
+        workManager.cancelAllWorkByTag(MediaIndexingRepositoryImpl.INDEXING_WORK_TAG)
 }

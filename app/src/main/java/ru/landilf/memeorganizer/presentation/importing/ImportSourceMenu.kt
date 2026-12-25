@@ -5,8 +5,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -28,9 +28,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.R
-import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
 import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
 import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
+import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
 import ru.landilf.memeorganizer.presentation.common.StaggeredMenuItem
 
 @Composable
@@ -38,20 +38,20 @@ fun ImportSourceMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     onGallery: () -> Unit,
-    onFiles: () -> Unit
+    onFiles: () -> Unit,
 ) {
     AnimatedDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(min = 240.dp),
-        showContainer = false
+        showContainer = false,
     ) {
         StaggeredMenuItem(order = 1, itemCount = 2, fromBelow = true) {
             ImportSourceItem(
                 title = R.string.library_import_gallery,
                 description = R.string.library_import_gallery_description,
                 icon = Icons.Default.PhotoLibrary,
-                onClick = onGallery
+                onClick = onGallery,
             )
         }
         if (!LocalAlternativeDropdownMenus.current) Spacer(Modifier.height(8.dp))
@@ -60,7 +60,7 @@ fun ImportSourceMenu(
                 title = R.string.library_import_files,
                 description = R.string.library_import_files_description,
                 icon = Icons.Default.FolderOpen,
-                onClick = onFiles
+                onClick = onFiles,
             )
         }
     }
@@ -72,7 +72,7 @@ private fun ImportSourceItem(
     @StringRes title: Int,
     @StringRes description: Int,
     icon: ImageVector,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val alternative = LocalAlternativeDropdownMenus.current
     val menuIcon: @Composable () -> Unit = {
@@ -82,7 +82,7 @@ private fun ImportSourceItem(
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
                 Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                     Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
@@ -99,7 +99,7 @@ private fun ImportSourceItem(
                         modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
                     )
                     Text(
                         text = stringResource(description),
@@ -107,14 +107,14 @@ private fun ImportSourceItem(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
                     )
                 }
             },
             leadingIcon = if (alternative) null else menuIcon,
             trailingIcon = if (alternative) menuIcon else null,
             onClick = onClick,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         )
     }
 }

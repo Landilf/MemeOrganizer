@@ -3,14 +3,14 @@ package ru.landilf.memeorganizer.data.ml
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
+import java.security.MessageDigest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.security.MessageDigest
 
 @RunWith(AndroidJUnit4::class)
 class TextModelPackageTest {
@@ -18,10 +18,13 @@ class TextModelPackageTest {
 
     @Before
     fun setUp() {
-        directory = kotlin.io.path.createTempDirectory(
-            ApplicationProvider.getApplicationContext<Context>().cacheDir.toPath(),
-            "model-test-"
-        ).toFile()
+        directory =
+            kotlin.io.path
+                .createTempDirectory(
+                    ApplicationProvider.getApplicationContext<Context>().cacheDir.toPath(),
+                    "model-test-",
+                )
+                .toFile()
         File(directory, "model.onnx").writeText("model")
         File(directory, "tokenizer").mkdirs()
         File(directory, "tokenizer/tokenizer.json").writeText("{}")
@@ -38,8 +41,9 @@ class TextModelPackageTest {
     }
 
     private fun sha256(): String =
-        MessageDigest.getInstance("SHA-256").digest("model".toByteArray())
-            .joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-256").digest("model".toByteArray()).joinToString("") {
+            "%02x".format(it)
+        }
 
     @Test
     fun readsValidManifest() {

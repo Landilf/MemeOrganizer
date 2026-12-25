@@ -28,7 +28,7 @@ class OcrEngineTest {
                 top = 0f,
                 right = 1f,
                 bottom = 1f,
-                confidence = 1f
+                confidence = 1f,
             )
         }
     }

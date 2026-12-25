@@ -1,11 +1,12 @@
 package ru.landilf.memeorganizer.data.ml
 
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import org.json.JSONArray
+import org.json.JSONObject
 
-class IncompatibleModelException : IllegalArgumentException("Model is incompatible with this app version")
+class IncompatibleModelException :
+    IllegalArgumentException("Model is incompatible with this app version")
 
 data class ModelPackageComponent(
     val name: String,
@@ -15,7 +16,7 @@ data class ModelPackageComponent(
     val architecture: String? = null,
     val lineClustering: LineClustering? = null,
     val trackAccumulation: TrackAccumulation? = null,
-    val confidenceThreshold: Float? = null
+    val confidenceThreshold: Float? = null,
 )
 
 data class TrackAccumulation(val windowMs: Long, val fuzzyThreshold: Double)
@@ -34,7 +35,7 @@ data class TextModelPackage(
     val denseWeight: Float,
     val bm25Weight: Float,
     val releaseTag: String,
-    val components: Map<String, ModelPackageComponent>
+    val components: Map<String, ModelPackageComponent>,
 ) {
     companion object {
         /** Validates an already extracted package. This does not extract untrusted archives. */
@@ -46,9 +47,9 @@ data class TextModelPackage(
             require(manifest.getString("component") == "text_encoder") { "Expected text encoder" }
             fun asset(path: String): File {
                 val file = File(root, path).canonicalFile
-                require(
-                    file.toPath().startsWith(root.toPath()) && file != root && file.isFile
-                ) { "Invalid package file" }
+                require(file.toPath().startsWith(root.toPath()) && file != root && file.isFile) {
+                    "Invalid package file"
+                }
                 return file
             }
 
@@ -66,14 +67,18 @@ data class TextModelPackage(
             )
             require(
                 tokenizer.getString("padding") == "max_length" && tokenizer.getBoolean("truncation")
-            ) { "Unsupported tokenizer configuration" }
+            ) {
+                "Unsupported tokenizer configuration"
+            }
             val paddingTokenId = tokenizer.getJSONObject("special_token_ids").getLong("pad")
             require(paddingTokenId >= 0)
             val prefixes = manifest.getJSONObject("prefixes")
             val scoring = manifest.getJSONObject("hybrid_scoring")
             val denseWeight = scoring.getDouble("dense_weight").toFloat()
             val bm25Weight = scoring.getDouble("bm25_weight").toFloat()
-            require(denseWeight >= 0f && bm25Weight >= 0f && denseWeight + bm25Weight > 0f) { "Invalid hybrid weights" }
+            require(denseWeight >= 0f && bm25Weight >= 0f && denseWeight + bm25Weight > 0f) {
+                "Invalid hybrid weights"
+            }
             val metadata = JSONObject(File(root, "compatibility.json").readText())
             val releaseTag = metadata.getString("release_tag")
             require(RELEASE_TAG.matches(releaseTag)) { "Invalid release tag" }
@@ -98,16 +103,17 @@ data class TextModelPackage(
                 denseWeight,
                 bm25Weight,
                 releaseTag,
-                components
+                components,
             )
         }
 
         private fun loadComponents(
             json: JSONArray,
             schema: String,
-            asset: (String) -> File
+            asset: (String) -> File,
         ): Map<String, ModelPackageComponent> {
-            val requiredComponents = if (schema == "1.0.0") BASE_COMPONENTS + EXTRA_ENCODERS.keys else BASE_COMPONENTS
+            val requiredComponents =
+                if (schema == "1.0.0") BASE_COMPONENTS + EXTRA_ENCODERS.keys else BASE_COMPONENTS
             val components = buildMap {
                 repeat(json.length()) { index ->
                     val component = json.getJSONObject(index)
@@ -115,7 +121,8 @@ data class TextModelPackage(
                     require(name in requiredComponents && name !in this) { "Unsupported component" }
                     val path = component.getString("path")
                     val extraEncoder = name in EXTRA_ENCODERS
-                    if (extraEncoder) require(path == EXTRA_ENCODERS[name]) { "Unexpected encoder file" }
+                    if (extraEncoder)
+                        require(path == EXTRA_ENCODERS[name]) { "Unexpected encoder file" }
                     val model = asset(path)
                     verifyHash(model, component.getString("sha256"))
                     val runtime = component.getString("runtime")
@@ -127,41 +134,66 @@ data class TextModelPackage(
                         validateTensorSpecs(inputs)
                         validateTensorSpecs(outputs)
                     }
-                    val preprocessing = requireNotNull(component.optJSONObject("preprocessing")) {
-                        "Missing component preprocessing"
-                    }
-                    val auxiliaryFiles = component.optJSONObject("auxiliary_files")
-                        ?.let { files ->
-                            buildMap {
-                                files.keys().forEach { path ->
-                                    val file = asset(path)
-                                    verifyHash(file, files.getString(path))
-                                    put(path, file)
+                    val preprocessing =
+                        requireNotNull(component.optJSONObject("preprocessing")) {
+                            "Missing component preprocessing"
+                        }
+                    val auxiliaryFiles =
+                        component
+                            .optJSONObject("auxiliary_files")
+                            ?.let { files ->
+                                buildMap {
+                                    files.keys().forEach { path ->
+                                        val file = asset(path)
+                                        verifyHash(file, files.getString(path))
+                                        put(path, file)
+                                    }
                                 }
                             }
+                            .orEmpty()
+                    val architecture =
+                        preprocessing.optString("architecture").takeIf(String::isNotBlank)
+                    val clustering =
+                        preprocessing
+                            .optJSONObject("line_clustering")
+                            ?.takeIf { it.getBoolean("enabled") }
+                            ?.let {
+                                val y = 1f - it.getDouble("vertical_overlap_ratio").toFloat()
+                                val x = it.getDouble("max_horizontal_gap_ratio").toFloat()
+                                require(y.isFinite() && x.isFinite() && y > 0 && x > 0)
+                                LineClustering(y, x)
+                            }
+                    val tracking =
+                        preprocessing.optJSONObject("track_accumulation")?.let {
+                            val window = it.getDouble("time_window_s")
+                            val threshold = it.getDouble("fuzzy_threshold")
+                            require(
+                                window.isFinite() &&
+                                    window > 0 &&
+                                    window <= 60 &&
+                                    threshold in 0.0..1.0
+                            )
+                            TrackAccumulation((window * 1000).toLong(), threshold)
                         }
-                        .orEmpty()
-                    val architecture = preprocessing
-                        .optString("architecture").takeIf(String::isNotBlank)
-                    val clustering = preprocessing.optJSONObject("line_clustering")
-                        ?.takeIf { it.getBoolean("enabled") }?.let {
-                            val y = 1f - it.getDouble("vertical_overlap_ratio").toFloat()
-                            val x = it.getDouble("max_horizontal_gap_ratio").toFloat()
-                            require(y.isFinite() && x.isFinite() && y > 0 && x > 0)
-                            LineClustering(y, x)
-                        }
-                    val tracking = preprocessing.optJSONObject("track_accumulation")?.let {
-                        val window = it.getDouble("time_window_s")
-                        val threshold = it.getDouble("fuzzy_threshold")
-                        require(window.isFinite() && window > 0 && window <= 60 && threshold in 0.0..1.0)
-                        TrackAccumulation((window * 1000).toLong(), threshold)
-                    }
-                    val confidence = if (name == "ocr_det" && schema == "1.0.0") {
-                        preprocessing.getDouble("conf_thresh").toFloat().also { require(it in 0f..1f) }
-                    } else null
-                    put(name, ModelPackageComponent(
-                        name, model, runtime, auxiliaryFiles, architecture, clustering, tracking, confidence
-                    ))
+                    val confidence =
+                        if (name == "ocr_det" && schema == "1.0.0") {
+                            preprocessing.getDouble("conf_thresh").toFloat().also {
+                                require(it in 0f..1f)
+                            }
+                        } else null
+                    put(
+                        name,
+                        ModelPackageComponent(
+                            name,
+                            model,
+                            runtime,
+                            auxiliaryFiles,
+                            architecture,
+                            clustering,
+                            tracking,
+                            confidence,
+                        ),
+                    )
                 }
             }
             require(components.keys == requiredComponents) { "Incomplete multimodal package" }
@@ -181,7 +213,9 @@ data class TextModelPackage(
                     require(
                         (dimension is Number && dimension.toLong() > 0) ||
                             (dimension is String && dimension.matches(Regex("[a-z_][a-z0-9_]*")))
-                    ) { "Invalid tensor dimension" }
+                    ) {
+                        "Invalid tensor dimension"
+                    }
                 }
             }
         }
@@ -198,31 +232,30 @@ data class TextModelPackage(
                 }
             }
             val actualHash = hash.digest().joinToString("") { "%02x".format(it) }
-            require(actualHash.equals(expectedHash, ignoreCase = true)) { "Model SHA-256 mismatch: ${file.name}" }
+            require(actualHash.equals(expectedHash, ignoreCase = true)) {
+                "Model SHA-256 mismatch: ${file.name}"
+            }
             return actualHash
         }
 
-        private fun isSupportedRuntime(component: String, runtime: String): Boolean = when (component) {
-            in EXTRA_ENCODERS -> runtime == "onnx"
-            ASR_COMPONENT -> runtime == "onnx-nemo-ctc"
-            else -> runtime == ONNX_RUNTIME
-        }
+        private fun isSupportedRuntime(component: String, runtime: String): Boolean =
+            when (component) {
+                in EXTRA_ENCODERS -> runtime == "onnx"
+                ASR_COMPONENT -> runtime == "onnx-nemo-ctc"
+                else -> runtime == ONNX_RUNTIME
+            }
 
         private val RELEASE_TAG = Regex("v\\d+\\.\\d+\\.\\d+-mobile")
         private const val TEXT_ENCODER_COMPONENT = "text_encoder"
         private const val ASR_COMPONENT = "asr"
         private const val ONNX_RUNTIME = "onnxruntime"
-        private val EXTRA_ENCODERS = mapOf(
-            "visual_encoder" to "visual_encoder_int8.onnx",
-            "audio_encoder" to "audio_encoder_int8.onnx"
-        )
-        private val BASE_COMPONENTS = setOf(
-            TEXT_ENCODER_COMPONENT,
-            "ocr_det",
-            "ocr_rec",
-            ASR_COMPONENT,
-            "fusion"
-        )
+        private val EXTRA_ENCODERS =
+            mapOf(
+                "visual_encoder" to "visual_encoder_int8.onnx",
+                "audio_encoder" to "audio_encoder_int8.onnx",
+            )
+        private val BASE_COMPONENTS =
+            setOf(TEXT_ENCODER_COMPONENT, "ocr_det", "ocr_rec", ASR_COMPONENT, "fusion")
         private val SUPPORTED_DTYPES = setOf("float32", "int64", "bool")
     }
 }

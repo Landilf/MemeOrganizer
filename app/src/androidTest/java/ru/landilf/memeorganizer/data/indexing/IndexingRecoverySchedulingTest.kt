@@ -36,47 +36,108 @@ class IndexingRecoverySchedulingTest {
         val original = WorkManager.getInstance(context) as WorkManagerImpl
         var manager: WorkManager? = null
         try {
-            val memeId = database.memeDao().insert(MemeEntity(fileName = "cat", mediaType = "Image",
-                mimeType = "image/png", addedAtMillis = 1, contentHash = "hash", storedFileName = "cat"))
-            val runId = database.mediaIndexingRunDao().insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
-            database.mediaIndexingDao().upsert(MediaIndexingEntity(memeId, "running", 0, null, 10, runId, 10))
+            val memeId =
+                database
+                    .memeDao()
+                    .insert(
+                        MemeEntity(
+                            fileName = "cat",
+                            mediaType = "Image",
+                            mimeType = "image/png",
+                            addedAtMillis = 1,
+                            contentHash = "hash",
+                            storedFileName = "cat",
+                        )
+                    )
+            val runId =
+                database
+                    .mediaIndexingRunDao()
+                    .insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
+            database
+                .mediaIndexingDao()
+                .upsert(MediaIndexingEntity(memeId, "running", 0, null, 10, runId, 10))
             database.close()
             database = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
             val reopened = database
-            val factory = object : WorkerFactory() {
-                override fun createWorker(context: Context, workerClassName: String, parameters: WorkerParameters): ListenableWorker? {
-                    if (workerClassName != MediaIndexingWorker::class.java.name) return null
-                    return object : CoroutineWorker(context, parameters) {
-                        override suspend fun doWork(): Result {
-                            val itemId = inputData.getLong(MediaIndexingWorker.MEME_ID_KEY, -1)
-                            val currentRun = inputData.getLong(MediaIndexingWorker.RUN_ID_KEY, -1)
-                            val dao = reopened.mediaIndexingDao()
-                            val current = dao.getByMemeId(itemId) ?: return Result.failure()
-                            if (current.runId != currentRun || !recoverInterruptedIndexing(dao, current, 20)) return Result.failure()
-                            if (dao.startIfPending(itemId, currentRun, "pending", "running", 21) != 1) return Result.failure()
-                            reopened.withTransaction {
-                                if (dao.finishIfRunning(itemId, currentRun, "running", "partial", 1, null, 30) > 0) {
-                                    reopened.mediaIndexingRunDao().recordTerminalResult(currentRun, 1, 0, 9, 30)
+            val factory =
+                object : WorkerFactory() {
+                    override fun createWorker(
+                        context: Context,
+                        workerClassName: String,
+                        parameters: WorkerParameters,
+                    ): ListenableWorker? {
+                        if (workerClassName != MediaIndexingWorker::class.java.name) return null
+                        return object : CoroutineWorker(context, parameters) {
+                            override suspend fun doWork(): Result {
+                                val itemId = inputData.getLong(MediaIndexingWorker.MEME_ID_KEY, -1)
+                                val currentRun =
+                                    inputData.getLong(MediaIndexingWorker.RUN_ID_KEY, -1)
+                                val dao = reopened.mediaIndexingDao()
+                                val current = dao.getByMemeId(itemId) ?: return Result.failure()
+                                if (
+                                    current.runId != currentRun ||
+                                        !recoverInterruptedIndexing(dao, current, 20)
+                                )
+                                    return Result.failure()
+                                if (
+                                    dao.startIfPending(
+                                        itemId,
+                                        currentRun,
+                                        "pending",
+                                        "running",
+                                        21,
+                                    ) != 1
+                                )
+                                    return Result.failure()
+                                reopened.withTransaction {
+                                    if (
+                                        dao.finishIfRunning(
+                                            itemId,
+                                            currentRun,
+                                            "running",
+                                            "partial",
+                                            1,
+                                            null,
+                                            30,
+                                        ) > 0
+                                    ) {
+                                        reopened
+                                            .mediaIndexingRunDao()
+                                            .recordTerminalResult(currentRun, 1, 0, 9, 30)
+                                    }
                                 }
+                                return Result.success()
                             }
-                            return Result.success()
                         }
                     }
                 }
-            }
-            WorkManagerTestInitHelper.initializeTestWorkManager(context,
-                Configuration.Builder().setWorkerFactory(factory).build())
+            WorkManagerTestInitHelper.initializeTestWorkManager(
+                context,
+                Configuration.Builder().setWorkerFactory(factory).build(),
+            )
             val testManager = WorkManager.getInstance(context)
             manager = testManager
-            IndexingWorkScheduler(testManager).enqueue(memeId, runId).result.get(10, TimeUnit.SECONDS)
-            val infos = testManager.getWorkInfosForUniqueWork(MediaIndexingRepositoryImpl.workName(memeId)).get(10, TimeUnit.SECONDS)
+            IndexingWorkScheduler(testManager)
+                .enqueue(memeId, runId)
+                .result
+                .get(10, TimeUnit.SECONDS)
+            val infos =
+                testManager
+                    .getWorkInfosForUniqueWork(MediaIndexingRepositoryImpl.workName(memeId))
+                    .get(10, TimeUnit.SECONDS)
             val id = infos.single().id
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-            while (System.nanoTime() < deadline && !requireNotNull(testManager.getWorkInfoById(id).get()).state.isFinished) {
+            while (
+                System.nanoTime() < deadline &&
+                    !requireNotNull(testManager.getWorkInfoById(id).get()).state.isFinished
+            ) {
                 kotlinx.coroutines.delay(20)
             }
             assertTrue(requireNotNull(testManager.getWorkInfoById(id).get()).state.isFinished)
-            assertEquals(androidx.work.WorkInfo.State.SUCCEEDED, requireNotNull(testManager.getWorkInfoById(id).get()).state)
+            assertEquals(
+                androidx.work.WorkInfo.State.SUCCEEDED,
+                requireNotNull(testManager.getWorkInfoById(id).get()).state,
+            )
             assertEquals("partial", database.mediaIndexingDao().getByMemeId(memeId)?.status)
             assertEquals(1, database.mediaIndexingRunDao().getById(runId)?.completedCount)
             assertEquals(30L, database.mediaIndexingRunDao().getById(runId)?.finishedAtMillis)

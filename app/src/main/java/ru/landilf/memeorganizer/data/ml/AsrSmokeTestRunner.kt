@@ -7,6 +7,7 @@ import org.json.JSONObject
 
 sealed interface AsrSmokeTestResult {
     data object Unavailable : AsrSmokeTestResult
+
     data class Passed(val testCount: Int) : AsrSmokeTestResult
 }
 
@@ -14,16 +15,16 @@ sealed interface AsrSmokeTestResult {
 class AsrSmokeTestRunner @Inject constructor() {
     suspend fun run(modelPackage: TextModelPackage): AsrSmokeTestResult {
         if (modelPackage.components[ASR_COMPONENT] == null) return AsrSmokeTestResult.Unavailable
-        val tests = JSONObject(File(modelPackage.modelFile.parentFile, SMOKE_TEST_FILE).readText())
-            .optJSONArray(ASR_TESTS) ?: return AsrSmokeTestResult.Unavailable
+        val tests =
+            JSONObject(File(modelPackage.modelFile.parentFile, SMOKE_TEST_FILE).readText())
+                .optJSONArray(ASR_TESTS) ?: return AsrSmokeTestResult.Unavailable
         require(tests.length() > 0) { "ASR smoke tests are empty" }
         val engine = SherpaAsrEngine.open(modelPackage) ?: return AsrSmokeTestResult.Unavailable
         try {
             repeat(tests.length()) { index ->
                 val test = tests.getJSONObject(index)
-                val pcm = WavPcmDecoder.decode(
-                    Base64.decode(test.getString(WAV_BASE64), Base64.DEFAULT)
-                )
+                val pcm =
+                    WavPcmDecoder.decode(Base64.decode(test.getString(WAV_BASE64), Base64.DEFAULT))
                 val actual = engine.transcribe(pcm.samples)
                 val expected = test.getString(EXPECTED_TEXT)
                 require(actual.normalizedForComparison() == expected.normalizedForComparison()) {
@@ -66,12 +67,15 @@ internal object WavPcmDecoder {
             val chunkId = bytes.asAscii(offset, 4)
             val declaredChunkSize = bytes.littleEndianInt(offset + 4)
             val contentOffset = offset + CHUNK_HEADER_SIZE
-            val chunkSize = if (chunkId == DATA_CHUNK && declaredChunkSize == UNKNOWN_SIZE) {
-                bytes.size - contentOffset
-            } else {
-                declaredChunkSize
+            val chunkSize =
+                if (chunkId == DATA_CHUNK && declaredChunkSize == UNKNOWN_SIZE) {
+                    bytes.size - contentOffset
+                } else {
+                    declaredChunkSize
+                }
+            require(chunkSize >= 0 && chunkSize <= bytes.size - contentOffset) {
+                "Invalid WAV chunk"
             }
-            require(chunkSize >= 0 && chunkSize <= bytes.size - contentOffset) { "Invalid WAV chunk" }
             when (chunkId) {
                 FORMAT_CHUNK -> {
                     require(chunkSize >= FORMAT_MIN_SIZE) { "Invalid WAV format chunk" }
@@ -92,12 +96,15 @@ internal object WavPcmDecoder {
         require(sampleRate == SherpaAsrEngine.SAMPLE_RATE_HZ && bitsPerSample == PCM_BITS) {
             "Expected 16 kHz 16-bit PCM WAV"
         }
-        require(dataOffset >= 0 && dataSize >= 0 && dataSize % PCM_BYTES == 0) { "Missing WAV data" }
+        require(dataOffset >= 0 && dataSize >= 0 && dataSize % PCM_BYTES == 0) {
+            "Missing WAV data"
+        }
         return PcmWave(
             sampleRateHz = requireNotNull(sampleRate),
-            samples = FloatArray(dataSize / PCM_BYTES) { index ->
-                bytes.littleEndianShort(dataOffset + index * PCM_BYTES) / PCM_SCALE
-            }
+            samples =
+                FloatArray(dataSize / PCM_BYTES) { index ->
+                    bytes.littleEndianShort(dataOffset + index * PCM_BYTES) / PCM_SCALE
+                },
         )
     }
 

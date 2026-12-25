@@ -25,7 +25,7 @@ fun OperationDialog(
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
     cancelling: Boolean = false,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     var busyContentHeight by remember { mutableIntStateOf(0) }
     val minContentHeight = with(LocalDensity.current) { busyContentHeight.toDp() }
@@ -38,12 +38,14 @@ fun OperationDialog(
                 Modifier.fillMaxWidth()
                     .heightIn(min = if (busy) 0.dp else minContentHeight)
                     .onSizeChanged { if (busy) busyContentHeight = it.height }
-            ) { content() }
+            ) {
+                content()
+            }
         },
         confirmButton = {
             TextButton(onClick = if (busy) onCancel else onDismiss, enabled = !cancelling) {
                 Text(stringResource(if (busy) R.string.cancel_button else R.string.ok_button))
             }
-        }
+        },
     )
 }

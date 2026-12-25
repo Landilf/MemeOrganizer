@@ -1,15 +1,13 @@
 package ru.landilf.memeorganizer.domain.usecase.meme
 
+import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import ru.landilf.memeorganizer.domain.model.importing.ImportProgress
 import ru.landilf.memeorganizer.domain.model.importing.ImportSource
 import ru.landilf.memeorganizer.domain.repository.MemeRepository
-import javax.inject.Inject
 
-class ImportMemesUseCase @Inject constructor(
-    private val memeRepository: MemeRepository
-) {
+class ImportMemesUseCase @Inject constructor(private val memeRepository: MemeRepository) {
     /** Each collection starts a new import; cancellation stops the current batch. */
     operator fun invoke(sources: List<ImportSource>): Flow<ImportProgress> {
         val pendingSources = sources.toList()
@@ -22,7 +20,7 @@ class ImportMemesUseCase @Inject constructor(
                         total = pendingSources.size,
                         completed = index + 1,
                         latestSource = source,
-                        latestResult = result
+                        latestResult = result,
                     )
                 )
             }

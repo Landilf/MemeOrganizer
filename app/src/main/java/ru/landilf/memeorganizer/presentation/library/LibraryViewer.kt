@@ -1,6 +1,5 @@
 package ru.landilf.memeorganizer.presentation.library
 
-import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -15,8 +14,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -33,22 +32,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
-import androidx.core.content.FileProvider
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.io.File
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.core.logging.AppLogger
+import ru.landilf.memeorganizer.core.storage.mediaContentUri
 import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
+import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
+import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
 import ru.landilf.memeorganizer.presentation.common.FullMedia
 import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
-import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
-import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
 import ru.landilf.memeorganizer.presentation.common.StaggeredMenuItem
 import ru.landilf.memeorganizer.presentation.common.observeViewerInteractions
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,7 +61,7 @@ fun LibraryViewer(
     currentAlbumId: Long? = null,
     onCopy: (Meme) -> Unit = {},
     onShare: (Meme) -> Unit = {},
-    onFavorite: (Meme, Boolean) -> Unit = { _, _ -> }
+    onFavorite: (Meme, Boolean) -> Unit = { _, _ -> },
 ) {
     val edit by viewModel.edit.collectAsStateWithLifecycle()
     val suggestions by viewModel.tags.collectAsStateWithLifecycle()
@@ -73,32 +73,26 @@ fun LibraryViewer(
     var pendingExportId by rememberSaveable { mutableStateOf<Long?>(null) }
     var hasShownMedia by remember(initialId) { mutableStateOf(false) }
     val context = LocalContext.current
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("*/*")
-    ) { destination ->
-        val meme = pendingExportId?.let { id -> memes.firstOrNull { it.id == id } }
-        pendingExportId = null
-        if (destination != null && meme != null) {
-            viewModel.exportMeme(
-                meme = meme,
-                destination = destination,
-                onSuccess = {
-                    Toast.makeText(
-                        context,
-                        R.string.library_export_success,
-                        Toast.LENGTH_SHORT
-                    ).show()
-                },
-                onFailure = {
-                    Toast.makeText(
-                        context,
-                        R.string.library_export_error,
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            )
+    val exportLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) {
+            destination ->
+            val meme = pendingExportId?.let { id -> memes.firstOrNull { it.id == id } }
+            pendingExportId = null
+            if (destination != null && meme != null) {
+                viewModel.exportMeme(
+                    meme = meme,
+                    destination = destination,
+                    onSuccess = {
+                        Toast.makeText(context, R.string.library_export_success, Toast.LENGTH_SHORT)
+                            .show()
+                    },
+                    onFailure = {
+                        Toast.makeText(context, R.string.library_export_error, Toast.LENGTH_SHORT)
+                            .show()
+                    },
+                )
+            }
         }
-    }
     BackHandler(enabled = edit == null) { onBack() }
     LaunchedEffect(memes.isNotEmpty()) {
         if (memes.isNotEmpty()) {
@@ -113,9 +107,11 @@ fun LibraryViewer(
         }
         return
     }
-    val pager = rememberPagerState(
-        initialPage = memes.indexOfFirst { it.id == initialId }.coerceAtLeast(0),
-        pageCount = { memes.size })
+    val pager =
+        rememberPagerState(
+            initialPage = memes.indexOfFirst { it.id == initialId }.coerceAtLeast(0),
+            pageCount = { memes.size },
+        )
     LaunchedEffect(memes.size) {
         if (pager.currentPage >= memes.size) {
             pager.scrollToPage(memes.lastIndex)
@@ -127,7 +123,7 @@ fun LibraryViewer(
                 viewModel.delete(setOfNotNull(pendingDelete))
                 pendingDelete = null
             },
-            onDismiss = { pendingDelete = null }
+            onDismiss = { pendingDelete = null },
         )
     }
     if (albumPickerVisible) {
@@ -141,7 +137,7 @@ fun LibraryViewer(
                     }
                 }
             },
-            onDismiss = { albumPickerVisible = false }
+            onDismiss = { albumPickerVisible = false },
         )
     }
     edit?.let {
@@ -151,15 +147,19 @@ fun LibraryViewer(
             viewModel::updateDescription,
             viewModel::updateTags,
             viewModel::saveEditor,
-            viewModel::closeEditor
+            viewModel::closeEditor,
         )
     }
     Scaffold { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).observeViewerInteractions { viewerInteraction++ }) {
+        Box(
+            Modifier.fillMaxSize().padding(padding).observeViewerInteractions {
+                viewerInteraction++
+            }
+        ) {
             HorizontalPager(
                 state = pager,
                 modifier = Modifier.fillMaxSize(),
-                key = { page -> memes.getOrNull(page)?.id ?: page }
+                key = { page -> memes.getOrNull(page)?.id ?: page },
             ) { page ->
                 memes.getOrNull(page)?.let { meme ->
                     FullMedia(
@@ -169,24 +169,31 @@ fun LibraryViewer(
                         page == pager.settledPage,
                         visible,
                         interactionVersion = viewerInteraction,
-                        autoHideEnabled = !secondaryMenuExpanded && edit == null && !albumPickerVisible && pendingDelete == null
-                    ) { visible = !visible }
+                        autoHideEnabled =
+                            !secondaryMenuExpanded &&
+                                edit == null &&
+                                !albumPickerVisible &&
+                                pendingDelete == null,
+                    ) {
+                        visible = !visible
+                    }
                 }
             }
             if (visible) {
                 TopAppBar(
                     modifier = Modifier.align(Alignment.TopCenter),
                     windowInsets = WindowInsets(0, 0, 0, 0),
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        navigationIconContentColor = MaterialTheme.colorScheme.primary,
-                        actionIconContentColor = MaterialTheme.colorScheme.primary
-                    ),
+                    colors =
+                        TopAppBarDefaults.topAppBarColors(
+                            navigationIconContentColor = MaterialTheme.colorScheme.primary,
+                            actionIconContentColor = MaterialTheme.colorScheme.primary,
+                        ),
                     title = {},
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
-                                stringResource(R.string.back_button)
+                                stringResource(R.string.back_button),
                             )
                         }
                     },
@@ -195,24 +202,28 @@ fun LibraryViewer(
                             stringResource(
                                 R.string.media_viewer_position,
                                 pager.currentPage + 1,
-                                memes.size
-                            ), Modifier.padding(end = 20.dp)
+                                memes.size,
+                            ),
+                            Modifier.padding(end = 20.dp),
                         )
-                    })
+                    },
+                )
                 BottomAppBar(
                     modifier = Modifier.align(Alignment.BottomCenter),
                     windowInsets = WindowInsets(0, 0, 0, 0),
-                    contentColor = MaterialTheme.colorScheme.primary
+                    contentColor = MaterialTheme.colorScheme.primary,
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        IconButton(onClick = {
-                            memes.getOrNull(pager.currentPage)?.let { meme ->
-                                val isFavorite = !meme.isFavorite
-                                viewModel.setFavorite(meme, isFavorite) {
-                                    onFavorite(meme, isFavorite)
+                        IconButton(
+                            onClick = {
+                                memes.getOrNull(pager.currentPage)?.let { meme ->
+                                    val isFavorite = !meme.isFavorite
+                                    viewModel.setFavorite(meme, isFavorite) {
+                                        onFavorite(meme, isFavorite)
+                                    }
                                 }
                             }
-                        }) {
+                        ) {
                             Icon(
                                 if (memes.getOrNull(pager.currentPage)?.isFavorite == true) {
                                     Icons.Default.Favorite
@@ -225,59 +236,74 @@ fun LibraryViewer(
                                     } else {
                                         R.string.library_favorite
                                     }
-                                )
+                                ),
                             )
                         }
-                        IconButton(onClick = {
-                            memes.getOrNull(pager.currentPage)?.let { viewModel.openEditor(it.id) }
-                        }) { Icon(Icons.Default.Edit, stringResource(R.string.edit_title)) }
-                        IconButton(onClick = {
-                            memes.getOrNull(pager.currentPage)?.let { meme ->
-                                shareMeme(context, meme)
-                                    .onSuccess {
-                                        viewModel.markMemeUsed(meme.id)
-                                        onShare(meme)
-                                    }
-                                    .onFailure { error ->
-                                        AppLogger.app { "media.share.failed type=${error.javaClass.simpleName}" }
-                                        Toast.makeText(
-                                            context,
-                                            R.string.library_share_error,
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
+                        IconButton(
+                            onClick = {
+                                memes.getOrNull(pager.currentPage)?.let {
+                                    viewModel.openEditor(it.id)
+                                }
                             }
-                        }) {
-                            Icon(Icons.Default.Share, stringResource(R.string.library_share))
+                        ) {
+                            Icon(Icons.Default.Edit, stringResource(R.string.edit_title))
                         }
-                        if (memes.getOrNull(pager.currentPage)?.mediaType != MemeMediaType.Video) {
-                            IconButton(onClick = {
+                        IconButton(
+                            onClick = {
                                 memes.getOrNull(pager.currentPage)?.let { meme ->
-                                    copyMemeToClipboard(context, meme)
+                                    shareMeme(context, meme)
                                         .onSuccess {
                                             viewModel.markMemeUsed(meme.id)
-                                            Toast.makeText(
-                                                context,
-                                                R.string.library_copy_success,
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                            onCopy(meme)
+                                            onShare(meme)
                                         }
                                         .onFailure { error ->
                                             AppLogger.app {
-                                                "media.copy.failed type=${error.javaClass.simpleName}"
+                                                "media.share.failed type=${error.javaClass.simpleName}"
                                             }
                                             Toast.makeText(
-                                                context,
-                                                R.string.library_copy_error,
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                                    context,
+                                                    R.string.library_share_error,
+                                                    Toast.LENGTH_SHORT,
+                                                )
+                                                .show()
                                         }
                                 }
-                            }) {
+                            }
+                        ) {
+                            Icon(Icons.Default.Share, stringResource(R.string.library_share))
+                        }
+                        if (memes.getOrNull(pager.currentPage)?.mediaType != MemeMediaType.Video) {
+                            IconButton(
+                                onClick = {
+                                    memes.getOrNull(pager.currentPage)?.let { meme ->
+                                        copyMemeToClipboard(context, meme)
+                                            .onSuccess {
+                                                viewModel.markMemeUsed(meme.id)
+                                                Toast.makeText(
+                                                        context,
+                                                        R.string.library_copy_success,
+                                                        Toast.LENGTH_SHORT,
+                                                    )
+                                                    .show()
+                                                onCopy(meme)
+                                            }
+                                            .onFailure { error ->
+                                                AppLogger.app {
+                                                    "media.copy.failed type=${error.javaClass.simpleName}"
+                                                }
+                                                Toast.makeText(
+                                                        context,
+                                                        R.string.library_copy_error,
+                                                        Toast.LENGTH_SHORT,
+                                                    )
+                                                    .show()
+                                            }
+                                    }
+                                }
+                            ) {
                                 Icon(
                                     Icons.Default.ContentCopy,
-                                    stringResource(R.string.library_copy)
+                                    stringResource(R.string.library_copy),
                                 )
                             }
                         }
@@ -285,7 +311,7 @@ fun LibraryViewer(
                             IconButton(onClick = { secondaryMenuExpanded = true }) {
                                 Icon(
                                     Icons.Default.MoreVert,
-                                    stringResource(R.string.library_more_actions)
+                                    stringResource(R.string.library_more_actions),
                                 )
                             }
                             AnimatedDropdownMenu(
@@ -293,44 +319,65 @@ fun LibraryViewer(
                                 onDismissRequest = { secondaryMenuExpanded = false },
                                 modifier = Modifier.widthIn(min = 240.dp),
                                 showContainer = false,
-                                offset = DpOffset(x = 16.dp, y = 0.dp)
+                                offset = DpOffset(x = 16.dp, y = 0.dp),
                             ) {
                                 val itemCount = if (currentAlbumId != null) 4 else 3
-                                ViewerMenuItem(0, itemCount, stringResource(R.string.library_export), Icons.Default.FileDownload,
+                                ViewerMenuItem(
+                                    0,
+                                    itemCount,
+                                    stringResource(R.string.library_export),
+                                    Icons.Default.FileDownload,
                                     onClick = {
-                                        val meme = memes.getOrNull(pager.currentPage) ?: return@ViewerMenuItem
+                                        val meme =
+                                            memes.getOrNull(pager.currentPage)
+                                                ?: return@ViewerMenuItem
                                         secondaryMenuExpanded = false
                                         pendingExportId = meme.id
                                         exportLauncher.launch(meme.fileName)
-                                    }
+                                    },
                                 )
-                                if (!LocalAlternativeDropdownMenus.current) Spacer(Modifier.height(8.dp))
-                                ViewerMenuItem(1, itemCount, stringResource(R.string.library_delete), Icons.Default.Delete,
+                                if (!LocalAlternativeDropdownMenus.current)
+                                    Spacer(Modifier.height(8.dp))
+                                ViewerMenuItem(
+                                    1,
+                                    itemCount,
+                                    stringResource(R.string.library_delete),
+                                    Icons.Default.Delete,
                                     onClick = {
                                         secondaryMenuExpanded = false
                                         pendingDelete = memes.getOrNull(pager.currentPage)?.id
-                                    }
+                                    },
                                 )
-                                if (!LocalAlternativeDropdownMenus.current) Spacer(Modifier.height(8.dp))
-                                ViewerMenuItem(2, itemCount, stringResource(R.string.albums_add_memes), Icons.Default.Collections,
+                                if (!LocalAlternativeDropdownMenus.current)
+                                    Spacer(Modifier.height(8.dp))
+                                ViewerMenuItem(
+                                    2,
+                                    itemCount,
+                                    stringResource(R.string.albums_add_memes),
+                                    Icons.Default.Collections,
                                     enabled = albums.any { it.id != currentAlbumId },
                                     onClick = {
                                         secondaryMenuExpanded = false
                                         albumPickerVisible = true
-                                    }
+                                    },
                                 )
                                 if (currentAlbumId != null) {
-                                    if (!LocalAlternativeDropdownMenus.current) Spacer(Modifier.height(8.dp))
-                                    ViewerMenuItem(3, itemCount, stringResource(R.string.albums_remove_meme), Icons.Default.Remove,
+                                    if (!LocalAlternativeDropdownMenus.current)
+                                        Spacer(Modifier.height(8.dp))
+                                    ViewerMenuItem(
+                                        3,
+                                        itemCount,
+                                        stringResource(R.string.albums_remove_meme),
+                                        Icons.Default.Remove,
                                         onClick = {
                                             secondaryMenuExpanded = false
                                             memes.getOrNull(pager.currentPage)?.let { meme ->
                                                 viewModel.removeMemesFromAlbum(
                                                     currentAlbumId,
-                                                    setOf(meme.id)
+                                                    setOf(meme.id),
                                                 )
                                             }
-                                        }
+                                        },
                                     )
                                 }
                             }
@@ -349,7 +396,7 @@ private fun ViewerMenuItem(
     title: String,
     icon: ImageVector,
     enabled: Boolean = true,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val alternative = LocalAlternativeDropdownMenus.current
     val menuIcon: @Composable () -> Unit = { Icon(icon, contentDescription = null) }
@@ -361,7 +408,7 @@ private fun ViewerMenuItem(
                 trailingIcon = if (alternative) menuIcon else null,
                 enabled = enabled,
                 onClick = onClick,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             )
         }
     }
@@ -371,25 +418,26 @@ private fun copyMemeToClipboard(context: android.content.Context, meme: Meme): R
     runCatching {
         val uri = memeContentUri(context, meme)
         val clipboard = context.getSystemService(ClipboardManager::class.java)
-        val clip = ClipData(
-            ClipDescription(meme.fileName, arrayOf(meme.mimeType)),
-            ClipData.Item(uri)
-        )
+        val clip =
+            ClipData(ClipDescription(meme.fileName, arrayOf(meme.mimeType)), ClipData.Item(uri))
         clipboard.setPrimaryClip(clip)
     }
 
 private fun shareMeme(context: android.content.Context, meme: Meme): Result<Unit> = runCatching {
     val uri = memeContentUri(context, meme)
-    val intent = Intent(Intent.ACTION_SEND)
-        .setType(meme.mimeType)
-        .putExtra(Intent.EXTRA_STREAM, uri)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        .apply { clipData = ClipData.newRawUri(meme.fileName, uri) }
-    context.startActivity(Intent.createChooser(intent, context.getString(R.string.library_share_chooser)))
+    val intent =
+        Intent(Intent.ACTION_SEND)
+            .setType(meme.mimeType)
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .apply { clipData = ClipData.newRawUri(meme.fileName, uri) }
+    context.startActivity(
+        Intent.createChooser(intent, context.getString(R.string.library_share_chooser))
+    )
 }
 
 private fun memeContentUri(context: android.content.Context, meme: Meme): Uri {
     val file = File(File(context.filesDir, "memes"), meme.storedFileName)
     check(file.isFile)
-    return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    return mediaContentUri(context, file, meme.fileName, meme.mimeType)
 }

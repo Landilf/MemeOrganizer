@@ -12,24 +12,23 @@ import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
 
-class AutomaticLibraryBackupWorker(
-    appContext: Context,
-    params: WorkerParameters
-) : CoroutineWorker(appContext, params) {
+class AutomaticLibraryBackupWorker(appContext: Context, params: WorkerParameters) :
+    CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        val dependencies = EntryPointAccessors.fromApplication(
-            applicationContext,
-            AutomaticBackupWorkerEntryPoint::class.java
-        )
+        val dependencies =
+            EntryPointAccessors.fromApplication(
+                applicationContext,
+                AutomaticBackupWorkerEntryPoint::class.java,
+            )
         val settingsRepository = dependencies.settingsRepository()
         val settings = settingsRepository.observeSettings().first()
         if (!settings.automaticBackupEnabled || settings.automaticBackupDirectoryUri == null) {
             return Result.success()
         }
         return try {
-            dependencies.backupRepository().createInDirectory(
-                android.net.Uri.parse(settings.automaticBackupDirectoryUri)
-            )
+            dependencies
+                .backupRepository()
+                .createInDirectory(android.net.Uri.parse(settings.automaticBackupDirectoryUri))
             settingsRepository.recordAutomaticBackupSuccess(System.currentTimeMillis())
             AppLogger.app { "backup.automatic.success" }
             Result.success()
@@ -50,5 +49,6 @@ class AutomaticLibraryBackupWorker(
 @InstallIn(SingletonComponent::class)
 interface AutomaticBackupWorkerEntryPoint {
     fun settingsRepository(): AppSettingsRepository
+
     fun backupRepository(): LibraryBackupRepository
 }

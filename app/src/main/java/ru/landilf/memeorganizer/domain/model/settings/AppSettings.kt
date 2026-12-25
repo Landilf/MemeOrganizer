@@ -3,30 +3,30 @@ package ru.landilf.memeorganizer.domain.model.settings
 enum class LibrarySort {
     AddedAt,
     UsageCount,
-    MediaType
+    MediaType,
 }
 
 enum class SortDirection {
     Descending,
-    Ascending
+    Ascending,
 }
 
 enum class ThemeMode {
     System,
     Light,
-    Dark
+    Dark,
 }
 
 enum class AutomaticBackupPeriod(val days: Long) {
     Every3Days(3),
     Weekly(7),
-    Every2Weeks(14)
+    Every2Weeks(14),
 }
 
 enum class UpdateCheckPeriod(val days: Long) {
     Every3Days(3),
     Weekly(7),
-    Every2Weeks(14)
+    Every2Weeks(14),
 }
 
 data class AppSettings(
@@ -47,5 +47,5 @@ data class AppSettings(
     val automaticBackupDirectoryUri: String? = null,
     val automaticBackupDirectoryName: String? = null,
     val automaticBackupLastSuccessAtMillis: Long? = null,
-    val automaticBackupLastError: String? = null
+    val automaticBackupLastError: String? = null,
 )

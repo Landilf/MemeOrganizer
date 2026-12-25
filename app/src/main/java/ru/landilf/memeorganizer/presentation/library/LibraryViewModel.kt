@@ -4,9 +4,10 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,23 +20,23 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
-import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
-import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStages
-import ru.landilf.memeorganizer.data.indexing.IndexingEstimateSource
-import ru.landilf.memeorganizer.data.indexing.IndexingEstimateData
-import ru.landilf.memeorganizer.data.update.UpdateHistoryStore
 import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
-import ru.landilf.memeorganizer.domain.model.meme.Meme
+import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStages
+import ru.landilf.memeorganizer.data.indexing.IndexingEstimateData
+import ru.landilf.memeorganizer.data.indexing.IndexingEstimateSource
+import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
+import ru.landilf.memeorganizer.data.update.UpdateHistoryStore
 import ru.landilf.memeorganizer.domain.model.album.Album
+import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingProgress
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingRun
+import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
 import ru.landilf.memeorganizer.domain.repository.MemeExportRepository
-import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
-import ru.landilf.memeorganizer.domain.usecase.album.CreateAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.AddMemesToAlbumUseCase
+import ru.landilf.memeorganizer.domain.usecase.album.CreateAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.DeleteAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.ObserveAlbumMemesUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.ObserveAlbumsUseCase
@@ -45,9 +46,12 @@ import ru.landilf.memeorganizer.domain.usecase.meme.MarkMemeUsedUseCase
 import ru.landilf.memeorganizer.domain.usecase.meme.ObserveMemesUseCase
 import ru.landilf.memeorganizer.domain.usecase.meme.SaveMemeDetailsUseCase
 import ru.landilf.memeorganizer.domain.usecase.meme.SetMemeFavoriteUseCase
-import javax.inject.Inject
 
-enum class AlbumNameError { EmptyName, Duplicate, Failed }
+enum class AlbumNameError {
+    EmptyName,
+    Duplicate,
+    Failed,
+}
 
 data class EditState(
     val memeId: Long,
@@ -56,22 +60,18 @@ data class EditState(
     val original: MemeDetails? = null,
     val loading: Boolean = true,
     val saving: Boolean = false,
-    val error: Boolean = false
+    val error: Boolean = false,
 )
 
-data class IndexingFailureState(
-    val memeId: Long,
-    val reason: String
-)
+data class IndexingFailureState(val memeId: Long, val reason: String)
 
-data class AlbumMemesState(
-    val albumId: Long? = null,
-    val memes: List<Meme>? = null
-)
+data class AlbumMemesState(val albumId: Long? = null, val memes: List<Meme>? = null)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class LibraryViewModel @Inject constructor(
+class LibraryViewModel
+@Inject
+constructor(
     observeMemes: ObserveMemesUseCase,
     observeAlbums: ObserveAlbumsUseCase,
     observeAlbumMemes: ObserveAlbumMemesUseCase,
@@ -91,7 +91,7 @@ class LibraryViewModel @Inject constructor(
     private val modelInstaller: LocalModelInstaller,
     private val activeIndexingStages: ActiveIndexingStages,
     indexingEstimateSource: IndexingEstimateSource,
-    private val updateHistory: UpdateHistoryStore
+    private val updateHistory: UpdateHistoryStore,
 ) : ViewModel() {
     init {
         viewModelScope.launch { memeThumbnailRepository.scheduleMissing() }
@@ -100,38 +100,52 @@ class LibraryViewModel @Inject constructor(
 
     val modelAvailable = modelInstaller.modelAvailable
     val indexingStages = activeIndexingStages.stages
-    val indexingEstimateData = indexingEstimateSource.estimates.map<IndexingEstimateData, IndexingEstimateData?> { it }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val indexingEstimateData =
+        indexingEstimateSource.estimates
+            .map<IndexingEstimateData, IndexingEstimateData?> { it }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val memes: StateFlow<List<Meme>?> =
         observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val albums: StateFlow<List<Album>?> =
         observeAlbums().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val openedAlbumId = MutableStateFlow<Long?>(null)
-    val albumMemes = openedAlbumId
-        .flatMapLatest { albumId ->
-            if (albumId == null) {
-                flowOf(AlbumMemesState())
-            } else {
-                observeAlbumMemes(albumId)
-                    .map { memes -> AlbumMemesState(albumId, memes) }
-                    .onStart { emit(AlbumMemesState(albumId)) }
+    val albumMemes =
+        openedAlbumId
+            .flatMapLatest { albumId ->
+                if (albumId == null) {
+                    flowOf(AlbumMemesState())
+                } else {
+                    observeAlbumMemes(albumId)
+                        .map { memes -> AlbumMemesState(albumId, memes) }
+                        .onStart { emit(AlbumMemesState(albumId)) }
+                }
             }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlbumMemesState())
-    val tags = detailsRepository.observeTags()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val indexingStatuses = mediaIndexingRepository.observeStatuses()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-    val indexingRuns: StateFlow<List<MediaIndexingRun>?> = mediaIndexingRepository.observeRuns()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val updateRuns = updateHistory.observe()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val indexingProgress = indexingRuns.map { runs ->
-        MediaIndexingProgress.from(runs.orEmpty().filter { it.isActive })
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val indexingQueuePaused = mediaIndexingRepository.observeQueuePaused()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlbumMemesState())
+    val tags =
+        detailsRepository
+            .observeTags()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val indexingStatuses =
+        mediaIndexingRepository
+            .observeStatuses()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    val indexingRuns: StateFlow<List<MediaIndexingRun>?> =
+        mediaIndexingRepository
+            .observeRuns()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val updateRuns =
+        updateHistory
+            .observe()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val indexingProgress =
+        indexingRuns
+            .map { runs -> MediaIndexingProgress.from(runs.orEmpty().filter { it.isActive }) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val indexingQueuePaused =
+        mediaIndexingRepository
+            .observeQueuePaused()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     private val _indexingHistoryClearError = MutableStateFlow(false)
     val indexingHistoryClearError = _indexingHistoryClearError.asStateFlow()
     private val _manualIndexingInProgress = MutableStateFlow(false)
@@ -172,21 +186,20 @@ class LibraryViewModel @Inject constructor(
             try {
                 val details = detailsRepository.load(id)
                 _edit.update {
-                    if (it?.memeId == id) it.copy(
-                        description = details.description,
-                        tags = details.tags,
-                        original = details,
-                        loading = false
-                    ) else it
+                    if (it?.memeId == id)
+                        it.copy(
+                            description = details.description,
+                            tags = details.tags,
+                            original = details,
+                            loading = false,
+                        )
+                    else it
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 _edit.update {
-                    if (it?.memeId == id) it.copy(
-                        loading = false,
-                        error = true
-                    ) else it
+                    if (it?.memeId == id) it.copy(loading = false, error = true) else it
                 }
             }
         }
@@ -217,10 +230,7 @@ class LibraryViewModel @Inject constructor(
                 throw e
             } catch (_: Exception) {
                 _edit.update {
-                    if (it?.memeId == current.memeId) it.copy(
-                        saving = false,
-                        error = true
-                    ) else it
+                    if (it?.memeId == current.memeId) it.copy(saving = false, error = true) else it
                 }
             }
         }
@@ -229,7 +239,7 @@ class LibraryViewModel @Inject constructor(
     fun scheduleManualIndexing(
         memeIds: List<Long>,
         onScheduled: (Int) -> Unit,
-        onError: () -> Unit
+        onError: () -> Unit,
     ) {
         if (_manualIndexingInProgress.value) return
         _manualIndexingInProgress.value = true
@@ -240,7 +250,9 @@ class LibraryViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                AppLogger.app { "media_indexing.manual_schedule.failed type=${error.javaClass.simpleName}" }
+                AppLogger.app {
+                    "media_indexing.manual_schedule.failed type=${error.javaClass.simpleName}"
+                }
                 onError()
             } finally {
                 _manualIndexingInProgress.value = false
@@ -252,28 +264,23 @@ class LibraryViewModel @Inject constructor(
 
     private fun enqueueQueueOperation(action: suspend () -> Unit) {
         val previous = queueOperation
-        queueOperation = viewModelScope.launch {
-            previous?.join()
-            action()
-        }
+        queueOperation =
+            viewModelScope.launch {
+                previous?.join()
+                action()
+            }
     }
 
     fun pauseIndexingQueue() {
-        enqueueQueueOperation {
-            mediaIndexingRepository.pauseQueue()
-        }
+        enqueueQueueOperation { mediaIndexingRepository.pauseQueue() }
     }
 
     fun resumeIndexingQueue() {
-        enqueueQueueOperation {
-            mediaIndexingRepository.resumeQueue()
-        }
+        enqueueQueueOperation { mediaIndexingRepository.resumeQueue() }
     }
 
     fun cancelIndexingQueue() {
-        enqueueQueueOperation {
-            mediaIndexingRepository.cancelQueue()
-        }
+        enqueueQueueOperation { mediaIndexingRepository.cancelQueue() }
     }
 
     fun openIndexingFailure(memeId: Long) {
@@ -337,12 +344,7 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    fun exportMeme(
-        meme: Meme,
-        destination: Uri,
-        onSuccess: () -> Unit,
-        onFailure: () -> Unit
-    ) {
+    fun exportMeme(meme: Meme, destination: Uri, onSuccess: () -> Unit, onFailure: () -> Unit) {
         viewModelScope.launch {
             try {
                 memeExportRepository.export(meme, destination)
@@ -361,7 +363,8 @@ class LibraryViewModel @Inject constructor(
         _albumCreationError.value = null
         viewModelScope.launch {
             try {
-                if (createNewAlbum(name)) onCreated() else _albumCreationError.value = AlbumNameError.Duplicate
+                if (createNewAlbum(name)) onCreated()
+                else _albumCreationError.value = AlbumNameError.Duplicate
             } catch (e: IllegalArgumentException) {
                 _albumCreationError.value = AlbumNameError.EmptyName
             } catch (e: CancellationException) {
@@ -467,7 +470,7 @@ class LibraryViewModel @Inject constructor(
         meme: Meme,
         rank: Int,
         impressionAtMs: Long,
-        actionType: String
+        actionType: String,
     ) {
         viewModelScope.launch {
             searchActionLog.record(
@@ -475,7 +478,7 @@ class LibraryViewModel @Inject constructor(
                 actionType = actionType,
                 impressionAtMs = impressionAtMs,
                 fileHash = meme.contentHash,
-                rank = rank
+                rank = rank,
             )
         }
     }

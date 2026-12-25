@@ -8,15 +8,15 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 
-class ThumbnailGenerationWorker(
-    appContext: Context,
-    params: WorkerParameters
-) : CoroutineWorker(appContext, params) {
+class ThumbnailGenerationWorker(appContext: Context, params: WorkerParameters) :
+    CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        val cache = EntryPointAccessors.fromApplication(
-            applicationContext,
-            ThumbnailGenerationWorkerEntryPoint::class.java
-        ).thumbnailCache()
+        val cache =
+            EntryPointAccessors.fromApplication(
+                    applicationContext,
+                    ThumbnailGenerationWorkerEntryPoint::class.java,
+                )
+                .thumbnailCache()
         cache.generateMissing()
         return Result.success()
     }

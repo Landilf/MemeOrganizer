@@ -22,6 +22,6 @@ fun FloatingMenuItemSurface(modifier: Modifier = Modifier, content: @Composable 
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         shadowElevation = 4.dp,
-        content = content
+        content = content,
     )
 }

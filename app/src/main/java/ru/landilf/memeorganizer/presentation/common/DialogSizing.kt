@@ -6,5 +6,4 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Leaves space for the dialog title, actions and screen margins. */
-@Composable
-fun dialogListMaxHeight(): Dp = LocalConfiguration.current.screenHeightDp.dp * 0.6f
+@Composable fun dialogListMaxHeight(): Dp = LocalConfiguration.current.screenHeightDp.dp * 0.6f

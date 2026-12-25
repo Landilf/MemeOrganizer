@@ -13,7 +13,7 @@ class ModelUpdatePolicyTest {
         lastCheck: Long? = 100,
         installed: String? = current,
         manual: Boolean = false,
-        pending: Boolean = false
+        pending: Boolean = false,
     ) = canSkipModelCheck(manual, installed, pending, lastCheck, now, intervalMillis = 100)
 
     @Test

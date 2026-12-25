@@ -2,6 +2,7 @@ package ru.landilf.memeorganizer.core.logging
 
 import android.content.Context
 import android.util.Log
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -10,7 +11,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import ru.landilf.memeorganizer.BuildConfig
-import java.io.File
 
 /** Debug-only logs split by source so Logcat can filter ML work independently. */
 object AppLogger {
@@ -47,7 +47,7 @@ object AppLogger {
                 channel = "ml",
                 level = "error",
                 message = value,
-                errorType = error.javaClass.simpleName
+                errorType = error.javaClass.simpleName,
             )
         }
     }
@@ -68,12 +68,13 @@ internal class DebugLogStore(context: Context) {
             writeLock.withLock {
                 file.parentFile?.mkdirs()
                 if (file.length() > MAX_LOG_SIZE_BYTES) file.writeText("")
-                val record = JSONObject()
-                    .put("record_type", "debug_event")
-                    .put("timestamp_ms", System.currentTimeMillis())
-                    .put("channel", channel)
-                    .put("level", level)
-                    .put("message", message)
+                val record =
+                    JSONObject()
+                        .put("record_type", "debug_event")
+                        .put("timestamp_ms", System.currentTimeMillis())
+                        .put("channel", channel)
+                        .put("level", level)
+                        .put("message", message)
                 if (errorType != null) record.put("error_type", errorType)
                 file.appendText(record.toString() + "\n")
             }

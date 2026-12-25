@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.data.ml
 
+import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -8,13 +9,13 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.security.MessageDigest
 
 class ModelPackageValidationTest {
     @get:Rule val folder = TemporaryFolder()
     private val components = JSONObject()
-    private val manifest = JSONObject(
-        """{
+    private val manifest =
+        JSONObject(
+            """{
             "schema_version":"1.0.0", "component":"text_encoder",
             "model_file":"text_encoder_int8.onnx", "embedding_dimension":384, "max_sequence_length":64,
             "tokenizer":{"recommended_asset":"tokenizer/tokenizer.json", "max_length":64,
@@ -22,42 +23,62 @@ class ModelPackageValidationTest {
             "prefixes":{"query":"query: ", "passage":"passage: "},
             "hybrid_scoring":{"dense_weight":0.5261, "bm25_weight":0.4739}
         }"""
-    )
+        )
 
     private fun asset(path: String): String {
         val file = folder.root.resolve(path)
         file.parentFile.mkdirs()
         file.writeText(path)
-        return MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        return MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") {
+            "%02x".format(it)
+        }
     }
 
     @Before
     fun createPackage() {
         folder.newFile("compatibility.json").writeText("""{"release_tag":"v1.0.0-mobile"}""")
-        val paths = mapOf(
-            "text_encoder" to "text_encoder_int8.onnx", "ocr_det" to "ocr/det.onnx",
-            "ocr_rec" to "ocr/inference.onnx", "asr" to "asr/model.int8.onnx",
-            "fusion" to "gated_attention_fusion.onnx", "visual_encoder" to "visual_encoder_int8.onnx",
-            "audio_encoder" to "audio_encoder_int8.onnx"
-        )
+        val paths =
+            mapOf(
+                "text_encoder" to "text_encoder_int8.onnx",
+                "ocr_det" to "ocr/det.onnx",
+                "ocr_rec" to "ocr/inference.onnx",
+                "asr" to "asr/model.int8.onnx",
+                "fusion" to "gated_attention_fusion.onnx",
+                "visual_encoder" to "visual_encoder_int8.onnx",
+                "audio_encoder" to "audio_encoder_int8.onnx",
+            )
         for ((name, path) in paths) {
-            val runtime = when (name) {
-                "audio_encoder", "visual_encoder" -> "onnx"
-                "asr" -> "onnx-nemo-ctc"
-                else -> "onnxruntime"
-            }
-            val tensors = if (runtime == "onnx") JSONArray()
+            val runtime =
+                when (name) {
+                    "audio_encoder",
+                    "visual_encoder" -> "onnx"
+                    "asr" -> "onnx-nemo-ctc"
+                    else -> "onnxruntime"
+                }
+            val tensors =
+                if (runtime == "onnx") JSONArray()
                 else JSONArray("""[{"name":"x","dtype":"float32","shape":["batch",384]}]""")
-            components.put(name, JSONObject().put("name", name).put("path", path)
-                .put("runtime", runtime).put("sha256", asset(path))
-                .put("inputs", tensors).put("outputs", tensors).put("preprocessing", JSONObject()))
+            components.put(
+                name,
+                JSONObject()
+                    .put("name", name)
+                    .put("path", path)
+                    .put("runtime", runtime)
+                    .put("sha256", asset(path))
+                    .put("inputs", tensors)
+                    .put("outputs", tensors)
+                    .put("preprocessing", JSONObject()),
+            )
         }
         val text = components.getJSONObject("text_encoder")
         manifest.put("provenance", JSONObject().put("onnx_sha256", text.getString("sha256")))
         val tokenizer = "tokenizer/tokenizer.json"
         text.put("auxiliary_files", JSONObject().put(tokenizer, asset(tokenizer)))
-        components.getJSONObject("ocr_det").getJSONObject("preprocessing")
-            .put("architecture", "yolo11n-text").put("conf_thresh", 0.4)
+        components
+            .getJSONObject("ocr_det")
+            .getJSONObject("preprocessing")
+            .put("architecture", "yolo11n-text")
+            .put("conf_thresh", 0.4)
     }
 
     private fun load(): TextModelPackage {
@@ -98,7 +119,9 @@ class ModelPackageValidationTest {
     @Test
     fun validHashCannotSubstituteAudioWeightsForVisualWeights() {
         val audio = components.getJSONObject("audio_encoder")
-        components.getJSONObject("visual_encoder").put("path", audio.getString("path"))
+        components
+            .getJSONObject("visual_encoder")
+            .put("path", audio.getString("path"))
             .put("sha256", audio.getString("sha256"))
         assertThrows(IllegalArgumentException::class.java) { load() }
     }

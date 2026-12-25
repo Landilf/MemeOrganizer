@@ -14,11 +14,12 @@ internal object OcrPreprocessor {
 
     fun detectorSize(sourceWidth: Int, sourceHeight: Int): OcrDetectorSize {
         require(sourceWidth > 0 && sourceHeight > 0)
-        var scale = if (min(sourceWidth, sourceHeight) < LIMIT_SIDE_LENGTH) {
-            LIMIT_SIDE_LENGTH.toFloat() / min(sourceWidth, sourceHeight)
-        } else {
-            1f
-        }
+        var scale =
+            if (min(sourceWidth, sourceHeight) < LIMIT_SIDE_LENGTH) {
+                LIMIT_SIDE_LENGTH.toFloat() / min(sourceWidth, sourceHeight)
+            } else {
+                1f
+            }
         val scaledLargestSide = max(sourceWidth, sourceHeight) * scale
         if (scaledLargestSide > MAX_SIDE_LENGTH) {
             scale *= MAX_SIDE_LENGTH / scaledLargestSide
@@ -26,7 +27,7 @@ internal object OcrPreprocessor {
         return OcrDetectorSize(
             width = roundToMultiple(sourceWidth * scale),
             height = roundToMultiple(sourceHeight * scale),
-            scale = scale
+            scale = scale,
         )
     }
 

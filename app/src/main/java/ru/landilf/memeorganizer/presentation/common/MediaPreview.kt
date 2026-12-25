@@ -8,9 +8,9 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.util.LruCache
 import android.widget.ImageView
 import android.widget.VideoView
-import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -20,65 +20,66 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.ui.res.stringResource
-import ru.landilf.memeorganizer.R
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import java.io.File
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.Locale
+import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.core.media.playbackCopyFile
 import ru.landilf.memeorganizer.core.media.preparePlaybackCopy
-import kotlinx.coroutines.CancellationException
 
 private const val THUMBNAIL_SIZE_PX = 512
 
-private val thumbnails = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
-    override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
-}
+private val thumbnails =
+    object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
 private val thumbnailDecodeSemaphore = Semaphore(permits = 2)
 private val videoDurations = LruCache<String, Long>(1024)
 private val videoMetadataSemaphore = Semaphore(permits = 2)
@@ -86,18 +87,24 @@ private val videoMetadataSemaphore = Semaphore(permits = 2)
 private suspend fun loadVideoDuration(context: android.content.Context, uri: Uri): Long? =
     withContext(Dispatchers.IO) {
         val key = uri.toString()
-        videoDurations.get(key) ?: videoMetadataSemaphore.withPermit {
-            videoDurations.get(key) ?: runCatching {
-                val retriever = MediaMetadataRetriever()
-                try {
-                    retriever.setDataSource(context, uri)
-                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                        ?.toLongOrNull()?.takeIf { it > 0 }
-                } finally {
-                    retriever.release()
-                }
-            }.getOrNull()?.also { videoDurations.put(key, it) }
-        }
+        videoDurations.get(key)
+            ?: videoMetadataSemaphore.withPermit {
+                videoDurations.get(key)
+                    ?: runCatching {
+                            val retriever = MediaMetadataRetriever()
+                            try {
+                                retriever.setDataSource(context, uri)
+                                retriever
+                                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                                    ?.toLongOrNull()
+                                    ?.takeIf { it > 0 }
+                            } finally {
+                                retriever.release()
+                            }
+                        }
+                        .getOrNull()
+                        ?.also { videoDurations.put(key, it) }
+            }
     }
 
 private fun formatVideoDuration(durationMillis: Long): String {
@@ -109,8 +116,7 @@ private fun formatVideoDuration(durationMillis: Long): String {
     }
 }
 
-private fun thumbnailKey(uri: Uri, video: Boolean) =
-    if (video) "video:${uri}" else "image:${uri}"
+private fun thumbnailKey(uri: Uri, video: Boolean) = if (video) "video:${uri}" else "image:${uri}"
 
 private fun generatedThumbnailFile(uri: Uri): File? {
     if (uri.scheme != "file") return null
@@ -120,14 +126,13 @@ private fun generatedThumbnailFile(uri: Uri): File? {
     return File(filesDirectory, "thumbnails/${source.name}.webp")
 }
 
-private suspend fun loadThumbnail(
-    key: String,
-    decode: () -> Bitmap?
-): Bitmap? =
+private suspend fun loadThumbnail(key: String, decode: () -> Bitmap?): Bitmap? =
     withContext(Dispatchers.IO) {
-        thumbnails.get(key) ?: thumbnailDecodeSemaphore.withPermit {
-            thumbnails.get(key) ?: runCatching(decode).getOrNull()?.also { thumbnails.put(key, it) }
-        }
+        thumbnails.get(key)
+            ?: thumbnailDecodeSemaphore.withPermit {
+                thumbnails.get(key)
+                    ?: runCatching(decode).getOrNull()?.also { thumbnails.put(key, it) }
+            }
     }
 
 private suspend fun loadVideoFrame(context: android.content.Context, uri: Uri): Bitmap? {
@@ -136,12 +141,13 @@ private suspend fun loadVideoFrame(context: android.content.Context, uri: Uri): 
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
-            if (Build.VERSION.SDK_INT >= 27) retriever.getScaledFrameAtTime(
-                0,
-                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                THUMBNAIL_SIZE_PX,
-                THUMBNAIL_SIZE_PX
-            )
+            if (Build.VERSION.SDK_INT >= 27)
+                retriever.getScaledFrameAtTime(
+                    0,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    THUMBNAIL_SIZE_PX,
+                    THUMBNAIL_SIZE_PX,
+                )
             else retriever.getFrameAtTime(0)
         } finally {
             retriever.release()
@@ -153,15 +159,16 @@ private suspend fun loadImageThumbnail(context: android.content.Context, uri: Ur
     val key = thumbnailKey(uri, video = false)
     return loadThumbnail(key) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)
-            ?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
             null
         } else {
             var sample = 1
             while (
                 bounds.outWidth / sample > THUMBNAIL_SIZE_PX ||
-                bounds.outHeight / sample > THUMBNAIL_SIZE_PX
+                    bounds.outHeight / sample > THUMBNAIL_SIZE_PX
             ) {
                 sample *= 2
             }
@@ -169,7 +176,7 @@ private suspend fun loadImageThumbnail(context: android.content.Context, uri: Ur
                 BitmapFactory.decodeStream(
                     it,
                     null,
-                    BitmapFactory.Options().apply { inSampleSize = sample }
+                    BitmapFactory.Options().apply { inSampleSize = sample },
                 )
             }
         }
@@ -179,9 +186,9 @@ private suspend fun loadImageThumbnail(context: android.content.Context, uri: Ur
 private suspend fun loadOriginalImage(context: android.content.Context, uri: Uri): Bitmap? =
     withContext(Dispatchers.IO) {
         runCatching {
-            context.contentResolver.openInputStream(uri)
-                ?.use { BitmapFactory.decodeStream(it) }
-        }.getOrNull()
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            }
+            .getOrNull()
     }
 
 private suspend fun loadGeneratedThumbnail(file: File): Bitmap? =
@@ -194,61 +201,70 @@ fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
     val key = remember(uri, video) { thumbnailKey(uri, video) }
     val generatedFile = remember(uri) { generatedThumbnailFile(uri) }
     val generatedKey = generatedFile?.let { "thumbnail:${it.path}" }
-    val duration by produceState<Long?>(
-        initialValue = if (video) videoDurations.get(uri.toString()) else null,
-        key1 = uri,
-        key2 = video
-    ) {
-        value = if (video) loadVideoDuration(context, uri) else null
-    }
-    val bitmap by produceState<Bitmap?>(
-        initialValue = generatedKey?.let(thumbnails::get) ?: thumbnails.get(key),
-        key1 = key,
-        key2 = generatedKey
-    ) {
-        if (generatedFile != null) {
-            repeat(50) {
-                if (generatedFile.isFile) {
-                    value = loadGeneratedThumbnail(generatedFile)
-                    return@produceState
+    val duration by
+        produceState<Long?>(
+            initialValue = if (video) videoDurations.get(uri.toString()) else null,
+            key1 = uri,
+            key2 = video,
+        ) {
+            value = if (video) loadVideoDuration(context, uri) else null
+        }
+    val bitmap by
+        produceState<Bitmap?>(
+            initialValue = generatedKey?.let(thumbnails::get) ?: thumbnails.get(key),
+            key1 = key,
+            key2 = generatedKey,
+        ) {
+            if (generatedFile != null) {
+                repeat(50) {
+                    if (generatedFile.isFile) {
+                        value = loadGeneratedThumbnail(generatedFile)
+                        return@produceState
+                    }
+                    delay(100)
                 }
-                delay(100)
             }
+            value =
+                thumbnails.get(key)
+                    ?: if (video) {
+                        loadVideoFrame(context, uri)
+                    } else {
+                        loadImageThumbnail(context, uri)
+                    }
         }
-        value = thumbnails.get(key) ?: if (video) {
-            loadVideoFrame(context, uri)
-        } else {
-            loadImageThumbnail(context, uri)
-        }
-    }
     Box(
         modifier.background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         val image = bitmap
-        if (image != null) Image(
-            image.asImageBitmap(),
-            null,
-            Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
-        else if (generatedFile == null) Icon(
-            Icons.Default.BrokenImage,
-            contentDescription = stringResource(R.string.media_preview_unavailable)
-        )
-        if (video) Icon(
-            Icons.Default.PlayCircle,
-            contentDescription = stringResource(R.string.media_video_description),
-            tint = androidx.compose.ui.graphics.Color.White
-        )
+        if (image != null)
+            Image(
+                image.asImageBitmap(),
+                null,
+                Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        else if (generatedFile == null)
+            Icon(
+                Icons.Default.BrokenImage,
+                contentDescription = stringResource(R.string.media_preview_unavailable),
+            )
+        if (video)
+            Icon(
+                Icons.Default.PlayCircle,
+                contentDescription = stringResource(R.string.media_video_description),
+                tint = androidx.compose.ui.graphics.Color.White,
+            )
         if (video && duration != null) {
             Text(
                 text = formatVideoDuration(requireNotNull(duration)),
-                modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
-                    .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                modifier =
+                    Modifier.align(Alignment.BottomStart)
+                        .padding(4.dp)
+                        .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
                 color = Color.White,
-                style = MaterialTheme.typography.labelSmall
+                style = MaterialTheme.typography.labelSmall,
             )
         }
     }
@@ -263,27 +279,37 @@ fun FullMedia(
     controlsVisible: Boolean = true,
     interactionVersion: Long = 0,
     autoHideEnabled: Boolean = true,
-    onToggleControls: () -> Unit = {}
+    onToggleControls: () -> Unit = {},
 ) {
     if (mimeType?.startsWith("video/") == true) {
-        VideoPreview(uri, mimeType, modifier, active, controlsVisible, interactionVersion, autoHideEnabled, onToggleControls)
+        VideoPreview(
+            uri,
+            mimeType,
+            modifier,
+            active,
+            controlsVisible,
+            interactionVersion,
+            autoHideEnabled,
+            onToggleControls,
+        )
     } else if (Build.VERSION.SDK_INT >= 28) {
         val context = LocalContext.current
-        val drawable by produceState<android.graphics.drawable.Drawable?>(null, uri) {
-            value = withContext(Dispatchers.IO) {
-                runCatching {
-                    ImageDecoder.decodeDrawable(
-                        ImageDecoder.createSource(
-                            context.contentResolver,
-                            uri
-                        )
-                    )
-                }.getOrNull()
+        val drawable by
+            produceState<android.graphics.drawable.Drawable?>(null, uri) {
+                value =
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                                ImageDecoder.decodeDrawable(
+                                    ImageDecoder.createSource(context.contentResolver, uri)
+                                )
+                            }
+                            .getOrNull()
+                    }
             }
-        }
         ZoomableMedia(
             uri,
-            modifier.pointerInput(uri) { detectTapGestures(onTap = { onToggleControls() }) }) { transform ->
+            modifier.pointerInput(uri) { detectTapGestures(onTap = { onToggleControls() }) },
+        ) { transform ->
             AndroidView(
                 modifier = Modifier.fillMaxSize().then(transform),
                 factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
@@ -291,22 +317,25 @@ fun FullMedia(
                     it.setImageDrawable(drawable)
                     (drawable as? AnimatedImageDrawable)?.start()
                 },
-                onRelease = { (it.drawable as? AnimatedImageDrawable)?.stop() })
+                onRelease = { (it.drawable as? AnimatedImageDrawable)?.stop() },
+            )
         }
     } else {
         val context = LocalContext.current
-        val bitmap by produceState<Bitmap?>(initialValue = null, uri) {
-            value = loadOriginalImage(context, uri)
-        }
+        val bitmap by
+            produceState<Bitmap?>(initialValue = null, uri) {
+                value = loadOriginalImage(context, uri)
+            }
         ZoomableMedia(
             uri,
-            modifier.pointerInput(uri) { detectTapGestures(onTap = { onToggleControls() }) }) { transform ->
+            modifier.pointerInput(uri) { detectTapGestures(onTap = { onToggleControls() }) },
+        ) { transform ->
             bitmap?.let {
                 Image(
                     bitmap = it.asImageBitmap(),
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize().then(transform),
-                    contentScale = ContentScale.Fit
+                    contentScale = ContentScale.Fit,
                 )
             }
         }
@@ -322,20 +351,27 @@ private fun ZoomableMedia(uri: Uri, modifier: Modifier, content: @Composable (Mo
         scale = (scale * zoom).coerceIn(1f, 5f)
         val maxX = size.width * (scale - 1f) / 2f
         val maxY = size.height * (scale - 1f) / 2f
-        offset = Offset(
-            (offset.x + pan.x).coerceIn(-maxX, maxX),
-            (offset.y + pan.y).coerceIn(-maxY, maxY)
-        )
+        offset =
+            Offset(
+                (offset.x + pan.x).coerceIn(-maxX, maxX),
+                (offset.y + pan.y).coerceIn(-maxY, maxY),
+            )
     }
     Box(
-        modifier.onSizeChanged { size = it }
+        modifier
+            .onSizeChanged { size = it }
             .transformable(state = transformState, canPan = { scale > 1f }),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
-        content(Modifier.graphicsLayer {
-            scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y; clip =
-            true
-        })
+        content(
+            Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = offset.x
+                translationY = offset.y
+                clip = true
+            }
+        )
     }
 }
 
@@ -349,14 +385,18 @@ private fun VideoPreview(
     controlsVisible: Boolean,
     interactionVersion: Long,
     autoHideEnabled: Boolean,
-    onToggleControls: () -> Unit
+    onToggleControls: () -> Unit,
 ) {
     val context = LocalContext.current
-    val sourceFile = remember(uri) {
-        uri.path?.let(::File)?.takeIf { uri.scheme == "file" && it.parentFile == File(context.filesDir, "memes") }
-    }
+    val sourceFile =
+        remember(uri) {
+            uri.path?.let(::File)?.takeIf {
+                uri.scheme == "file" && it.parentFile == File(context.filesDir, "memes")
+            }
+        }
     var playbackUri by remember(uri) { mutableStateOf(uri) }
-    var preparingPlayback by remember(uri) { mutableStateOf(sourceFile != null && mimeType.equals("video/mp4", true)) }
+    var preparingPlayback by
+        remember(uri) { mutableStateOf(sourceFile != null && mimeType.equals("video/mp4", true)) }
     var started by remember(uri) { mutableStateOf(false) }
     var playing by remember(uri) { mutableStateOf(false) }
     var position by remember(uri) { mutableStateOf(0) }
@@ -413,10 +453,14 @@ private fun VideoPreview(
 
     LaunchedEffect(uri, active) {
         if (!active) {
-            started = false; playing = false
-            scrubbing = false; seekInFlight = false; queuedSeek = null
+            started = false
+            playing = false
+            scrubbing = false
+            seekInFlight = false
+            queuedSeek = null
             seekAvailable = true
-            position = 0; duration = 0
+            position = 0
+            duration = 0
         }
     }
     LaunchedEffect(started, playing) {
@@ -427,130 +471,173 @@ private fun VideoPreview(
             delay(250)
         }
     }
-    LaunchedEffect(uri, active, started, playing, controlsVisible, scrubbing, sliderPressed, sliderDragged, lastInteraction, interactionVersion, autoHideEnabled) {
-        if (active && started && playing && controlsVisible && autoHideEnabled && !scrubbing && !sliderPressed && !sliderDragged) {
+    LaunchedEffect(
+        uri,
+        active,
+        started,
+        playing,
+        controlsVisible,
+        scrubbing,
+        sliderPressed,
+        sliderDragged,
+        lastInteraction,
+        interactionVersion,
+        autoHideEnabled,
+    ) {
+        if (
+            active &&
+                started &&
+                playing &&
+                controlsVisible &&
+                autoHideEnabled &&
+                !scrubbing &&
+                !sliderPressed &&
+                !sliderDragged
+        ) {
             delay(2_000)
             onToggleControls()
         }
     }
     Box(
         modifier.background(androidx.compose.ui.graphics.Color.Black),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
-        ZoomableMedia(uri, Modifier.fillMaxSize().pointerInput(uri, started, active, duration) {
-            detectTapGestures(
-                onTap = {
-                    lastInteraction++
-                    if (!started && active) started = true else onToggleControls()
-                },
-                onDoubleTap = { point ->
-                    if (started && active && duration > 0 && seekAvailable) {
+        ZoomableMedia(
+            uri,
+            Modifier.fillMaxSize().pointerInput(uri, started, active, duration) {
+                detectTapGestures(
+                    onTap = {
                         lastInteraction++
-                        val current = if (seekInFlight || scrubbing) position else playerView?.currentPosition ?: position
-                        val target =
-                            (current + if (point.x < size.width / 2f) -5000 else 5000).coerceIn(
-                                0,
-                                duration
-                            )
-                        seekTo(target)
-                    }
-                }
-            )
-        }) { transform ->
+                        if (!started && active) started = true else onToggleControls()
+                    },
+                    onDoubleTap = { point ->
+                        if (started && active && duration > 0 && seekAvailable) {
+                            lastInteraction++
+                            val current =
+                                if (seekInFlight || scrubbing) position
+                                else playerView?.currentPosition ?: position
+                            val target =
+                                (current + if (point.x < size.width / 2f) -5000 else 5000).coerceIn(
+                                    0,
+                                    duration,
+                                )
+                            seekTo(target)
+                        }
+                    },
+                )
+            },
+        ) { transform ->
             if (started && active && !preparingPlayback) {
-                AndroidView(modifier = Modifier.fillMaxSize().then(transform), factory = {
-                    VideoView(it).apply {
-                        playerView = this
-                        setOnPreparedListener { preparedPlayer ->
-                            mediaPlayer = preparedPlayer
-                            seekAvailable = true
-                            duration = preparedPlayer.duration.coerceAtLeast(0)
-                            preparedPlayer.setOnSeekCompleteListener {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize().then(transform),
+                    factory = {
+                        VideoView(it).apply {
+                            playerView = this
+                            setOnPreparedListener { preparedPlayer ->
+                                mediaPlayer = preparedPlayer
+                                seekAvailable = true
+                                duration = preparedPlayer.duration.coerceAtLeast(0)
+                                preparedPlayer.setOnSeekCompleteListener {
+                                    if (playerView === this) {
+                                        val next = queuedSeek
+                                        queuedSeek = null
+                                        seekInFlight = false
+                                        if (next != null) seekTo(next)
+                                    }
+                                }
+                                start()
+                                playing = true
+                            }
+                            setOnCompletionListener {
                                 if (playerView === this) {
-                                    val next = queuedSeek
-                                    queuedSeek = null
-                                    seekInFlight = false
-                                    if (next != null) seekTo(next)
+                                    playing = false
+                                    if (!scrubbing && !seekInFlight) position = duration
+                                    if (!currentControlsVisible) currentToggleControls()
                                 }
                             }
-                            start()
-                            playing = true
+                            setVideoURI(playbackUri)
                         }
-                        setOnCompletionListener {
-                            if (playerView === this) {
-                                playing = false
-                                if (!scrubbing && !seekInFlight) position = duration
-                                if (!currentControlsVisible) currentToggleControls()
-                            }
+                    },
+                    onRelease = {
+                        it.stopPlayback()
+                        if (playerView === it) {
+                            playerView = null
+                            mediaPlayer = null
+                            seekInFlight = false
+                            queuedSeek = null
+                            scrubbing = false
                         }
-                        setVideoURI(playbackUri)
-                    }
-                }, onRelease = {
-                    it.stopPlayback()
-                    if (playerView === it) {
-                        playerView = null
-                        mediaPlayer = null
-                        seekInFlight = false
-                        queuedSeek = null
-                        scrubbing = false
-                    }
-                })
+                    },
+                )
             } else {
                 frame?.let {
                     Image(
                         it.asImageBitmap(),
                         null,
                         Modifier.fillMaxSize().then(transform),
-                        contentScale = ContentScale.Fit
+                        contentScale = ContentScale.Fit,
                     )
                 }
             }
         }
         if ((controlsVisible || !started) && active) {
-            IconButton(onClick = {
-                lastInteraction++
-                if (!started) started = true
-                else playerView?.let {
-                    if (it.isPlaying) {
-                        it.pause(); playing = false
-                    } else {
-                        it.start(); playing = true
-                    }
-                }
-            }, modifier = Modifier.align(Alignment.Center)) {
+            IconButton(
+                onClick = {
+                    lastInteraction++
+                    if (!started) started = true
+                    else
+                        playerView?.let {
+                            if (it.isPlaying) {
+                                it.pause()
+                                playing = false
+                            } else {
+                                it.start()
+                                playing = true
+                            }
+                        }
+                },
+                modifier = Modifier.align(Alignment.Center),
+            ) {
                 Icon(
                     if (playing) Icons.Default.Pause else Icons.Default.PlayCircle,
-                    if (playing) stringResource(R.string.video_pause) else stringResource(R.string.video_play),
+                    if (playing) stringResource(R.string.video_pause)
+                    else stringResource(R.string.video_play),
                     tint = androidx.compose.ui.graphics.Color.White,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
         if (started && active && controlsVisible) {
-            val sliderColors = SliderDefaults.colors(
-                activeTrackColor = MaterialTheme.colorScheme.primary,
-                inactiveTrackColor = MaterialTheme.colorScheme.inversePrimary,
-                disabledActiveTrackColor = MaterialTheme.colorScheme.primary,
-                disabledInactiveTrackColor = MaterialTheme.colorScheme.inversePrimary
-            )
+            val sliderColors =
+                SliderDefaults.colors(
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.inversePrimary,
+                    disabledActiveTrackColor = MaterialTheme.colorScheme.primary,
+                    disabledInactiveTrackColor = MaterialTheme.colorScheme.inversePrimary,
+                )
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp).fillMaxWidth()
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = 80.dp)
+                    .fillMaxWidth()
                     .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f))
-                    .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Slider(
-                    value = if (duration > 0) (position.toFloat() / duration).coerceIn(
-                        0f,
-                        1f
-                    ) else 0f, onValueChange = {
+                    value =
+                        if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                    onValueChange = {
                         lastInteraction++
                         scrubbing = true
                         position = (it * duration).toInt()
-                    }, onValueChangeFinished = {
+                    },
+                    onValueChangeFinished = {
                         lastInteraction++
                         scrubbing = false
                         seekTo(position)
-                    }, modifier = Modifier.weight(1f), enabled = duration > 0 && seekAvailable,
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = duration > 0 && seekAvailable,
                     interactionSource = sliderInteractions,
                     thumb = {
                         Box(
@@ -564,16 +651,13 @@ private fun VideoPreview(
                             modifier = Modifier.height(10.dp),
                             enabled = duration > 0 && seekAvailable,
                             colors = sliderColors,
-                            thumbTrackGapSize = 0.dp
+                            thumbTrackGapSize = 0.dp,
                         )
-                    }
+                    },
                 )
                 Text(
-                    stringResource(
-                        R.string.video_position,
-                        position / 60000,
-                        position / 1000 % 60
-                    ), color = androidx.compose.ui.graphics.Color.White
+                    stringResource(R.string.video_position, position / 60000, position / 1000 % 60),
+                    color = androidx.compose.ui.graphics.Color.White,
                 )
             }
         }

@@ -2,18 +2,14 @@ package ru.landilf.memeorganizer.domain.model.ml
 
 enum class ExtractedTextSource(val storageValue: String) {
     Ocr("ocr"),
-    Asr("asr")
+    Asr("asr"),
 }
 
 /**
  * Platform-neutral OCR input. Bitmap decoding and colour conversion belong to the data layer.
  * Pixels are packed BGR bytes in row-major order.
  */
-data class OcrImage(
-    val width: Int,
-    val height: Int,
-    val bgrPixels: ByteArray
-) {
+data class OcrImage(val width: Int, val height: Int, val bgrPixels: ByteArray) {
     init {
         require(width > 0 && height > 0)
         require(bgrPixels.size.toLong() == width.toLong() * height * CHANNEL_COUNT) {
@@ -33,7 +29,7 @@ data class OcrTextBlock(
     val top: Float,
     val right: Float,
     val bottom: Float,
-    val confidence: Float
+    val confidence: Float,
 ) {
     init {
         require(text.isNotBlank())
@@ -44,8 +40,8 @@ data class OcrTextBlock(
 }
 
 /**
- * Isolates OCR implementation details from indexing. Instances are worker-scoped and must be
- * closed after a batch so detector and recognizer sessions do not remain in memory.
+ * Isolates OCR implementation details from indexing. Instances are worker-scoped and must be closed
+ * after a batch so detector and recognizer sessions do not remain in memory.
  */
 interface OcrEngine : AutoCloseable {
     suspend fun recognize(image: OcrImage): List<OcrTextBlock>

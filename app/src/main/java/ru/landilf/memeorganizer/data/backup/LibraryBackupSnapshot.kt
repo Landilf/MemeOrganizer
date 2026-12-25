@@ -1,26 +1,30 @@
 package ru.landilf.memeorganizer.data.backup
 
-import org.json.JSONArray
-import org.json.JSONObject
-import ru.landilf.memeorganizer.domain.model.album.AlbumNameRules
-import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
-import ru.landilf.memeorganizer.domain.model.meme.MemeTextRules
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import org.json.JSONArray
+import org.json.JSONObject
+import ru.landilf.memeorganizer.domain.model.album.AlbumNameRules
+import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
+import ru.landilf.memeorganizer.domain.model.meme.MemeTextRules
 
 private const val FORMAT = "meme-organizer-library-backup"
 private const val FORMAT_VERSION = 1
 internal const val MANIFEST_ENTRY = "manifest.json"
 private val HASH_REGEX = Regex("[0-9a-f]{64}")
 private val FILE_NAME_REGEX = Regex("[A-Za-z0-9-]{1,64}")
+
 internal fun mediaEntryName(contentHash: String): String = "media/$contentHash"
 
 internal fun stageBackup(zip: ZipFile, candidateDirectory: File): LibraryBackupSnapshot {
     val backup = readSnapshot(zip)
-    val snapshot = backup.copy(memes = backup.memes.map { it.copy(storedFileName = UUID.randomUUID().toString()) })
+    val snapshot =
+        backup.copy(
+            memes = backup.memes.map { it.copy(storedFileName = UUID.randomUUID().toString()) }
+        )
     extractMedia(zip, snapshot, candidateDirectory)
     return snapshot
 }
@@ -30,9 +34,8 @@ private fun readSnapshot(zip: ZipFile): LibraryBackupSnapshot {
         val enumeration = zip.entries()
         while (enumeration.hasMoreElements()) add(enumeration.nextElement())
     }
-    val manifest = entries.singleOrNull { it.name == MANIFEST_ENTRY } ?: error(
-        "Backup manifest is missing"
-    )
+    val manifest =
+        entries.singleOrNull { it.name == MANIFEST_ENTRY } ?: error("Backup manifest is missing")
     require(!manifest.isDirectory) { "Backup manifest is invalid" }
     val root = zip.getInputStream(manifest).bufferedReader().use { JSONObject(it.readText()) }
     return LibraryBackupSnapshot.fromJson(root).also { snapshot ->
@@ -40,16 +43,17 @@ private fun readSnapshot(zip: ZipFile): LibraryBackupSnapshot {
     }
 }
 
-internal fun LibraryBackupSnapshot.toJson(): JSONObject = JSONObject()
-    .put("format", FORMAT)
-    .put("version", FORMAT_VERSION)
-    .put("created_at_ms", System.currentTimeMillis())
-    .put("memes", JSONArray(memes.map(BackupMeme::toJson)))
-    .put("albums", JSONArray(albums.map(BackupAlbum::toJson)))
+internal fun LibraryBackupSnapshot.toJson(): JSONObject =
+    JSONObject()
+        .put("format", FORMAT)
+        .put("version", FORMAT_VERSION)
+        .put("created_at_ms", System.currentTimeMillis())
+        .put("memes", JSONArray(memes.map(BackupMeme::toJson)))
+        .put("albums", JSONArray(albums.map(BackupAlbum::toJson)))
 
 internal data class LibraryBackupSnapshot(
     val memes: List<BackupMeme>,
-    val albums: List<BackupAlbum>
+    val albums: List<BackupAlbum>,
 ) {
     fun validate(entryNames: Set<String>) {
         require(memes.map(BackupMeme::contentHash).distinct().size == memes.size) {
@@ -88,7 +92,7 @@ internal data class LibraryBackupSnapshot(
             require(root.getInt("version") == FORMAT_VERSION) { "Unsupported backup version" }
             return LibraryBackupSnapshot(
                 memes = root.getJSONArray("memes").jsonObjects().map(BackupMeme::fromJson),
-                albums = root.getJSONArray("albums").jsonObjects().map(BackupAlbum::fromJson)
+                albums = root.getJSONArray("albums").jsonObjects().map(BackupAlbum::fromJson),
             )
         }
     }
@@ -105,77 +109,76 @@ internal data class BackupMeme(
     val isFavorite: Boolean,
     val lastUsedAtMillis: Long?,
     val usageCount: Long,
-    val storedFileName: String
+    val storedFileName: String,
 ) {
-    fun toJson(): JSONObject = JSONObject()
-        .put("content_hash", contentHash)
-        .put("file_name", fileName)
-        .put("media_type", mediaType)
-        .put("mime_type", mimeType)
-        .put("added_at_ms", addedAtMillis)
-        .put("description", description)
-        .put("tags", JSONArray(tags))
-        .put("is_favorite", isFavorite)
-        .put("last_used_at_ms", lastUsedAtMillis ?: JSONObject.NULL)
-        .put("usage_count", usageCount)
-        .put("stored_file_name", storedFileName)
+    fun toJson(): JSONObject =
+        JSONObject()
+            .put("content_hash", contentHash)
+            .put("file_name", fileName)
+            .put("media_type", mediaType)
+            .put("mime_type", mimeType)
+            .put("added_at_ms", addedAtMillis)
+            .put("description", description)
+            .put("tags", JSONArray(tags))
+            .put("is_favorite", isFavorite)
+            .put("last_used_at_ms", lastUsedAtMillis ?: JSONObject.NULL)
+            .put("usage_count", usageCount)
+            .put("stored_file_name", storedFileName)
 
     companion object {
-        fun fromJson(json: JSONObject): BackupMeme = BackupMeme(
-            contentHash = json.getString("content_hash"),
-            fileName = json.getString("file_name"),
-            mediaType = json.getString("media_type"),
-            mimeType = json.getString("mime_type"),
-            addedAtMillis = json.getLong("added_at_ms"),
-            description = json.getString("description"),
-            tags = json.getJSONArray("tags").stringValues(),
-            isFavorite = json.getBoolean("is_favorite"),
-            lastUsedAtMillis = json.optLongOrNull("last_used_at_ms"),
-            usageCount = json.getLong("usage_count"),
-            storedFileName = json.getString("stored_file_name")
-        )
+        fun fromJson(json: JSONObject): BackupMeme =
+            BackupMeme(
+                contentHash = json.getString("content_hash"),
+                fileName = json.getString("file_name"),
+                mediaType = json.getString("media_type"),
+                mimeType = json.getString("mime_type"),
+                addedAtMillis = json.getLong("added_at_ms"),
+                description = json.getString("description"),
+                tags = json.getJSONArray("tags").stringValues(),
+                isFavorite = json.getBoolean("is_favorite"),
+                lastUsedAtMillis = json.optLongOrNull("last_used_at_ms"),
+                usageCount = json.getLong("usage_count"),
+                storedFileName = json.getString("stored_file_name"),
+            )
     }
 }
 
 internal data class BackupAlbum(
     val name: String,
     val createdAtMillis: Long,
-    val memeHashes: List<String>
+    val memeHashes: List<String>,
 ) {
-    fun toJson(): JSONObject = JSONObject()
-        .put("name", name)
-        .put("created_at_ms", createdAtMillis)
-        .put("meme_hashes", JSONArray(memeHashes))
+    fun toJson(): JSONObject =
+        JSONObject()
+            .put("name", name)
+            .put("created_at_ms", createdAtMillis)
+            .put("meme_hashes", JSONArray(memeHashes))
 
     companion object {
-        fun fromJson(json: JSONObject): BackupAlbum = BackupAlbum(
-            name = json.getString("name"),
-            createdAtMillis = json.getLong("created_at_ms"),
-            memeHashes = json.getJSONArray("meme_hashes").stringValues()
-        )
+        fun fromJson(json: JSONObject): BackupAlbum =
+            BackupAlbum(
+                name = json.getString("name"),
+                createdAtMillis = json.getLong("created_at_ms"),
+                memeHashes = json.getJSONArray("meme_hashes").stringValues(),
+            )
     }
 }
 
 private fun JSONArray.jsonObjects(): List<JSONObject> =
     List(length()) { index -> getJSONObject(index) }
 
-private fun JSONArray.stringValues(): List<String> =
-    List(length()) { index -> getString(index) }
+private fun JSONArray.stringValues(): List<String> = List(length()) { index -> getString(index) }
 
-private fun JSONObject.optLongOrNull(key: String): Long? =
-    if (isNull(key)) null else getLong(key)
+private fun JSONObject.optLongOrNull(key: String): Long? = if (isNull(key)) null else getLong(key)
 
-private fun extractMedia(
-    zip: ZipFile,
-    snapshot: LibraryBackupSnapshot,
-    candidateDirectory: File
-) {
+private fun extractMedia(zip: ZipFile, snapshot: LibraryBackupSnapshot, candidateDirectory: File) {
     check(candidateDirectory.mkdirs() || candidateDirectory.isDirectory) {
         "Cannot prepare media directory"
     }
     snapshot.memes.forEach { meme ->
-        val entry = zip.getEntry(mediaEntryName(meme.contentHash))
-            ?: error("Media entry is missing: ${meme.contentHash}")
+        val entry =
+            zip.getEntry(mediaEntryName(meme.contentHash))
+                ?: error("Media entry is missing: ${meme.contentHash}")
         val target = File(candidateDirectory, meme.storedFileName)
         zip.getInputStream(entry).use { input ->
             target.outputStream().buffered().use { output -> input.copyTo(output) }
@@ -184,13 +187,14 @@ private fun extractMedia(
     }
 }
 
-private fun File.sha256(): String = inputStream().buffered().use { input ->
-    val digest = MessageDigest.getInstance("SHA-256")
-    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-    while (true) {
-        val count = input.read(buffer)
-        if (count < 0) break
-        digest.update(buffer, 0, count)
+private fun File.sha256(): String =
+    inputStream().buffered().use { input ->
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
     }
-    digest.digest().joinToString("") { "%02x".format(it) }
-}

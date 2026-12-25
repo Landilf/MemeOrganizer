@@ -23,16 +23,29 @@ class AlbumRepositoryIntegrationTest {
 
     @Before
     fun setUp() {
-        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AppDatabase::class.java).build()
+        db =
+            Room.inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext<Context>(),
+                    AppDatabase::class.java,
+                )
+                .build()
         repository = AlbumRepositoryImpl(db.albumDao(), AlbumStorageMapper(), MemeStorageMapper())
     }
 
     @After fun tearDown() = db.close()
 
-    private suspend fun meme(name: String, added: Long): Long = db.memeDao().insert(
-        MemeEntity(fileName = "$name.png", mediaType = "Image", mimeType = "image/png",
-            addedAtMillis = added, contentHash = name, storedFileName = name)
-    )
+    private suspend fun meme(name: String, added: Long): Long =
+        db.memeDao()
+            .insert(
+                MemeEntity(
+                    fileName = "$name.png",
+                    mediaType = "Image",
+                    mimeType = "image/png",
+                    addedAtMillis = added,
+                    contentHash = name,
+                    storedFileName = name,
+                )
+            )
 
     @Test
     fun duplicateNamesAreRejectedAfterNormalization() = runBlocking {

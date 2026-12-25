@@ -12,6 +12,6 @@ fun AppSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mo
         checked = checked,
         onCheckedChange = onCheckedChange,
         modifier = modifier,
-        colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.inversePrimary)
+        colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.inversePrimary),
     )
 }

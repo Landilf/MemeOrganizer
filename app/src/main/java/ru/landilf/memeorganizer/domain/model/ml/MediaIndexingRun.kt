@@ -10,11 +10,17 @@ data class MediaIndexingRun(
     val finishedAtMillis: Long?,
     val cancelledAtMillis: Long? = null,
     val pausedAtMillis: Long? = null,
-    val totalPausedDurationMillis: Long = 0
+    val totalPausedDurationMillis: Long = 0,
 ) {
-    val processedCount: Int get() = completedCount + failedCount
-    val isActive: Boolean get() = finishedAtMillis == null
-    val isCancelled: Boolean get() = cancelledAtMillis != null
+    val processedCount: Int
+        get() = completedCount + failedCount
+
+    val isActive: Boolean
+        get() = finishedAtMillis == null
+
+    val isCancelled: Boolean
+        get() = cancelledAtMillis != null
+
     val averageItemDurationMillis: Long?
         get() = totalDurationMillis.takeIf { processedCount > 0 }?.div(processedCount)
 
@@ -33,28 +39,43 @@ data class MediaIndexingProgress(
     val startedAtMillis: Long,
     val totalDurationMillis: Long,
     val pausedAtMillis: Long? = null,
-    val totalPausedDurationMillis: Long = 0
+    val totalPausedDurationMillis: Long = 0,
 ) {
-    val processedCount: Int get() = completedCount + failedCount
-    val remainingCount: Int get() = (totalCount - processedCount).coerceAtLeast(0)
-    val fraction: Float get() = if (totalCount == 0) 0f else processedCount.toFloat() / totalCount
+    val processedCount: Int
+        get() = completedCount + failedCount
+
+    val remainingCount: Int
+        get() = (totalCount - processedCount).coerceAtLeast(0)
+
+    val fraction: Float
+        get() = if (totalCount == 0) 0f else processedCount.toFloat() / totalCount
+
     val averageItemDurationMillis: Long?
         get() = totalDurationMillis.takeIf { processedCount > 0 }?.div(processedCount)
-    val isPaused: Boolean get() = pausedAtMillis != null
+
+    val isPaused: Boolean
+        get() = pausedAtMillis != null
 
     fun estimatedRemainingMillis(nowMillis: Long, activeStartedAtMillis: List<Long>): Long? {
         if (remainingCount == 0) return 0
         val average = averageItemDurationMillis?.takeIf { it > 0 } ?: return null
-        val slots = activeStartedAtMillis.sorted().take(remainingCount).map { startedAt ->
-            val elapsed = (nowMillis - startedAt).coerceAtLeast(0)
-            // A slow file can exceed the mean; keep a conservative nonzero estimate for it.
-            (average - elapsed).coerceAtLeast((average / 4).coerceAtLeast(1))
-        }.toMutableList()
+        val slots =
+            activeStartedAtMillis
+                .sorted()
+                .take(remainingCount)
+                .map { startedAt ->
+                    val elapsed = (nowMillis - startedAt).coerceAtLeast(0)
+                    // A slow file can exceed the mean; keep a conservative nonzero estimate for it.
+                    (average - elapsed).coerceAtLeast((average / 4).coerceAtLeast(1))
+                }
+                .toMutableList()
         // Between workers the exact concurrency is unknown, so assume one available slot.
         if (slots.isEmpty()) slots.add(average)
         repeat(remainingCount - slots.size) {
             val next = slots.indices.minBy { slots[it] }
-            slots[next] = if (slots[next] > Long.MAX_VALUE - average) Long.MAX_VALUE else slots[next] + average
+            slots[next] =
+                if (slots[next] > Long.MAX_VALUE - average) Long.MAX_VALUE
+                else slots[next] + average
         }
         return slots.maxOrNull()
     }
@@ -75,7 +96,7 @@ data class MediaIndexingProgress(
                 startedAtMillis = runs.minOf(MediaIndexingRun::startedAtMillis),
                 totalDurationMillis = runs.sumOf(MediaIndexingRun::totalDurationMillis),
                 pausedAtMillis = runs.mapNotNull(MediaIndexingRun::pausedAtMillis).minOrNull(),
-                totalPausedDurationMillis = runs.maxOf(MediaIndexingRun::totalPausedDurationMillis)
+                totalPausedDurationMillis = runs.maxOf(MediaIndexingRun::totalPausedDurationMillis),
             )
         }
     }

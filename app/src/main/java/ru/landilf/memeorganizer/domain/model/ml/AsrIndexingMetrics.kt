@@ -10,5 +10,5 @@ data class AsrIndexingMetrics(
     var textChunkCount: Int = 0,
     var textCharacterCount: Int = 0,
     var totalMs: Long? = null,
-    var modelOpenMs: Long? = null
+    var modelOpenMs: Long? = null,
 )

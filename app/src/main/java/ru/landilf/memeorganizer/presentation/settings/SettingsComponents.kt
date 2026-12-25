@@ -1,16 +1,16 @@
 package ru.landilf.memeorganizer.presentation.settings
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -55,44 +55,49 @@ fun <T> SettingsRadioGroup(
     onSelect: (T) -> Unit,
     label: @Composable (T) -> String,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
 ) {
     Column(
         modifier = modifier.selectableGroup().padding(top = AppSpacing.caption),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.element)
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.element),
     ) {
         options.forEach { option ->
             Row(
-                modifier = Modifier.fillMaxWidth().selectable(
-                    selected = selected == option,
-                    enabled = enabled,
-                    role = Role.RadioButton,
-                    onClick = { onSelect(option) }
-                ),
-                verticalAlignment = Alignment.CenterVertically
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .selectable(
+                            selected = selected == option,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(option) },
+                        ),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Box(
-                        Modifier.size(20.dp).background(
-                            color = MaterialTheme.colorScheme.inversePrimary.copy(
-                                alpha = if (enabled) 1f else 0.38f
-                            ),
-                            shape = CircleShape
-                        )
+                        Modifier.size(20.dp)
+                            .background(
+                                color =
+                                    MaterialTheme.colorScheme.inversePrimary.copy(
+                                        alpha = if (enabled) 1f else 0.38f
+                                    ),
+                                shape = CircleShape,
+                            )
                     )
                     RadioButton(
                         selected = selected == option,
                         onClick = null,
                         enabled = enabled,
-                        colors = RadioButtonDefaults.colors(unselectedColor = RadioOutline)
+                        colors = RadioButtonDefaults.colors(unselectedColor = RadioOutline),
                     )
                 }
                 Text(
                     text = label(option),
                     modifier = Modifier.padding(start = AppSpacing.element),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (enabled) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    color =
+                        if (enabled) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                 )
             }
         }

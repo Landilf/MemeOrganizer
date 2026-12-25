@@ -7,30 +7,31 @@ import org.junit.Test
 class MediaIndexingProgressTest {
     @Test
     fun aggregatesActiveRunsAndEstimatesRemainingTime() {
-        val progress = requireNotNull(
-            MediaIndexingProgress.from(
-                listOf(
-                    MediaIndexingRun(
-                        id = 1,
-                        startedAtMillis = 100,
-                        totalCount = 4,
-                        completedCount = 1,
-                        failedCount = 0,
-                        totalDurationMillis = 1_000,
-                        finishedAtMillis = null
-                    ),
-                    MediaIndexingRun(
-                        id = 2,
-                        startedAtMillis = 200,
-                        totalCount = 2,
-                        completedCount = 0,
-                        failedCount = 1,
-                        totalDurationMillis = 3_000,
-                        finishedAtMillis = null
+        val progress =
+            requireNotNull(
+                MediaIndexingProgress.from(
+                    listOf(
+                        MediaIndexingRun(
+                            id = 1,
+                            startedAtMillis = 100,
+                            totalCount = 4,
+                            completedCount = 1,
+                            failedCount = 0,
+                            totalDurationMillis = 1_000,
+                            finishedAtMillis = null,
+                        ),
+                        MediaIndexingRun(
+                            id = 2,
+                            startedAtMillis = 200,
+                            totalCount = 2,
+                            completedCount = 0,
+                            failedCount = 1,
+                            totalDurationMillis = 3_000,
+                            finishedAtMillis = null,
+                        ),
                     )
                 )
             )
-        )
 
         assertEquals(6, progress.totalCount)
         assertEquals(2, progress.processedCount)
@@ -65,17 +66,18 @@ class MediaIndexingProgressTest {
 
     @Test
     fun excludesPausedTimeFromElapsedDuration() {
-        val run = MediaIndexingRun(
-            id = 1,
-            startedAtMillis = 1_000,
-            totalCount = 1,
-            completedCount = 0,
-            failedCount = 0,
-            totalDurationMillis = 0,
-            finishedAtMillis = null,
-            pausedAtMillis = 4_000,
-            totalPausedDurationMillis = 500
-        )
+        val run =
+            MediaIndexingRun(
+                id = 1,
+                startedAtMillis = 1_000,
+                totalCount = 1,
+                completedCount = 0,
+                failedCount = 0,
+                totalDurationMillis = 0,
+                finishedAtMillis = null,
+                pausedAtMillis = 4_000,
+                totalPausedDurationMillis = 500,
+            )
 
         assertEquals(2_500L, run.elapsedMillis(8_000))
         val progress = requireNotNull(MediaIndexingProgress.from(listOf(run)))
@@ -85,22 +87,35 @@ class MediaIndexingProgressTest {
 
     @Test
     fun finishedRunStopsCountingTimeAndIncludesFailedAttemptsInAverage() {
-        val run = MediaIndexingRun(
-            id = 1, startedAtMillis = 100, totalCount = 3, completedCount = 2,
-            failedCount = 1, totalDurationMillis = 1200, finishedAtMillis = 1100,
-            totalPausedDurationMillis = 300
-        )
+        val run =
+            MediaIndexingRun(
+                id = 1,
+                startedAtMillis = 100,
+                totalCount = 3,
+                completedCount = 2,
+                failedCount = 1,
+                totalDurationMillis = 1200,
+                finishedAtMillis = 1100,
+                totalPausedDurationMillis = 300,
+            )
         assertEquals(700L, run.elapsedMillis(5000))
         assertEquals(400L, run.averageItemDurationMillis)
     }
 
     @Test
     fun overlappingRunsDoNotCountSharedPauseTwice() {
-        val first = MediaIndexingRun(
-            id = 1, startedAtMillis = 100, totalCount = 2, completedCount = 1,
-            failedCount = 0, totalDurationMillis = 150, finishedAtMillis = null,
-            pausedAtMillis = 800, totalPausedDurationMillis = 200
-        )
+        val first =
+            MediaIndexingRun(
+                id = 1,
+                startedAtMillis = 100,
+                totalCount = 2,
+                completedCount = 1,
+                failedCount = 0,
+                totalDurationMillis = 150,
+                finishedAtMillis = null,
+                pausedAtMillis = 800,
+                totalPausedDurationMillis = 200,
+            )
         val second = first.copy(id = 2, startedAtMillis = 200)
         val progress = requireNotNull(MediaIndexingProgress.from(listOf(second, first)))
         assertEquals(500L, progress.elapsedMillis(1000))
@@ -109,10 +124,14 @@ class MediaIndexingProgressTest {
 
     @Test
     fun queuedItemsGoToTheWorkerThatWillFinishFirst() {
-        val progress = MediaIndexingProgress(
-            totalCount = 4, completedCount = 1, failedCount = 0,
-            startedAtMillis = 0, totalDurationMillis = 1000
-        )
+        val progress =
+            MediaIndexingProgress(
+                totalCount = 4,
+                completedCount = 1,
+                failedCount = 0,
+                startedAtMillis = 0,
+                totalDurationMillis = 1000,
+            )
         // Two workers have 800 and 400 ms left. The last item starts after 400 ms.
         assertEquals(1400L, progress.estimatedRemainingMillis(2000, listOf(1800L, 1400L)))
         assertEquals(1400L, progress.estimatedRemainingMillis(2000, listOf(1400L, 1800L)))
@@ -120,10 +139,14 @@ class MediaIndexingProgressTest {
 
     @Test
     fun estimateSaturatesInsteadOfWrappingToNegativeTime() {
-        val progress = MediaIndexingProgress(
-            totalCount = 3, completedCount = 1, failedCount = 0,
-            startedAtMillis = 0, totalDurationMillis = Long.MAX_VALUE / 2 + 1
-        )
+        val progress =
+            MediaIndexingProgress(
+                totalCount = 3,
+                completedCount = 1,
+                failedCount = 0,
+                startedAtMillis = 0,
+                totalDurationMillis = Long.MAX_VALUE / 2 + 1,
+            )
         assertEquals(Long.MAX_VALUE, progress.estimatedRemainingMillis(0, emptyList()))
     }
 }

@@ -6,11 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import ru.landilf.memeorganizer.data.storage.entities.search.TextEmbeddingEntity
 
-data class SearchDocumentRow(
-    val memeId: Long,
-    val description: String,
-    val tags: String
-)
+data class SearchDocumentRow(val memeId: Long, val description: String, val tags: String)
 
 @Dao
 interface TextEmbeddingDao {
@@ -33,8 +29,7 @@ interface TextEmbeddingDao {
     @Query("SELECT * FROM text_embeddings WHERE modelSha256 = :modelSha256")
     suspend fun getByModel(modelSha256: String): List<TextEmbeddingEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(entity: TextEmbeddingEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(entity: TextEmbeddingEntity)
 
     @Query("DELETE FROM text_embeddings WHERE memeId = :memeId")
     suspend fun deleteByMemeId(memeId: Long)

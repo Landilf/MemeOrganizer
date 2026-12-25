@@ -5,16 +5,16 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
+import java.util.UUID
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class LibraryRestoreRecoveryTest {
@@ -26,16 +26,29 @@ class LibraryRestoreRecoveryTest {
     fun setUp() {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()
         root = File(app.cacheDir, "restore-test-${UUID.randomUUID()}").apply { mkdirs() }
-        val context = object : ContextWrapper(app) {
-            override fun getFilesDir(): File = root
-        }
-        helper = FrameworkSQLiteOpenHelperFactory().create(
-            SupportSQLiteOpenHelper.Configuration.builder(app)
-                .callback(object : SupportSQLiteOpenHelper.Callback(1) {
-                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = Unit
-                    override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-                }).build()
-        )
+        val context =
+            object : ContextWrapper(app) {
+                override fun getFilesDir(): File = root
+            }
+        helper =
+            FrameworkSQLiteOpenHelperFactory()
+                .create(
+                    SupportSQLiteOpenHelper.Configuration.builder(app)
+                        .callback(
+                            object : SupportSQLiteOpenHelper.Callback(1) {
+                                override fun onCreate(
+                                    db: androidx.sqlite.db.SupportSQLiteDatabase
+                                ) = Unit
+
+                                override fun onUpgrade(
+                                    db: androidx.sqlite.db.SupportSQLiteDatabase,
+                                    oldVersion: Int,
+                                    newVersion: Int,
+                                ) = Unit
+                            }
+                        )
+                        .build()
+                )
         recovery = LibraryRestoreRecovery(context)
         recovery.recover(helper.writableDatabase)
     }
@@ -141,7 +154,9 @@ class LibraryRestoreRecoveryTest {
         recovery.movePrevious()
         recovery.markCommitted(helper.writableDatabase, id)
 
-        assertThrows(IllegalStateException::class.java) { recovery.recover(helper.writableDatabase) }
+        assertThrows(IllegalStateException::class.java) {
+            recovery.recover(helper.writableDatabase)
+        }
         assertEquals("old", File(root, ".memes-before-restore/old").readText())
         assertTrue(File(root, ".library-restore.json").exists())
     }
@@ -170,7 +185,9 @@ class LibraryRestoreRecoveryTest {
         File(media, "new").writeText("new")
         File(root, ".library-restore.json").writeText("{")
 
-        assertThrows(org.json.JSONException::class.java) { recovery.recover(helper.writableDatabase) }
+        assertThrows(org.json.JSONException::class.java) {
+            recovery.recover(helper.writableDatabase)
+        }
         assertEquals("old", File(root, ".memes-before-restore/old").readText())
         assertEquals("new", File(media, "new").readText())
         assertTrue(File(root, ".library-restore.json").exists())

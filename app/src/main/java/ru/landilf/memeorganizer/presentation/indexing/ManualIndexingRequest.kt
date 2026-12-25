@@ -7,13 +7,15 @@ internal data class ManualIndexingRequest(val memeIds: List<Long>, val onlyIncom
 internal fun createManualIndexingRequest(
     memeIds: Collection<Long>,
     statuses: Map<Long, MediaIndexingStatus>,
-    selectedOnly: Boolean
+    selectedOnly: Boolean,
 ): ManualIndexingRequest? {
     val candidates = memeIds.distinct()
-    val incomplete = candidates.filter {
-        statuses[it] == null || statuses[it] == MediaIndexingStatus.Pending ||
-            statuses[it] == MediaIndexingStatus.Failed
-    }
+    val incomplete =
+        candidates.filter {
+            statuses[it] == null ||
+                statuses[it] == MediaIndexingStatus.Pending ||
+                statuses[it] == MediaIndexingStatus.Failed
+        }
     val onlyIncomplete = !selectedOnly && incomplete.isNotEmpty()
     val targets = if (onlyIncomplete) incomplete else candidates
     return targets.takeIf { it.isNotEmpty() }?.let { ManualIndexingRequest(it, onlyIncomplete) }

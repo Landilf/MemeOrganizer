@@ -9,18 +9,18 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import ru.landilf.memeorganizer.data.storage.dao.MemeDao
-import ru.landilf.memeorganizer.data.storage.dao.TextEmbeddingDao
-import ru.landilf.memeorganizer.data.storage.dao.LightLogDao
+import javax.inject.Singleton
+import ru.landilf.memeorganizer.data.backup.LibraryRestoreRecovery
 import ru.landilf.memeorganizer.data.storage.dao.AlbumDao
-import ru.landilf.memeorganizer.data.storage.dao.TagDao
 import ru.landilf.memeorganizer.data.storage.dao.ExtractedTextChunkDao
+import ru.landilf.memeorganizer.data.storage.dao.LightLogDao
 import ru.landilf.memeorganizer.data.storage.dao.MediaIndexingDao
 import ru.landilf.memeorganizer.data.storage.dao.MediaIndexingRunDao
+import ru.landilf.memeorganizer.data.storage.dao.MemeDao
+import ru.landilf.memeorganizer.data.storage.dao.TagDao
+import ru.landilf.memeorganizer.data.storage.dao.TextEmbeddingDao
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.database.DatabaseMigrations
-import ru.landilf.memeorganizer.data.backup.LibraryRestoreRecovery
-import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -29,12 +29,14 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "meme_organizer.db")
-            .addCallback(object : RoomDatabase.Callback() {
-                override fun onOpen(db: SupportSQLiteDatabase) {
-                    super.onOpen(db)
-                    LibraryRestoreRecovery(context).recover(db)
+            .addCallback(
+                object : RoomDatabase.Callback() {
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        super.onOpen(db)
+                        LibraryRestoreRecovery(context).recover(db)
+                    }
                 }
-            })
+            )
             .addMigrations(
                 DatabaseMigrations.MIGRATION_1_2,
                 DatabaseMigrations.MIGRATION_2_3,
@@ -49,12 +51,11 @@ object DatabaseModule {
                 DatabaseMigrations.MIGRATION_11_12,
                 DatabaseMigrations.MIGRATION_12_13,
                 DatabaseMigrations.MIGRATION_13_14,
-                DatabaseMigrations.MIGRATION_14_15
+                DatabaseMigrations.MIGRATION_14_15,
             )
             .build()
 
-    @Provides
-    fun provideMemeDao(database: AppDatabase): MemeDao = database.memeDao()
+    @Provides fun provideMemeDao(database: AppDatabase): MemeDao = database.memeDao()
 
     @Provides
     fun provideTextEmbeddingDao(database: AppDatabase): TextEmbeddingDao =
@@ -65,18 +66,16 @@ object DatabaseModule {
         database.extractedTextChunkDao()
 
     @Provides
-    fun provideMediaIndexingDao(database: AppDatabase): MediaIndexingDao = database.mediaIndexingDao()
+    fun provideMediaIndexingDao(database: AppDatabase): MediaIndexingDao =
+        database.mediaIndexingDao()
 
     @Provides
     fun provideMediaIndexingRunDao(database: AppDatabase): MediaIndexingRunDao =
         database.mediaIndexingRunDao()
 
-    @Provides
-    fun provideLightLogDao(database: AppDatabase): LightLogDao = database.lightLogDao()
+    @Provides fun provideLightLogDao(database: AppDatabase): LightLogDao = database.lightLogDao()
 
-    @Provides
-    fun provideAlbumDao(database: AppDatabase): AlbumDao = database.albumDao()
+    @Provides fun provideAlbumDao(database: AppDatabase): AlbumDao = database.albumDao()
 
-    @Provides
-    fun provideTagDao(database: AppDatabase): TagDao = database.tagDao()
+    @Provides fun provideTagDao(database: AppDatabase): TagDao = database.tagDao()
 }

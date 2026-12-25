@@ -1,9 +1,10 @@
 package ru.landilf.memeorganizer.data.ml
 
 /** Converts raw text to embeddings using the tokenizer and encoder from one package. */
-class TextEmbeddingEngine private constructor(
+class TextEmbeddingEngine
+private constructor(
     private val tokenizer: HuggingFaceTextTokenizer,
-    private val encoder: OnnxTextEncoder
+    private val encoder: OnnxTextEncoder,
 ) : AutoCloseable {
     suspend fun encodeQuery(text: String): FloatArray {
         val tokens = tokenizer.encodeQuery(text)
@@ -29,7 +30,8 @@ class TextEmbeddingEngine private constructor(
             try {
                 return TextEmbeddingEngine(tokenizer, OnnxTextEncoder.open(modelPackage))
             } catch (error: Throwable) {
-                tokenizer.close(); throw error
+                tokenizer.close()
+                throw error
             }
         }
     }

@@ -1,14 +1,14 @@
 package ru.landilf.memeorganizer.data.ml
 
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.AbstractCoroutineContextElement
-import kotlin.coroutines.CoroutineContext
 
 /** Readers can run concurrently. Once activation queues, only existing readers may finish. */
 internal class ModelFileAccess {
@@ -32,8 +32,9 @@ internal class ModelFileAccess {
         }
     }
 
-    suspend fun <T> activate(block: suspend () -> T): T = admission.withLock {
-        for (reader in readers) reader.await()
-        block()
-    }
+    suspend fun <T> activate(block: suspend () -> T): T =
+        admission.withLock {
+            for (reader in readers) reader.await()
+            block()
+        }
 }

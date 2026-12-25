@@ -11,6 +11,7 @@ import ru.landilf.memeorganizer.data.storage.entities.album.AlbumMemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 
 data class AlbumMemeSnapshot(val albumId: Long, val memeId: Long)
+
 data class AlbumWithCover(@Embedded val album: AlbumEntity, val coverMemeId: Long?)
 
 @Dao
@@ -27,28 +28,22 @@ interface AlbumDao {
     )
     fun observeAlbums(): Flow<List<AlbumWithCover>>
 
-    @Query("SELECT * FROM albums ORDER BY id")
-    suspend fun getAll(): List<AlbumEntity>
+    @Query("SELECT * FROM albums ORDER BY id") suspend fun getAll(): List<AlbumEntity>
 
     @Query("SELECT albumId, memeId FROM album_memes ORDER BY albumId, rowid")
     suspend fun getAllMemeLinks(): List<AlbumMemeSnapshot>
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insert(album: AlbumEntity): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(album: AlbumEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMemeLinks(links: List<AlbumMemeEntity>)
 
-    @Query(
-        "UPDATE albums SET name = :name, normalizedName = :normalizedName WHERE id = :albumId"
-    )
+    @Query("UPDATE albums SET name = :name, normalizedName = :normalizedName WHERE id = :albumId")
     suspend fun rename(albumId: Long, name: String, normalizedName: String): Int
 
-    @Query("DELETE FROM albums WHERE id = :albumId")
-    suspend fun delete(albumId: Long)
+    @Query("DELETE FROM albums WHERE id = :albumId") suspend fun delete(albumId: Long)
 
-    @Query("DELETE FROM albums")
-    suspend fun deleteAll()
+    @Query("DELETE FROM albums") suspend fun deleteAll()
 
     @Query("DELETE FROM album_memes WHERE albumId = :albumId AND memeId IN (:memeIds)")
     suspend fun deleteMemeLinks(albumId: Long, memeIds: Set<Long>)

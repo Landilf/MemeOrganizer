@@ -7,24 +7,23 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import dagger.hilt.android.qualifiers.ApplicationContext
-import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
 
 @Singleton
-class AutomaticBackupScheduler @Inject constructor(
-    @param:ApplicationContext private val context: Context
-) {
+class AutomaticBackupScheduler
+@Inject
+constructor(@param:ApplicationContext private val context: Context) {
     fun schedule(period: AutomaticBackupPeriod) {
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            PERIODIC_WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            PeriodicWorkRequestBuilder<AutomaticLibraryBackupWorker>(
-                period.days,
-                TimeUnit.DAYS
-            ).build()
-        )
+        WorkManager.getInstance(context)
+            .enqueueUniquePeriodicWork(
+                PERIODIC_WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                PeriodicWorkRequestBuilder<AutomaticLibraryBackupWorker>(period.days, TimeUnit.DAYS)
+                    .build(),
+            )
     }
 
     fun cancel() {
@@ -33,11 +32,12 @@ class AutomaticBackupScheduler @Inject constructor(
     }
 
     fun runNow() {
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            IMMEDIATE_WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<AutomaticLibraryBackupWorker>().build()
-        )
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork(
+                IMMEDIATE_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<AutomaticLibraryBackupWorker>().build(),
+            )
     }
 
     private companion object {

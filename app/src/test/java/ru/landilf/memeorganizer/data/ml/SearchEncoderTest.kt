@@ -13,6 +13,7 @@ import org.junit.Test
 class SearchEncoderTest {
     private class Engine : AutoCloseable {
         var closed = false
+
         override fun close() {
             check(!closed)
             closed = true
@@ -28,7 +29,8 @@ class SearchEncoderTest {
         val engine = session.use(model, { Engine() }) { active, _ -> active }
         session.leave()
         assertFalse(engine.closed)
-        session.use(model, { error("Engine reopened while a screen is active") }) { active, reused ->
+        session.use(model, { error("Engine reopened while a screen is active") }) { active, reused
+            ->
             assertTrue(reused)
             assertSame(engine, active)
         }
@@ -41,13 +43,17 @@ class SearchEncoderTest {
         val session = SearchEncoder<Any, Engine> { throw it }
         session.enter()
         val old = session.use(Any(), { Engine() }) { active, _ -> active }
-        val replacement = session.use(Any(), {
-            assertTrue(old.closed)
-            Engine()
-        }) { active, reused ->
-            assertFalse(reused)
-            active
-        }
+        val replacement =
+            session.use(
+                Any(),
+                {
+                    assertTrue(old.closed)
+                    Engine()
+                },
+            ) { active, reused ->
+                assertFalse(reused)
+                active
+            }
         assertFalse(replacement.closed)
         session.leave()
         assertTrue(replacement.closed)
@@ -61,13 +67,14 @@ class SearchEncoderTest {
             val entered = CompletableDeferred<Unit>()
             val engine = Engine()
             session.enter()
-            val query = async(start = CoroutineStart.UNDISPATCHED) {
-                session.use(Any(), { engine }) { active, _ ->
-                    entered.complete(Unit)
-                    finish.await()
-                    assertFalse(active.closed)
+            val query =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    session.use(Any(), { engine }) { active, _ ->
+                        entered.complete(Unit)
+                        finish.await()
+                        assertFalse(active.closed)
+                    }
                 }
-            }
             entered.await()
             val invalidation = async(start = CoroutineStart.UNDISPATCHED) { session.invalidate() }
             assertFalse(invalidation.isCompleted)
@@ -87,15 +94,25 @@ class SearchEncoderTest {
             val ready = CompletableDeferred<Unit>()
             val engine = Engine()
             session.enter()
-            val warmup = async(start = CoroutineStart.UNDISPATCHED) {
-                session.use(model, { ready.await(); engine }) { _, reused -> assertFalse(reused) }
-            }
-            val query = async(start = CoroutineStart.UNDISPATCHED) {
-                session.use(model, { error("Opened twice") }) { active, reused ->
-                    assertTrue(reused)
-                    assertSame(engine, active)
+            val warmup =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    session.use(
+                        model,
+                        {
+                            ready.await()
+                            engine
+                        },
+                    ) { _, reused ->
+                        assertFalse(reused)
+                    }
                 }
-            }
+            val query =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    session.use(model, { error("Opened twice") }) { active, reused ->
+                        assertTrue(reused)
+                        assertSame(engine, active)
+                    }
+                }
             ready.complete(Unit)
             warmup.await()
             query.await()
@@ -115,9 +132,10 @@ class SearchEncoderTest {
             val model = Any()
             session.enter()
             val engine = session.use(model, { Engine() }) { active, _ -> active }
-            val typing = async(start = CoroutineStart.UNDISPATCHED) {
-                session.use(model, { error("Lost warmup") }) { _, _ -> awaitCancellation() }
-            }
+            val typing =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    session.use(model, { error("Lost warmup") }) { _, _ -> awaitCancellation() }
+                }
             typing.cancelAndJoin()
             assertTrue(typing.isCancelled)
             session.use(model, { error("Reopened after cancellation") }) { active, reused ->
@@ -151,9 +169,18 @@ class SearchEncoderTest {
             val ready = CompletableDeferred<Unit>()
             val engine = Engine()
             session.enter()
-            val warmup = async(start = CoroutineStart.UNDISPATCHED) {
-                session.use(Any(), { ready.await(); engine }) { active, _ -> assertFalse(active.closed) }
-            }
+            val warmup =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    session.use(
+                        Any(),
+                        {
+                            ready.await()
+                            engine
+                        },
+                    ) { active, _ ->
+                        assertFalse(active.closed)
+                    }
+                }
             warmup.cancel()
             ready.complete(Unit)
             warmup.join()

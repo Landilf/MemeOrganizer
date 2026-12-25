@@ -10,17 +10,25 @@ import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
 
 class SaveMemeDetailsUseCaseTest {
     private val writes = mutableListOf<Pair<Long, MemeDetails>>()
-    private val save = SaveMemeDetailsUseCase(object : MemeDetailsRepository {
-        override suspend fun save(memeId: Long, details: MemeDetails) {
-            writes.add(memeId to details)
-        }
+    private val save =
+        SaveMemeDetailsUseCase(
+            object : MemeDetailsRepository {
+                override suspend fun save(memeId: Long, details: MemeDetails) {
+                    writes.add(memeId to details)
+                }
 
-        override fun observeTags() = error("Unexpected observation")
-        override suspend fun load(memeId: Long) = error("Unexpected load")
-        override suspend fun setFavorite(memeId: Long, isFavorite: Boolean) = error("Unexpected favorite change")
-        override suspend fun markUsed(memeId: Long) = error("Unexpected usage change")
-        override suspend fun delete(memeIds: Set<Long>) = error("Unexpected deletion")
-    })
+                override fun observeTags() = error("Unexpected observation")
+
+                override suspend fun load(memeId: Long) = error("Unexpected load")
+
+                override suspend fun setFavorite(memeId: Long, isFavorite: Boolean) =
+                    error("Unexpected favorite change")
+
+                override suspend fun markUsed(memeId: Long) = error("Unexpected usage change")
+
+                override suspend fun delete(memeIds: Set<Long>) = error("Unexpected deletion")
+            }
+        )
 
     @Test
     fun trimsTagsWithoutChangingCaseOrderOrDescription() = runTest {
@@ -41,14 +49,17 @@ class SaveMemeDetailsUseCaseTest {
 
     @Test
     fun invalidEditsNeverReachStorage() = runTest {
-        val invalid = listOf(
-            MemeDetails("а".repeat(MemeTextRules.MAX_DESCRIPTION_LENGTH + 1), emptyList()),
-            MemeDetails("", listOf("а".repeat(MemeTextRules.MAX_TAG_LENGTH + 1))),
-            MemeDetails("", listOf("Кот", " кот ")),
-            MemeDetails("", listOf("мем", " \t"))
-        )
+        val invalid =
+            listOf(
+                MemeDetails("а".repeat(MemeTextRules.MAX_DESCRIPTION_LENGTH + 1), emptyList()),
+                MemeDetails("", listOf("а".repeat(MemeTextRules.MAX_TAG_LENGTH + 1))),
+                MemeDetails("", listOf("Кот", " кот ")),
+                MemeDetails("", listOf("мем", " \t")),
+            )
         for (details in invalid) {
-            assertTrue(runCatching { save(1, details) }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(
+                runCatching { save(1, details) }.exceptionOrNull() is IllegalArgumentException
+            )
         }
         assertTrue(writes.isEmpty())
     }

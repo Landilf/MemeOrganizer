@@ -4,25 +4,25 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import ru.landilf.memeorganizer.data.storage.repository.MemeRepositoryImpl
-import ru.landilf.memeorganizer.domain.repository.MemeRepository
-import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
-import ru.landilf.memeorganizer.data.storage.repository.MemeDetailsRepositoryImpl
-import ru.landilf.memeorganizer.data.storage.repository.MemeSearchRepositoryImpl
-import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
-import ru.landilf.memeorganizer.data.storage.repository.AlbumRepositoryImpl
-import ru.landilf.memeorganizer.domain.repository.AlbumRepository
-import ru.landilf.memeorganizer.data.settings.AppSettingsRepositoryImpl
-import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
-import ru.landilf.memeorganizer.data.backup.LibraryBackupRepositoryImpl
-import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
-import ru.landilf.memeorganizer.data.storage.repository.MemeExportRepositoryImpl
-import ru.landilf.memeorganizer.domain.repository.MemeExportRepository
-import ru.landilf.memeorganizer.data.indexing.MediaIndexingRepositoryImpl
-import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
-import ru.landilf.memeorganizer.data.thumbnail.MemeThumbnailRepositoryImpl
-import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
 import javax.inject.Singleton
+import ru.landilf.memeorganizer.data.backup.LibraryBackupRepositoryImpl
+import ru.landilf.memeorganizer.data.indexing.MediaIndexingRepositoryImpl
+import ru.landilf.memeorganizer.data.settings.AppSettingsRepositoryImpl
+import ru.landilf.memeorganizer.data.storage.repository.AlbumRepositoryImpl
+import ru.landilf.memeorganizer.data.storage.repository.MemeDetailsRepositoryImpl
+import ru.landilf.memeorganizer.data.storage.repository.MemeExportRepositoryImpl
+import ru.landilf.memeorganizer.data.storage.repository.MemeRepositoryImpl
+import ru.landilf.memeorganizer.data.storage.repository.MemeSearchRepositoryImpl
+import ru.landilf.memeorganizer.data.thumbnail.MemeThumbnailRepositoryImpl
+import ru.landilf.memeorganizer.domain.repository.AlbumRepository
+import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
+import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
+import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
+import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
+import ru.landilf.memeorganizer.domain.repository.MemeExportRepository
+import ru.landilf.memeorganizer.domain.repository.MemeRepository
+import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
+import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -33,11 +33,15 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindMemeDetailsRepository(implementation: MemeDetailsRepositoryImpl): MemeDetailsRepository
+    abstract fun bindMemeDetailsRepository(
+        implementation: MemeDetailsRepositoryImpl
+    ): MemeDetailsRepository
 
     @Binds
     @Singleton
-    abstract fun bindMemeSearchRepository(implementation: MemeSearchRepositoryImpl): MemeSearchRepository
+    abstract fun bindMemeSearchRepository(
+        implementation: MemeSearchRepositoryImpl
+    ): MemeSearchRepository
 
     @Binds
     @Singleton

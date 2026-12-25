@@ -7,7 +7,7 @@ data class Album(
     val id: Long,
     val name: String,
     val createdAt: Instant,
-    val coverMemeId: Long? = null
+    val coverMemeId: Long? = null,
 )
 
 object AlbumNameRules {

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,22 +13,26 @@ import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.domain.model.backup.LibraryBackupSummary
 import ru.landilf.memeorganizer.domain.model.backup.LibraryRestoreSummary
 import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
-import javax.inject.Inject
 
 sealed interface LibraryBackupStatus {
     data object Idle : LibraryBackupStatus
+
     data object Creating : LibraryBackupStatus
+
     data class CreateSuccess(val summary: LibraryBackupSummary) : LibraryBackupStatus
+
     data object CreateError : LibraryBackupStatus
+
     data object Restoring : LibraryBackupStatus
+
     data class RestoreSuccess(val summary: LibraryRestoreSummary) : LibraryBackupStatus
+
     data object RestoreError : LibraryBackupStatus
 }
 
 @HiltViewModel
-class LibraryBackupViewModel @Inject constructor(
-    private val repository: LibraryBackupRepository
-) : ViewModel() {
+class LibraryBackupViewModel @Inject constructor(private val repository: LibraryBackupRepository) :
+    ViewModel() {
     private val _status = MutableStateFlow<LibraryBackupStatus>(LibraryBackupStatus.Idle)
     val status = _status.asStateFlow()
 
@@ -66,5 +71,5 @@ class LibraryBackupViewModel @Inject constructor(
     }
 }
 
-fun LibraryBackupStatus.isBusy(): Boolean = this is LibraryBackupStatus.Creating ||
-        this is LibraryBackupStatus.Restoring
+fun LibraryBackupStatus.isBusy(): Boolean =
+    this is LibraryBackupStatus.Creating || this is LibraryBackupStatus.Restoring

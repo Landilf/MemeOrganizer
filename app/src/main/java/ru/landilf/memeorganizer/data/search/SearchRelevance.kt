@@ -14,10 +14,18 @@ internal data class SearchRelevanceDecision(
     val passedBySymbol: Boolean = false,
     val passedByFuzzy: Boolean = false,
     val passedBySpacing: Boolean = false,
-    val passedByMixedScriptOcr: Boolean = false
+    val passedByMixedScriptOcr: Boolean = false,
 ) {
     val passed: Boolean
-        get() = passedByDense || passedByBm25 || passedByExactTag || passedByPrefix || passedBySymbol || passedByFuzzy || passedBySpacing || passedByMixedScriptOcr
+        get() =
+            passedByDense ||
+                passedByBm25 ||
+                passedByExactTag ||
+                passedByPrefix ||
+                passedBySymbol ||
+                passedByFuzzy ||
+                passedBySpacing ||
+                passedByMixedScriptOcr
 }
 
 internal object SearchRelevance {
@@ -28,15 +36,16 @@ internal object SearchRelevance {
     private const val BM25_NUMERATOR_OFFSET = 0.5
     private const val BM25_DENOMINATOR = 1.5
 
-    fun bm25Threshold(corpusSize: Int): Float = minOf(
-        MAX_BM25_THRESHOLD,
-        (
-            BM25_SCALE * ln(
-                (maxOf(corpusSize, MIN_CORPUS_SIZE) - BM25_NUMERATOR_OFFSET) /
-                    BM25_DENOMINATOR + 1.0
-            )
-        ).toFloat()
-    )
+    fun bm25Threshold(corpusSize: Int): Float =
+        minOf(
+            MAX_BM25_THRESHOLD,
+            (BM25_SCALE *
+                    ln(
+                        (maxOf(corpusSize, MIN_CORPUS_SIZE) - BM25_NUMERATOR_OFFSET) /
+                            BM25_DENOMINATOR + 1.0
+                    ))
+                .toFloat(),
+        )
 
     fun evaluate(
         query: String,
@@ -48,7 +57,7 @@ internal object SearchRelevance {
         symbolMatch: Boolean = false,
         fuzzyMatch: Boolean = false,
         spacingMatch: Boolean = false,
-        mixedScriptOcrMatch: Boolean = false
+        mixedScriptOcrMatch: Boolean = false,
     ): SearchRelevanceDecision {
         val bm25Threshold = bm25Threshold(corpusSize)
         val exactTagMatch = hasExactTagMatch(query, tags)
@@ -63,7 +72,7 @@ internal object SearchRelevance {
             passedBySymbol = symbolMatch,
             passedByFuzzy = fuzzyMatch,
             passedBySpacing = spacingMatch,
-            passedByMixedScriptOcr = mixedScriptOcrMatch
+            passedByMixedScriptOcr = mixedScriptOcrMatch,
         )
     }
 
@@ -71,13 +80,11 @@ internal object SearchRelevance {
         val normalizedQuery = MemeTextRules.normalizeTag(query)
         if (normalizedQuery.isEmpty()) return false
         val queryTokens = SimpleBm25.tokenize(normalizedQuery).toSet()
-        return tags.split(TAG_SEPARATOR)
-            .map(MemeTextRules::normalizeTag)
-            .any { normalizedTag ->
-                val singleTagToken = SimpleBm25.tokenize(normalizedTag).singleOrNull()
-                normalizedTag == normalizedQuery ||
-                    (singleTagToken != null && singleTagToken in queryTokens)
-            }
+        return tags.split(TAG_SEPARATOR).map(MemeTextRules::normalizeTag).any { normalizedTag ->
+            val singleTagToken = SimpleBm25.tokenize(normalizedTag).singleOrNull()
+            normalizedTag == normalizedQuery ||
+                (singleTagToken != null && singleTagToken in queryTokens)
+        }
     }
 
     private const val TAG_SEPARATOR = '\u001f'

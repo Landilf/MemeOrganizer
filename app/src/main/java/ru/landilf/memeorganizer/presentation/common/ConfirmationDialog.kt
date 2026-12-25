@@ -15,15 +15,16 @@ fun ConfirmationDialog(
     @StringRes confirmLabel: Int,
     @StringRes dismissLabel: Int = R.string.cancel_button,
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) = ConfirmationDialog(
-    title = { Text(stringResource(title)) },
-    message = { Text(stringResource(message)) },
-    confirmLabel = confirmLabel,
-    dismissLabel = dismissLabel,
-    onConfirm = onConfirm,
-    onDismiss = onDismiss
-)
+    onDismiss: () -> Unit,
+) =
+    ConfirmationDialog(
+        title = { Text(stringResource(title)) },
+        message = { Text(stringResource(message)) },
+        confirmLabel = confirmLabel,
+        dismissLabel = dismissLabel,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
 
 @Composable
 fun ConfirmationDialog(
@@ -32,21 +33,13 @@ fun ConfirmationDialog(
     @StringRes confirmLabel: Int,
     @StringRes dismissLabel: Int = R.string.cancel_button,
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = title,
         text = message,
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(dismissLabel))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(stringResource(confirmLabel))
-            }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(dismissLabel)) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(confirmLabel)) } },
     )
 }

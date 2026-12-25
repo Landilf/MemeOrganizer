@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
@@ -17,47 +19,51 @@ import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 import ru.landilf.memeorganizer.domain.model.settings.UpdateCheckPeriod
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
-import javax.inject.Inject
-import javax.inject.Singleton
 
 private val Context.appSettingsDataStore by preferencesDataStore("app_settings")
 
 @Singleton
-class AppSettingsRepositoryImpl @Inject constructor(
-    @param:ApplicationContext private val context: Context
-) : AppSettingsRepository {
-    override fun observeSettings(): Flow<AppSettings> = context.appSettingsDataStore.data.map { values ->
-        AppSettings(
-            alternativeDropdownMenus = values[ALTERNATIVE_DROPDOWN_MENUS] ?: false,
-            expandableSortMenu = values[EXPANDABLE_SORT_MENU] ?: false,
-            themeMode = values[THEME_MODE]
-                ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
-                ?: ThemeMode.System,
-            librarySort = values[LIBRARY_SORT]
-                ?.let { name -> LibrarySort.entries.firstOrNull { it.name == name } }
-                ?: LibrarySort.AddedAt,
-            librarySortDirection = values[LIBRARY_SORT_DIRECTION]
-                ?.let { name -> SortDirection.entries.firstOrNull { it.name == name } }
-                ?: SortDirection.Descending,
-            showRecentlyAddedAlbum = values[SHOW_RECENTLY_ADDED] ?: true,
-            showRecentlyUsedAlbum = values[SHOW_RECENTLY_USED] ?: true,
-            automaticUpdateChecksEnabled = values[AUTOMATIC_UPDATE_CHECKS_ENABLED] ?: true,
-            updateCheckPeriod = values[UPDATE_CHECK_PERIOD_DAYS]
-                ?.let { days -> UpdateCheckPeriod.entries.firstOrNull { it.days == days.toLong() } }
-                ?: UpdateCheckPeriod.Weekly,
-            developerModeEnabled = values[DEVELOPER_MODE_ENABLED] ?: false,
-            indexingParallelism = (values[INDEXING_PARALLELISM] ?: 3).coerceIn(1, 7),
-            videoOcrFpsQuarters = (values[VIDEO_OCR_FPS_QUARTERS] ?: 4).coerceIn(1, 10),
-            automaticBackupEnabled = values[AUTOMATIC_BACKUP_ENABLED] ?: false,
-            automaticBackupPeriod = values[AUTOMATIC_BACKUP_PERIOD_DAYS]
-                ?.let { days -> AutomaticBackupPeriod.entries.firstOrNull { it.days == days.toLong() } }
-                ?: AutomaticBackupPeriod.Weekly,
-            automaticBackupDirectoryUri = values[AUTOMATIC_BACKUP_DIRECTORY_URI],
-            automaticBackupDirectoryName = values[AUTOMATIC_BACKUP_DIRECTORY_NAME],
-            automaticBackupLastSuccessAtMillis = values[AUTOMATIC_BACKUP_LAST_SUCCESS],
-            automaticBackupLastError = values[AUTOMATIC_BACKUP_LAST_ERROR]
-        )
-    }
+class AppSettingsRepositoryImpl
+@Inject
+constructor(@param:ApplicationContext private val context: Context) : AppSettingsRepository {
+    override fun observeSettings(): Flow<AppSettings> =
+        context.appSettingsDataStore.data.map { values ->
+            AppSettings(
+                alternativeDropdownMenus = values[ALTERNATIVE_DROPDOWN_MENUS] ?: false,
+                expandableSortMenu = values[EXPANDABLE_SORT_MENU] ?: false,
+                themeMode =
+                    values[THEME_MODE]?.let { name ->
+                        ThemeMode.entries.firstOrNull { it.name == name }
+                    } ?: ThemeMode.System,
+                librarySort =
+                    values[LIBRARY_SORT]?.let { name ->
+                        LibrarySort.entries.firstOrNull { it.name == name }
+                    } ?: LibrarySort.AddedAt,
+                librarySortDirection =
+                    values[LIBRARY_SORT_DIRECTION]?.let { name ->
+                        SortDirection.entries.firstOrNull { it.name == name }
+                    } ?: SortDirection.Descending,
+                showRecentlyAddedAlbum = values[SHOW_RECENTLY_ADDED] ?: true,
+                showRecentlyUsedAlbum = values[SHOW_RECENTLY_USED] ?: true,
+                automaticUpdateChecksEnabled = values[AUTOMATIC_UPDATE_CHECKS_ENABLED] ?: true,
+                updateCheckPeriod =
+                    values[UPDATE_CHECK_PERIOD_DAYS]?.let { days ->
+                        UpdateCheckPeriod.entries.firstOrNull { it.days == days.toLong() }
+                    } ?: UpdateCheckPeriod.Weekly,
+                developerModeEnabled = values[DEVELOPER_MODE_ENABLED] ?: false,
+                indexingParallelism = (values[INDEXING_PARALLELISM] ?: 3).coerceIn(1, 7),
+                videoOcrFpsQuarters = (values[VIDEO_OCR_FPS_QUARTERS] ?: 4).coerceIn(1, 10),
+                automaticBackupEnabled = values[AUTOMATIC_BACKUP_ENABLED] ?: false,
+                automaticBackupPeriod =
+                    values[AUTOMATIC_BACKUP_PERIOD_DAYS]?.let { days ->
+                        AutomaticBackupPeriod.entries.firstOrNull { it.days == days.toLong() }
+                    } ?: AutomaticBackupPeriod.Weekly,
+                automaticBackupDirectoryUri = values[AUTOMATIC_BACKUP_DIRECTORY_URI],
+                automaticBackupDirectoryName = values[AUTOMATIC_BACKUP_DIRECTORY_NAME],
+                automaticBackupLastSuccessAtMillis = values[AUTOMATIC_BACKUP_LAST_SUCCESS],
+                automaticBackupLastError = values[AUTOMATIC_BACKUP_LAST_ERROR],
+            )
+        }
 
     override suspend fun setExpandableSortMenu(enabled: Boolean) {
         context.appSettingsDataStore.edit { it[EXPANDABLE_SORT_MENU] = enabled }
@@ -154,7 +160,8 @@ class AppSettingsRepositoryImpl @Inject constructor(
         val LIBRARY_SORT_DIRECTION = stringPreferencesKey("library_sort_direction")
         val SHOW_RECENTLY_ADDED = booleanPreferencesKey("show_recently_added_album")
         val SHOW_RECENTLY_USED = booleanPreferencesKey("show_recently_used_album")
-        val AUTOMATIC_UPDATE_CHECKS_ENABLED = booleanPreferencesKey("automatic_update_checks_enabled")
+        val AUTOMATIC_UPDATE_CHECKS_ENABLED =
+            booleanPreferencesKey("automatic_update_checks_enabled")
         val UPDATE_CHECK_PERIOD_DAYS = intPreferencesKey("update_check_period_days")
         val DEVELOPER_MODE_ENABLED = booleanPreferencesKey("developer_mode_enabled")
         val INDEXING_PARALLELISM = intPreferencesKey("indexing_parallelism")
@@ -162,7 +169,8 @@ class AppSettingsRepositoryImpl @Inject constructor(
         val AUTOMATIC_BACKUP_ENABLED = booleanPreferencesKey("automatic_backup_enabled")
         val AUTOMATIC_BACKUP_PERIOD_DAYS = intPreferencesKey("automatic_backup_period_days")
         val AUTOMATIC_BACKUP_DIRECTORY_URI = stringPreferencesKey("automatic_backup_directory_uri")
-        val AUTOMATIC_BACKUP_DIRECTORY_NAME = stringPreferencesKey("automatic_backup_directory_name")
+        val AUTOMATIC_BACKUP_DIRECTORY_NAME =
+            stringPreferencesKey("automatic_backup_directory_name")
         val AUTOMATIC_BACKUP_LAST_SUCCESS = longPreferencesKey("automatic_backup_last_success")
         val AUTOMATIC_BACKUP_LAST_ERROR = stringPreferencesKey("automatic_backup_last_error")
     }

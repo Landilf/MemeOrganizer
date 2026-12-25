@@ -28,11 +28,8 @@ class AlbumRepositoryImplTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
-        repository = AlbumRepositoryImpl(
-            database.albumDao(),
-            AlbumStorageMapper(),
-            MemeStorageMapper()
-        )
+        repository =
+            AlbumRepositoryImpl(database.albumDao(), AlbumStorageMapper(), MemeStorageMapper())
     }
 
     @After
@@ -51,19 +48,23 @@ class AlbumRepositoryImplTest {
 
     @Test
     fun addsMemesToAlbumAndIgnoresExistingLinks() = runBlocking {
-        val albumId = database.albumDao().insert(
-            AlbumEntity(name = "Коты", normalizedName = "коты", createdAtMillis = 123)
-        )
-        val memeId = database.memeDao().insert(
-            MemeEntity(
-                fileName = "cat.png",
-                mediaType = "Image",
-                mimeType = "image/png",
-                addedAtMillis = 456,
-                contentHash = "cat-hash",
-                storedFileName = "cat-file"
-            )
-        )
+        val albumId =
+            database
+                .albumDao()
+                .insert(AlbumEntity(name = "Коты", normalizedName = "коты", createdAtMillis = 123))
+        val memeId =
+            database
+                .memeDao()
+                .insert(
+                    MemeEntity(
+                        fileName = "cat.png",
+                        mediaType = "Image",
+                        mimeType = "image/png",
+                        addedAtMillis = 456,
+                        contentHash = "cat-hash",
+                        storedFileName = "cat-file",
+                    )
+                )
 
         repository.addMemes(albumId, setOf(memeId))
         repository.addMemes(albumId, setOf(memeId))

@@ -1,5 +1,8 @@
 package ru.landilf.memeorganizer.data.backup
 
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,24 +11,35 @@ import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
-import java.util.zip.ZipOutputStream
 
 class LibraryBackupSnapshotTest {
     @get:Rule val folder = TemporaryFolder()
 
     // SHA-256 of the fixture payload "abc".
     private val hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    private val meme = BackupMeme(
-        hash, "Кот.png", "Image", "image/png", 100, "Кот\nна окне",
-        listOf("Окно", "Cat"), true, null, 0, "old-file"
-    )
+    private val meme =
+        BackupMeme(
+            hash,
+            "Кот.png",
+            "Image",
+            "image/png",
+            100,
+            "Кот\nна окне",
+            listOf("Окно", "Cat"),
+            true,
+            null,
+            0,
+            "old-file",
+        )
     private val album = BackupAlbum("Мемы", 200, listOf(hash))
     private val snapshot = LibraryBackupSnapshot(listOf(meme), listOf(album))
-    private val candidate get() = folder.root.resolve("candidate")
+    private val candidate
+        get() = folder.root.resolve("candidate")
 
-    private fun stage(manifest: JSONObject? = snapshot.toJson(), payload: String? = "abc"): LibraryBackupSnapshot {
+    private fun stage(
+        manifest: JSONObject? = snapshot.toJson(),
+        payload: String? = "abc",
+    ): LibraryBackupSnapshot {
         val file = folder.newFile()
         ZipOutputStream(file.outputStream()).use { zip ->
             fun entry(name: String, text: String) {
@@ -69,7 +83,8 @@ class LibraryBackupSnapshotTest {
 
     @Test
     fun rejectsUnknownFormatAndVersionBeforeExtraction() {
-        for (root in listOf(snapshot.toJson().put("format", "other"), snapshot.toJson().put("version", 2))) {
+        for (root in
+            listOf(snapshot.toJson().put("format", "other"), snapshot.toJson().put("version", 2))) {
             assertThrows(IllegalArgumentException::class.java) { stage(root) }
         }
         assertFalse(candidate.exists())
@@ -99,7 +114,8 @@ class LibraryBackupSnapshotTest {
     fun rejectsDuplicateHashesAndStorageNamesIndependently() {
         val otherHash = "b".repeat(64)
         val entries = setOf("media/$hash", "media/$otherHash")
-        for (second in listOf(meme.copy(storedFileName = "second"), meme.copy(contentHash = otherHash))) {
+        for (second in
+            listOf(meme.copy(storedFileName = "second"), meme.copy(contentHash = otherHash))) {
             assertThrows(IllegalArgumentException::class.java) {
                 snapshot.copy(memes = listOf(meme, second)).validate(entries)
             }
@@ -122,7 +138,8 @@ class LibraryBackupSnapshotTest {
 
     @Test
     fun restoredMetadataMustMeetLibraryRules() {
-        for (item in listOf(meme.copy(mediaType = "Unknown"), meme.copy(tags = listOf("Кот", " кот ")))) {
+        for (item in
+            listOf(meme.copy(mediaType = "Unknown"), meme.copy(tags = listOf("Кот", " кот ")))) {
             val invalid = snapshot.copy(memes = listOf(item))
             assertThrows(IllegalArgumentException::class.java) { stage(invalid.toJson()) }
         }

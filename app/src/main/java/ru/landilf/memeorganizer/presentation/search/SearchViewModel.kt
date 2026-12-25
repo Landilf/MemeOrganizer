@@ -3,6 +3,7 @@ package ru.landilf.memeorganizer.presentation.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -15,27 +16,28 @@ import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.domain.model.search.MemeSearchResult
 import ru.landilf.memeorganizer.domain.usecase.search.PrepareMemeSearchUseCase
 import ru.landilf.memeorganizer.domain.usecase.search.SearchMemesUseCase
-import javax.inject.Inject
 
 data class SearchUiState(
     val query: String = "",
     val modelAvailable: Boolean = false,
     val preparing: Boolean = true,
     val results: List<MemeSearchResult> = emptyList(),
-    val error: Boolean = false
+    val error: Boolean = false,
 )
 
 @HiltViewModel
-class SearchViewModel internal constructor(
+class SearchViewModel
+internal constructor(
     private val prepareSearch: PrepareMemeSearchUseCase,
     private val searchMemes: SearchMemesUseCase,
     private val searchActionLog: SearchActionLogWriter,
-    private val reportError: (Throwable, () -> String) -> Unit
+    private val reportError: (Throwable, () -> String) -> Unit,
 ) : ViewModel() {
-    @Inject constructor(
+    @Inject
+    constructor(
         prepareSearch: PrepareMemeSearchUseCase,
         searchMemes: SearchMemesUseCase,
-        searchActionLog: SearchActionLogWriter
+        searchActionLog: SearchActionLogWriter,
     ) : this(prepareSearch, searchMemes, searchActionLog, AppLogger::mlError)
 
     private val _state = MutableStateFlow(SearchUiState())
@@ -48,10 +50,7 @@ class SearchViewModel internal constructor(
             try {
                 val preparation = prepareSearch()
                 _state.update {
-                    it.copy(
-                        modelAvailable = preparation.modelAvailable,
-                        preparing = false
-                    )
+                    it.copy(modelAvailable = preparation.modelAvailable, preparing = false)
                 }
                 if (preparation.modelAvailable && _state.value.query.isNotBlank()) {
                     updateQuery(_state.value.query)
@@ -69,7 +68,8 @@ class SearchViewModel internal constructor(
 
     fun updateQuery(query: String) {
         val shouldSearch = query.isNotBlank() && _state.value.modelAvailable
-        _state.value.results.firstOrNull()
+        _state.value.results
+            .firstOrNull()
             ?.takeIf { it.searchId !in actedSearchIds && query != _state.value.query }
             ?.let { result ->
                 actedSearchIds += result.searchId
@@ -77,7 +77,7 @@ class SearchViewModel internal constructor(
                     searchActionLog.record(
                         searchId = result.searchId,
                         actionType = "reformulate",
-                        impressionAtMs = result.impressionAtMs
+                        impressionAtMs = result.impressionAtMs,
                     )
                 }
             }
@@ -86,33 +86,30 @@ class SearchViewModel internal constructor(
                 query = query,
                 results = emptyList(),
                 preparing = shouldSearch || (!it.modelAvailable && it.preparing),
-                error = false
+                error = false,
             )
         }
         queryJob?.cancel()
         if (!shouldSearch) return
-        queryJob = viewModelScope.launch {
-            delay(200)
-            try {
-                val results = searchMemes(query)
-                _state.update { state ->
-                    if (state.query == query) state.copy(
-                        results = results,
-                        preparing = false
-                    ) else state
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                reportError(error) { "search.query.failed" }
-                _state.update { state ->
-                    if (state.query == query) state.copy(
-                        preparing = false,
-                        error = true
-                    ) else state
+        queryJob =
+            viewModelScope.launch {
+                delay(200)
+                try {
+                    val results = searchMemes(query)
+                    _state.update { state ->
+                        if (state.query == query) state.copy(results = results, preparing = false)
+                        else state
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    reportError(error) { "search.query.failed" }
+                    _state.update { state ->
+                        if (state.query == query) state.copy(preparing = false, error = true)
+                        else state
+                    }
                 }
             }
-        }
     }
 
     fun open(result: MemeSearchResult) {
@@ -123,20 +120,22 @@ class SearchViewModel internal constructor(
                 actionType = "open",
                 impressionAtMs = result.impressionAtMs,
                 fileHash = result.meme.contentHash,
-                rank = result.rank
+                rank = result.rank,
             )
         }
     }
 
     fun abandonCurrentSearch() {
-        _state.value.results.firstOrNull()?.takeIf { it.searchId !in actedSearchIds }
+        _state.value.results
+            .firstOrNull()
+            ?.takeIf { it.searchId !in actedSearchIds }
             ?.let { result ->
                 actedSearchIds += result.searchId
                 viewModelScope.launch {
                     searchActionLog.record(
                         searchId = result.searchId,
                         actionType = "abandon",
-                        impressionAtMs = result.impressionAtMs
+                        impressionAtMs = result.impressionAtMs,
                     )
                 }
             }

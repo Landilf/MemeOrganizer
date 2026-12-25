@@ -26,6 +26,5 @@ interface ExtractedTextChunkDao {
     @Query("DELETE FROM extracted_text_chunks WHERE memeId = :memeId AND source = :source")
     suspend fun deleteForMemeAndSource(memeId: Long, source: String)
 
-    @Query("DELETE FROM extracted_text_chunks")
-    suspend fun deleteAll()
+    @Query("DELETE FROM extracted_text_chunks") suspend fun deleteAll()
 }

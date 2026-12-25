@@ -28,16 +28,22 @@ class SearchRepositoryUpdatesTest {
     @Test
     fun symbolSearchReadsCurrentDescriptionOcrAndLibrary() = runBlocking {
         val base = ApplicationProvider.getApplicationContext<Context>()
-        val directory = File(base.cacheDir, "search-updates-${UUID.randomUUID()}").apply { mkdirs() }
-        val context = object : android.content.ContextWrapper(base) {
-            override fun getFilesDir(): File = directory
-        }
+        val directory =
+            File(base.cacheDir, "search-updates-${UUID.randomUUID()}").apply { mkdirs() }
+        val context =
+            object : android.content.ContextWrapper(base) {
+                override fun getFilesDir(): File = directory
+            }
         val database = Room.inMemoryDatabaseBuilder(base, AppDatabase::class.java).build()
         try {
             val id = UUID.randomUUID().toString()
             val root = File(directory, "models/text/$id").apply { mkdirs() }
-            val hash = MessageDigest.getInstance("SHA-256").digest("model".toByteArray())
-                .joinToString("") { "%02x".format(it) }
+            val hash =
+                MessageDigest.getInstance("SHA-256").digest("model".toByteArray()).joinToString(
+                    ""
+                ) {
+                    "%02x".format(it)
+                }
             File(root, "model.onnx").writeText("model")
             File(root, "tokenizer").mkdirs()
             File(root, "tokenizer/tokenizer.json").writeText("{}")
@@ -47,21 +53,52 @@ class SearchRepositoryUpdatesTest {
             val cache = QueryEmbeddingCache(context)
             val installer = LocalModelInstaller(context, cache)
             val log = LightLogStore(context, database.lightLogDao())
-            val repository = MemeSearchRepositoryImpl(installer, database.memeDao(), database.textEmbeddingDao(),
-                database.extractedTextChunkDao(), MemeStorageMapper(), log,
-                IndexingEventLogger(database.memeDao(), log), cache)
-            val memeId = database.memeDao().insert(MemeEntity(fileName = "cat.png", mediaType = "Image",
-                mimeType = "image/png", addedAtMillis = 1, contentHash = "hash", storedFileName = "cat",
-                description = "hello :)"))
-            database.textEmbeddingDao().upsert(TextEmbeddingEntity(memeId, hash, "fingerprint", byteArrayOf(), 1))
+            val repository =
+                MemeSearchRepositoryImpl(
+                    installer,
+                    database.memeDao(),
+                    database.textEmbeddingDao(),
+                    database.extractedTextChunkDao(),
+                    MemeStorageMapper(),
+                    log,
+                    IndexingEventLogger(database.memeDao(), log),
+                    cache,
+                )
+            val memeId =
+                database
+                    .memeDao()
+                    .insert(
+                        MemeEntity(
+                            fileName = "cat.png",
+                            mediaType = "Image",
+                            mimeType = "image/png",
+                            addedAtMillis = 1,
+                            contentHash = "hash",
+                            storedFileName = "cat",
+                            description = "hello :)",
+                        )
+                    )
+            database
+                .textEmbeddingDao()
+                .upsert(TextEmbeddingEntity(memeId, hash, "fingerprint", byteArrayOf(), 1))
 
             assertEquals(1, repository.search(":)").size)
             database.memeDao().updateDescription(memeId, "hello")
             assertEquals(0, repository.search(":)").size)
-            database.extractedTextChunkDao().insertAll(listOf(ExtractedTextChunkEntity(
-                memeId = memeId, source = "ocr", timestampMs = null, text = ":)",
-                modelReleaseTag = "v0.1.0-mobile", createdAtMillis = 1
-            )))
+            database
+                .extractedTextChunkDao()
+                .insertAll(
+                    listOf(
+                        ExtractedTextChunkEntity(
+                            memeId = memeId,
+                            source = "ocr",
+                            timestampMs = null,
+                            text = ":)",
+                            modelReleaseTag = "v0.1.0-mobile",
+                            createdAtMillis = 1,
+                        )
+                    )
+                )
             assertEquals(1, repository.search(":)").size)
             database.extractedTextChunkDao().deleteForMemeAndSource(memeId, "ocr")
             assertEquals(0, repository.search(":)").size)
@@ -72,9 +109,13 @@ class SearchRepositoryUpdatesTest {
             assertEquals(0, repository.search(":)").size)
             database.memeDao().updateDescription(memeId, ":)")
             assertEquals(1, repository.search(":)").size)
-            database.textEmbeddingDao().upsert(TextEmbeddingEntity(memeId, "other-model", "fingerprint", byteArrayOf(), 2))
+            database
+                .textEmbeddingDao()
+                .upsert(TextEmbeddingEntity(memeId, "other-model", "fingerprint", byteArrayOf(), 2))
             assertEquals(0, repository.search(":)").size)
-            database.textEmbeddingDao().upsert(TextEmbeddingEntity(memeId, hash, "fingerprint", byteArrayOf(), 3))
+            database
+                .textEmbeddingDao()
+                .upsert(TextEmbeddingEntity(memeId, hash, "fingerprint", byteArrayOf(), 3))
             assertEquals(1, repository.search(":)").size)
             database.memeDao().deleteById(memeId)
             assertEquals(0, repository.search(":)").size)

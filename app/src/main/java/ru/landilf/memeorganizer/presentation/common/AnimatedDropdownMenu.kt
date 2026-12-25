@@ -19,10 +19,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 
 const val DROPDOWN_MENU_ANIMATION_DURATION_MILLIS = 300
@@ -36,7 +36,7 @@ fun AnimatedDropdownMenu(
     modifier: Modifier = Modifier,
     showContainer: Boolean = true,
     offset: DpOffset = DpOffset.Zero,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val useContainer = showContainer || LocalAlternativeDropdownMenus.current
     var popupExpanded by remember { mutableStateOf(expanded) }
@@ -46,7 +46,7 @@ fun AnimatedDropdownMenu(
         if (expanded) {
             if (!popupExpanded) {
                 popupExpanded = true
-                withFrameNanos { }
+                withFrameNanos {}
             }
             menuVisible = true
         } else if (popupExpanded) {
@@ -55,41 +55,41 @@ fun AnimatedDropdownMenu(
         }
     }
 
-    val alpha by animateFloatAsState(
-        targetValue = if (menuVisible) 1f else 0f,
-        animationSpec = tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS),
-        label = "dropdownMenuAlpha"
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (menuVisible) 1f else 0.92f,
-        animationSpec = tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS),
-        label = "dropdownMenuScale"
-    )
+    val alpha by
+        animateFloatAsState(
+            targetValue = if (menuVisible) 1f else 0f,
+            animationSpec = tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS),
+            label = "dropdownMenuAlpha",
+        )
+    val scale by
+        animateFloatAsState(
+            targetValue = if (menuVisible) 1f else 0.92f,
+            animationSpec = tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS),
+            label = "dropdownMenuScale",
+        )
 
     DropdownMenu(
         expanded = popupExpanded,
         onDismissRequest = onDismissRequest,
         offset = offset,
-        properties = PopupProperties(
-            focusable = expanded,
-            dismissOnClickOutside = true
-        ),
+        properties = PopupProperties(focusable = expanded, dismissOnClickOutside = true),
         modifier = modifier,
         shape = RectangleShape,
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
-        shadowElevation = 0.dp
+        shadowElevation = 0.dp,
     ) {
         Surface(
-            modifier = Modifier.graphicsLayer {
-                this.alpha = if (useContainer) alpha else 1f
-                scaleX = if (useContainer) scale else 1f
-                scaleY = if (useContainer) scale else 1f
-            },
+            modifier =
+                Modifier.graphicsLayer {
+                    this.alpha = if (useContainer) alpha else 1f
+                    scaleX = if (useContainer) scale else 1f
+                    scaleY = if (useContainer) scale else 1f
+                },
             shape = if (useContainer) MenuDefaults.shape else RectangleShape,
             color = if (useContainer) MenuDefaults.containerColor else Color.Transparent,
             tonalElevation = if (useContainer) MenuDefaults.TonalElevation else 0.dp,
-            shadowElevation = if (useContainer) MenuDefaults.ShadowElevation else 0.dp
+            shadowElevation = if (useContainer) MenuDefaults.ShadowElevation else 0.dp,
         ) {
             CompositionLocalProvider(LocalDropdownMenuVisible provides menuVisible) {
                 Column(Modifier.padding(vertical = 8.dp), content = content)

@@ -1,6 +1,5 @@
 package ru.landilf.memeorganizer.presentation.theme
 
-import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import android.app.Activity
 import android.graphics.Bitmap
 import android.os.Handler
@@ -22,11 +21,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 
-class ThemeTransitionState internal constructor(
-    private val view: android.view.View,
-    private val scope: CoroutineScope
-) {
+class ThemeTransitionState
+internal constructor(private val view: android.view.View, private val scope: CoroutineScope) {
     internal var bitmap by mutableStateOf<Bitmap?>(null)
     internal var target by mutableStateOf<Boolean?>(null)
     internal var pending by mutableStateOf(false)
@@ -44,16 +42,21 @@ class ThemeTransitionState internal constructor(
             reveal.snapTo(0f)
             val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             try {
-                PixelCopy.request(activity.window, image, { result ->
-                    if (result == PixelCopy.SUCCESS) {
-                        bitmap = image
-                        target = targetDark
-                    } else {
-                        image.recycle()
-                        pending = false
-                    }
-                    apply()
-                }, Handler(Looper.getMainLooper()))
+                PixelCopy.request(
+                    activity.window,
+                    image,
+                    { result ->
+                        if (result == PixelCopy.SUCCESS) {
+                            bitmap = image
+                            target = targetDark
+                        } else {
+                            image.recycle()
+                            pending = false
+                        }
+                        apply()
+                    },
+                    Handler(Looper.getMainLooper()),
+                )
             } catch (_: IllegalArgumentException) {
                 image.recycle()
                 pending = false
@@ -71,11 +74,15 @@ fun rememberThemeTransitionState(): ThemeTransitionState {
 }
 
 @Composable
-fun ThemeTransition(state: ThemeTransitionState, darkTheme: Boolean, content: @Composable () -> Unit) {
+fun ThemeTransition(
+    state: ThemeTransitionState,
+    darkTheme: Boolean,
+    content: @Composable () -> Unit,
+) {
     LaunchedEffect(darkTheme, state.target, state.bitmap) {
         if (state.bitmap != null && state.target == darkTheme) {
             state.reveal.snapTo(0f)
-            withFrameNanos { }
+            withFrameNanos {}
             state.reveal.animateTo(1f, animationSpec = tween(500))
             state.bitmap = null
             state.target = null
@@ -88,27 +95,47 @@ fun ThemeTransition(state: ThemeTransitionState, darkTheme: Boolean, content: @C
             Image(
                 bitmap = bitmap.asImageBitmap(),
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize().drawWithContent {
-                    val radius = kotlin.math.hypot(size.width, size.height) * state.reveal.value
-                    val path = Path().apply {
-                        addOval(androidx.compose.ui.geometry.Rect(-radius, size.height - radius, radius, size.height + radius))
-                    }
-                    drawContext.canvas.save()
-                    drawContext.canvas.clipPath(path, ClipOp.Difference)
-                    drawContent()
-                    drawContext.canvas.restore()
-                }.pointerInput(Unit) {
-                    awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
-                }
+                modifier =
+                    Modifier.fillMaxSize()
+                        .drawWithContent {
+                            val radius =
+                                kotlin.math.hypot(size.width, size.height) * state.reveal.value
+                            val path =
+                                Path().apply {
+                                    addOval(
+                                        androidx.compose.ui.geometry.Rect(
+                                            -radius,
+                                            size.height - radius,
+                                            radius,
+                                            size.height + radius,
+                                        )
+                                    )
+                                }
+                            drawContext.canvas.save()
+                            drawContext.canvas.clipPath(path, ClipOp.Difference)
+                            drawContent()
+                            drawContext.canvas.restore()
+                        }
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                            }
+                        },
             )
         }
         if (state.bitmap != null && state.target != darkTheme) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
         }
         if (state.pending && state.bitmap == null) {
-            Box(Modifier.fillMaxSize().pointerInput(Unit) {
-                awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
-            }) { }
+            Box(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            ) {}
         }
     }
 }

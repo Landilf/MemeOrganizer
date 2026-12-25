@@ -62,6 +62,7 @@ class AdjustableConcurrencyGateTest {
         gate.withPermit { acquired = true }
         assertTrue(acquired)
     }
+
     @Test
     fun changingLimitAllowsOrDelaysWaitingTasks() = runTest {
         val limit = MutableStateFlow(1)
@@ -72,7 +73,12 @@ class AdjustableConcurrencyGateTest {
         var thirdStarted = false
         val first = launch { gate.withPermit { releaseFirst.await() } }
         runCurrent()
-        val second = launch { gate.withPermit { secondStarted = true; releaseSecond.await() } }
+        val second = launch {
+            gate.withPermit {
+                secondStarted = true
+                releaseSecond.await()
+            }
+        }
         runCurrent()
         assertFalse(secondStarted)
         limit.value = 2

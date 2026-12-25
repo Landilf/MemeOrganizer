@@ -4,7 +4,7 @@ package ru.landilf.memeorganizer.domain.model.ml
 data class FusionInput(
     val queryEmbedding: FloatArray,
     val channelScores: List<FloatArray>,
-    val channelMask: List<BooleanArray>
+    val channelMask: List<BooleanArray>,
 ) {
     init {
         require(queryEmbedding.size == EMBEDDING_DIMENSION)
@@ -15,7 +15,8 @@ data class FusionInput(
         require(channelScores.all { scores -> scores.all { score -> score.isFinite() } })
     }
 
-    val documentCount: Int get() = channelScores.size
+    val documentCount: Int
+        get() = channelScores.size
 
     private companion object {
         const val EMBEDDING_DIMENSION = 384

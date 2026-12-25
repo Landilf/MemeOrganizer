@@ -8,8 +8,7 @@ import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingRunEnt
 
 @Dao
 interface MediaIndexingRunDao {
-    @Insert
-    suspend fun insert(run: MediaIndexingRunEntity): Long
+    @Insert suspend fun insert(run: MediaIndexingRunEntity): Long
 
     @Query(
         """
@@ -46,10 +45,11 @@ interface MediaIndexingRunDao {
         completedIncrement: Int,
         failedIncrement: Int,
         durationMillis: Long,
-        finishedAtMillis: Long
+        finishedAtMillis: Long,
     )
 
-    @Query("""
+    @Query(
+        """
         UPDATE media_indexing_runs
         SET totalCount = totalCount - 1,
             finishedAtMillis = CASE WHEN completedCount + failedCount >= totalCount - 1
@@ -60,7 +60,8 @@ interface MediaIndexingRunDao {
             pausedAtMillis = CASE WHEN completedCount + failedCount >= totalCount - 1
                 THEN NULL ELSE pausedAtMillis END
         WHERE id = :runId AND finishedAtMillis IS NULL AND totalCount > completedCount + failedCount
-    """)
+    """
+    )
     suspend fun removePendingItem(runId: Long, at: Long)
 
     @Query(

@@ -12,5 +12,5 @@ data class Meme(
     val storedFileName: String,
     val isFavorite: Boolean = false,
     val lastUsedAt: Instant? = null,
-    val usageCount: Long = 0
+    val usageCount: Long = 0,
 )

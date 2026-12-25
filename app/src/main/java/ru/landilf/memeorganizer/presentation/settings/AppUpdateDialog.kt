@@ -1,7 +1,5 @@
 package ru.landilf.memeorganizer.presentation.settings
 
-import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
-import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -24,9 +22,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import ru.landilf.memeorganizer.R
-import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import java.io.File
+import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 @Composable
 fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
@@ -37,7 +37,8 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
         try {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
             context.startActivity(
-                Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             )
             viewModel.clearDownloadedApk()
@@ -46,16 +47,15 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
         }
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        val apk = state.downloadedApk ?: return@rememberLauncherForActivityResult
-        if (context.packageManager.canRequestPackageInstalls()) {
-            startInstaller(apk)
-        } else {
-            viewModel.clearDownloadedApk(AppUpdateNotice.PermissionDenied)
+    val permissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            val apk = state.downloadedApk ?: return@rememberLauncherForActivityResult
+            if (context.packageManager.canRequestPackageInstalls()) {
+                startInstaller(apk)
+            } else {
+                viewModel.clearDownloadedApk(AppUpdateNotice.PermissionDenied)
+            }
         }
-    }
 
     LaunchedEffect(state.downloadedApk) {
         val apk = state.downloadedApk ?: return@LaunchedEffect
@@ -64,12 +64,13 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
     }
 
     if (state.failureVisible) {
-        val message = when (state.notice) {
-            AppUpdateNotice.Offline -> R.string.settings_model_update_offline
-            AppUpdateNotice.Incompatible -> R.string.settings_app_update_incompatible
-            AppUpdateNotice.PermissionDenied -> R.string.settings_app_update_permission_denied
-            else -> R.string.settings_app_update_error
-        }
+        val message =
+            when (state.notice) {
+                AppUpdateNotice.Offline -> R.string.settings_model_update_offline
+                AppUpdateNotice.Incompatible -> R.string.settings_app_update_incompatible
+                AppUpdateNotice.PermissionDenied -> R.string.settings_app_update_permission_denied
+                else -> R.string.settings_app_update_error
+            }
         AlertDialog(
             onDismissRequest = viewModel::dismissFailure,
             title = { Text(stringResource(R.string.app_update_progress_title)) },
@@ -78,7 +79,7 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
                 TextButton(onClick = viewModel::dismissFailure) {
                     Text(stringResource(R.string.ok_button))
                 }
-            }
+            },
         )
         return
     }
@@ -102,7 +103,7 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
             onDismiss = {
                 permissionDialog = false
                 viewModel.clearDownloadedApk(AppUpdateNotice.PermissionDenied)
-            }
+            },
         )
     }
 
@@ -113,19 +114,35 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
             title = { Text(stringResource(R.string.app_update_progress_title)) },
             text = {
                 Column {
-                    Text(stringResource(if (cancelling) R.string.operation_cancelling else R.string.app_update_downloading))
+                    Text(
+                        stringResource(
+                            if (cancelling) R.string.operation_cancelling
+                            else R.string.app_update_downloading
+                        )
+                    )
                     LinearProgressIndicator(
                         progress = { progress },
-                        modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.section)
+                        modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.section),
                     )
-                    Text(stringResource(R.string.model_update_progress_percent, (progress * 100).toInt()))
+                    Text(
+                        stringResource(
+                            R.string.model_update_progress_percent,
+                            (progress * 100).toInt(),
+                        )
+                    )
                 }
             },
             confirmButton = {
-                TextButton(onClick = { cancelling = true; viewModel.cancelDownload() }, enabled = !cancelling) {
+                TextButton(
+                    onClick = {
+                        cancelling = true
+                        viewModel.cancelDownload()
+                    },
+                    enabled = !cancelling,
+                ) {
                     Text(stringResource(R.string.cancel_button))
                 }
-            }
+            },
         )
         return
     }
@@ -133,10 +150,16 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
     ConfirmationDialog(
         title = { Text(stringResource(R.string.app_update_available_title)) },
         message = {
-            Text(stringResource(R.string.app_update_available_message, release.tag, release.size / (1024f * 1024f)))
+            Text(
+                stringResource(
+                    R.string.app_update_available_message,
+                    release.tag,
+                    release.size / (1024f * 1024f),
+                )
+            )
         },
         confirmLabel = R.string.dialog_download,
         onConfirm = { viewModel.download(release) },
-        onDismiss = { viewModel.postpone(release) }
+        onDismiss = { viewModel.postpone(release) },
     )
 }

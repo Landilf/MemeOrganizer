@@ -8,7 +8,10 @@ import org.junit.Test
 class SimpleBm25Test {
     @Test
     fun tokenizesMixedScriptsAndDropsSingleCharacters() {
-        assertEquals(listOf("ёж", "cat_42", "2026", "你好"), SimpleBm25.tokenize(" ЁЖ—Cat_42! я 7 / 2026 你好"))
+        assertEquals(
+            listOf("ёж", "cat_42", "2026", "你好"),
+            SimpleBm25.tokenize(" ЁЖ—Cat_42! я 7 / 2026 你好"),
+        )
     }
 
     @Test

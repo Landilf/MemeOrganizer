@@ -9,5 +9,5 @@ data class AlbumEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val normalizedName: String,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
 )

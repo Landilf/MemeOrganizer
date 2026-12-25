@@ -55,8 +55,11 @@ class AlbumUseCasesTest {
         var deletedAlbumId: Long? = null
 
         override fun observeAlbums(): Flow<List<Album>> = emptyFlow()
+
         override fun observeMemes(albumId: Long): Flow<List<Meme>> = emptyFlow()
+
         override suspend fun create(name: String): Boolean = true
+
         override suspend fun rename(albumId: Long, name: String): Boolean {
             renamed = albumId to name
             return true
@@ -65,7 +68,9 @@ class AlbumUseCasesTest {
         override suspend fun delete(albumId: Long) {
             deletedAlbumId = albumId
         }
+
         override suspend fun addMemes(albumId: Long, memeIds: Set<Long>) = Unit
+
         override suspend fun removeMemes(albumId: Long, memeIds: Set<Long>) {
             removed = albumId to memeIds
         }

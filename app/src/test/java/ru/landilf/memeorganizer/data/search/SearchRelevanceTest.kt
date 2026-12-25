@@ -16,20 +16,22 @@ class SearchRelevanceTest {
 
     @Test
     fun `passes exact full and single word tag matches`() {
-        val fullTag = SearchRelevance.evaluate(
-            query = "  ТИМ ФОРТРЕС ",
-            tags = "смех\u001fтим фортрес",
-            corpusSize = 6,
-            denseScore = 0f,
-            bm25Score = 0f
-        )
-        val singleWordTag = SearchRelevance.evaluate(
-            query = "мем с Нагиев",
-            tags = "нагиев\u001fабсурд",
-            corpusSize = 6,
-            denseScore = 0f,
-            bm25Score = 0f
-        )
+        val fullTag =
+            SearchRelevance.evaluate(
+                query = "  ТИМ ФОРТРЕС ",
+                tags = "смех\u001fтим фортрес",
+                corpusSize = 6,
+                denseScore = 0f,
+                bm25Score = 0f,
+            )
+        val singleWordTag =
+            SearchRelevance.evaluate(
+                query = "мем с Нагиев",
+                tags = "нагиев\u001fабсурд",
+                corpusSize = 6,
+                denseScore = 0f,
+                bm25Score = 0f,
+            )
 
         assertTrue(fullTag.passedByExactTag)
         assertTrue(singleWordTag.passedByExactTag)
@@ -37,13 +39,14 @@ class SearchRelevanceTest {
 
     @Test
     fun `does not treat a partial multi word tag as exact`() {
-        val decision = SearchRelevance.evaluate(
-            query = "тим",
-            tags = "тим фортрес",
-            corpusSize = 6,
-            denseScore = 0f,
-            bm25Score = 0f
-        )
+        val decision =
+            SearchRelevance.evaluate(
+                query = "тим",
+                tags = "тим фортрес",
+                corpusSize = 6,
+                denseScore = 0f,
+                bm25Score = 0f,
+            )
 
         assertFalse(decision.exactTagMatch)
         assertFalse(decision.passed)

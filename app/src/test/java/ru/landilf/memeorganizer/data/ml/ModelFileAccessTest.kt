@@ -18,16 +18,16 @@ class ModelFileAccessTest {
             val access = ModelFileAccess()
             var version = 1
             val finish = CompletableDeferred<Unit>()
-            val indexing = async(start = CoroutineStart.UNDISPATCHED) {
-                access.read {
-                    finish.await()
-                    access.read { version }
+            val indexing =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    access.read {
+                        finish.await()
+                        access.read { version }
+                    }
                 }
-            }
             assertEquals(1, access.read { version })
-            val update = async(start = CoroutineStart.UNDISPATCHED) {
-                access.activate { version = 2 }
-            }
+            val update =
+                async(start = CoroutineStart.UNDISPATCHED) { access.activate { version = 2 } }
             val search = async(start = CoroutineStart.UNDISPATCHED) { access.read { version } }
             assertFalse(update.isCompleted)
             finish.complete(Unit)
@@ -41,12 +41,12 @@ class ModelFileAccessTest {
     fun cancellationReleasesWaitingInstallerAndReader() = runBlocking {
         withTimeout(5000) {
             val access = ModelFileAccess()
-            val reader = async(start = CoroutineStart.UNDISPATCHED) {
-                access.read { awaitCancellation() }
-            }
-            val update = async(start = CoroutineStart.UNDISPATCHED) {
-                access.activate { error("Cancelled installation must not activate") }
-            }
+            val reader =
+                async(start = CoroutineStart.UNDISPATCHED) { access.read { awaitCancellation() } }
+            val update =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    access.activate { error("Cancelled installation must not activate") }
+                }
             update.cancelAndJoin()
             assertEquals(1, access.read { 1 })
             reader.cancelAndJoin()
@@ -66,7 +66,8 @@ class ModelFileAccessTest {
                 }
             }
             entered.await()
-            val activation = async(start = CoroutineStart.UNDISPATCHED) { access.activate { "new" } }
+            val activation =
+                async(start = CoroutineStart.UNDISPATCHED) { access.activate { "new" } }
             assertFalse(activation.isCompleted)
             reader.cancelAndJoin()
             assertEquals("new", activation.await())

@@ -5,9 +5,10 @@ import java.nio.ByteOrder
 
 internal object EmbeddingCodec {
     fun encode(values: FloatArray): ByteArray =
-        ByteBuffer.allocate(values.size * Float.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN).apply {
-            values.forEach(::putFloat)
-        }.array()
+        ByteBuffer.allocate(values.size * Float.SIZE_BYTES)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .apply { values.forEach(::putFloat) }
+            .array()
 
     fun decode(bytes: ByteArray, dimension: Int): FloatArray {
         require(bytes.size == dimension * Float.SIZE_BYTES) { "Unexpected embedding size" }

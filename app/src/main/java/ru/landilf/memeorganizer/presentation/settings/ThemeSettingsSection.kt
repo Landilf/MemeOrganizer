@@ -20,6 +20,6 @@ fun ThemeSettingsSection(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
                     ThemeMode.Dark -> R.string.settings_theme_dark
                 }
             )
-        }
+        },
     )
 }

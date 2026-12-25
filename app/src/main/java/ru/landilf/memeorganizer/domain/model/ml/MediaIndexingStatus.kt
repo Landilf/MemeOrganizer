@@ -11,8 +11,7 @@ enum class MediaIndexingStatus(val storageValue: String) {
     VersionUnknown("version_unknown");
 
     companion object {
-        fun fromStorageValue(value: String): MediaIndexingStatus? = entries.firstOrNull {
-            it.storageValue == value
-        }
+        fun fromStorageValue(value: String): MediaIndexingStatus? =
+            entries.firstOrNull { it.storageValue == value }
     }
 }

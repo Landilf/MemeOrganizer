@@ -14,7 +14,7 @@ fun RowScope.SelectionAction(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
 ) {
     NavigationBarItem(
         selected = false,
@@ -22,11 +22,12 @@ fun RowScope.SelectionAction(
         enabled = enabled,
         icon = { Icon(icon, contentDescription = null) },
         label = { Text(label, textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
-        colors = NavigationBarItemDefaults.colors(
-            unselectedIconColor = MaterialTheme.colorScheme.primary,
-            unselectedTextColor = MaterialTheme.colorScheme.primary,
-            disabledIconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-            disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        )
+        colors =
+            NavigationBarItemDefaults.colors(
+                unselectedIconColor = MaterialTheme.colorScheme.primary,
+                unselectedTextColor = MaterialTheme.colorScheme.primary,
+                disabledIconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            ),
     )
 }

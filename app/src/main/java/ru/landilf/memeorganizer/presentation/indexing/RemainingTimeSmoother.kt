@@ -24,10 +24,12 @@ internal class RemainingTimeSmoother {
         val target = now.toDouble() + remaining
         val previous = finishAt
         val lastUpdate = updatedAt
-        val smoothed = if (previous == null || lastUpdate == null || now < lastUpdate) target else {
-            val weight = 1.0 - exp(-(now - lastUpdate).toDouble() / SMOOTHING_MILLIS)
-            previous + (target - previous) * weight
-        }
+        val smoothed =
+            if (previous == null || lastUpdate == null || now < lastUpdate) target
+            else {
+                val weight = 1.0 - exp(-(now - lastUpdate).toDouble() / SMOOTHING_MILLIS)
+                previous + (target - previous) * weight
+            }
         finishAt = smoothed
         updatedAt = now
         return (smoothed - now).toLong().coerceAtLeast(1)

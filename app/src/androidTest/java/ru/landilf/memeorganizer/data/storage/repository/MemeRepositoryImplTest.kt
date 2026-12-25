@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
@@ -19,7 +20,6 @@ import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
 import ru.landilf.memeorganizer.domain.model.importing.ImportResult
 import ru.landilf.memeorganizer.domain.model.importing.ImportSource
-import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class MemeRepositoryImplTest {
@@ -63,7 +63,8 @@ class MemeRepositoryImplTest {
         assertEquals(stored.single().id, first.meme.id)
         assertEquals(stored.single().storedFileName, first.meme.storedFileName)
         assertTrue(
-            File(context.filesDir, "memes/${stored.single().storedFileName}").readBytes()
+            File(context.filesDir, "memes/${stored.single().storedFileName}")
+                .readBytes()
                 .contentEquals(sourceFile.readBytes())
         )
         assertEquals(stored.single().id, (second as ImportResult.Duplicate).existingMeme.id)

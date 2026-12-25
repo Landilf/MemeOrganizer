@@ -1,10 +1,10 @@
 package ru.landilf.memeorganizer.data.ml
 
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
-import java.io.IOException
 
 class ReleasePaginationTest {
     @Test

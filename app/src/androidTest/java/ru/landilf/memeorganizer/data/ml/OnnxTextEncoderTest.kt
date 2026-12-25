@@ -1,18 +1,18 @@
 package ru.landilf.memeorganizer.data.ml
 
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import android.content.Context
+import java.io.File
+import kotlin.math.sqrt
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import kotlin.math.sqrt
 
 @RunWith(AndroidJUnit4::class)
 class OnnxTextEncoderTest {
@@ -22,7 +22,7 @@ class OnnxTextEncoderTest {
         val directory = File(context.filesDir, "models/mobile-test")
         assumeTrue(
             "Place the extracted model bundle and compatibility.json in ${directory.absolutePath}",
-            File(directory, "preset_manifest.json").isFile
+            File(directory, "preset_manifest.json").isFile,
         )
         val modelPackage = TextModelPackage.load(directory)
         val samples =
@@ -35,18 +35,17 @@ class OnnxTextEncoderTest {
                 val mask = sample.getJSONArray("attention_mask")
                 val text = sample.getString("raw_text")
                 val tokens =
-                    if (sample.getString("text_type") == "query") tokenizer.encodeQuery(text) else tokenizer.encodePassage(
-                        text
-                    )
+                    if (sample.getString("text_type") == "query") tokenizer.encodeQuery(text)
+                    else tokenizer.encodePassage(text)
                 assertArrayEquals(
                     "Token IDs: ${sample.getString("sample_id")}",
                     LongArray(input.length()) { input.getLong(it) },
-                    tokens.inputIds
+                    tokens.inputIds,
                 )
                 assertArrayEquals(
                     "Attention mask: ${sample.getString("sample_id")}",
                     LongArray(mask.length()) { mask.getLong(it) },
-                    tokens.attentionMask
+                    tokens.attentionMask,
                 )
             }
         } finally {
@@ -60,7 +59,7 @@ class OnnxTextEncoderTest {
         val directory = File(context.filesDir, "models/mobile-test")
         assumeTrue(
             "Place the extracted model bundle and compatibility.json in ${directory.absolutePath}",
-            File(directory, "preset_manifest.json").isFile
+            File(directory, "preset_manifest.json").isFile,
         )
         val modelPackage = TextModelPackage.load(directory)
         val smoke = JSONObject(File(directory, "smoke_test_pack.json").readText())
@@ -76,23 +75,21 @@ class OnnxTextEncoderTest {
                 val expected = sample.getJSONArray("full_embedding")
                 val text = sample.getString("raw_text")
                 val tokens =
-                    if (sample.getString("text_type") == "query") tokenizer.encodeQuery(text) else tokenizer.encodePassage(
-                        text
-                    )
+                    if (sample.getString("text_type") == "query") tokenizer.encodeQuery(text)
+                    else tokenizer.encodePassage(text)
                 assertArrayEquals(
                     "Token IDs: ${sample.getString("sample_id")}",
                     LongArray(input.length()) { input.getLong(it) },
-                    tokens.inputIds
+                    tokens.inputIds,
                 )
                 assertArrayEquals(
                     "Attention mask: ${sample.getString("sample_id")}",
                     LongArray(mask.length()) { mask.getLong(it) },
-                    tokens.attentionMask
+                    tokens.attentionMask,
                 )
                 val result =
-                    if (sample.getString("text_type") == "query") encoder.encodeQuery(text) else encoder.encodePassage(
-                        text
-                    )
+                    if (sample.getString("text_type") == "query") encoder.encodeQuery(text)
+                    else encoder.encodePassage(text)
                 assertEquals(modelPackage.dimension, result.size)
                 var dot = 0.0
                 var actualNorm = 0.0
@@ -120,7 +117,7 @@ class OnnxTextEncoderTest {
         val directory = File(context.filesDir, "models/mobile-test")
         assumeTrue(
             "Place the extracted model bundle and compatibility.json in ${directory.absolutePath}",
-            File(directory, "preset_manifest.json").isFile
+            File(directory, "preset_manifest.json").isFile,
         )
         val smoke = JSONObject(File(directory, "smoke_test_pack.json").readText())
         val encoder = TextEmbeddingEngine.open(TextModelPackage.load(directory))
@@ -131,9 +128,8 @@ class OnnxTextEncoderTest {
                 val sample = samples.getJSONObject(index)
                 val text = sample.getString("raw_text")
                 vectors[sample.getString("sample_id")] =
-                    if (sample.getString("text_type") == "query") encoder.encodeQuery(text) else encoder.encodePassage(
-                        text
-                    )
+                    if (sample.getString("text_type") == "query") encoder.encodeQuery(text)
+                    else encoder.encodePassage(text)
             }
         } finally {
             encoder.close()
@@ -149,16 +145,18 @@ class OnnxTextEncoderTest {
         }
 
         val pairs = smoke.getJSONArray("similarity_tests")
-        val expectedPairs = (0 until pairs.length()).sortedByDescending {
-            pairs.getJSONObject(it).getDouble("expected_cosine_similarity")
-        }
-        val actualPairs = (0 until pairs.length()).sortedByDescending {
-            val pair = pairs.getJSONObject(it)
-            similarity(
-                vectors.getValue(pair.getString("query_id")),
-                vectors.getValue(pair.getString("passage_id"))
-            )
-        }
+        val expectedPairs =
+            (0 until pairs.length()).sortedByDescending {
+                pairs.getJSONObject(it).getDouble("expected_cosine_similarity")
+            }
+        val actualPairs =
+            (0 until pairs.length()).sortedByDescending {
+                val pair = pairs.getJSONObject(it)
+                similarity(
+                    vectors.getValue(pair.getString("query_id")),
+                    vectors.getValue(pair.getString("passage_id")),
+                )
+            }
         assertEquals("Similarity pair ordering", expectedPairs, actualPairs)
 
         val rankings = smoke.getJSONArray("hybrid_ranking_tests")
@@ -170,14 +168,18 @@ class OnnxTextEncoderTest {
             val names = (0 until ids.length()).map { ids.getString(it) }
             val dense = normalize(names.map { similarity(query, vectors.getValue(it)) })
             val lexical = normalize((0 until bm25.length()).map { bm25.getDouble(it) })
-            val actual = names.indices.sortedByDescending {
-                test.getDouble("dense_weight") * dense[it] + test.getDouble("bm25_weight") * lexical[it]
-            }.map { names[it] }
+            val actual =
+                names.indices
+                    .sortedByDescending {
+                        test.getDouble("dense_weight") * dense[it] +
+                            test.getDouble("bm25_weight") * lexical[it]
+                    }
+                    .map { names[it] }
             val expected = test.getJSONArray("expected_ranking")
             assertEquals(
                 "Hybrid ranking: ${test.getString("query_id")}",
                 (0 until expected.length()).map { expected.getString(it) },
-                actual
+                actual,
             )
         }
     }

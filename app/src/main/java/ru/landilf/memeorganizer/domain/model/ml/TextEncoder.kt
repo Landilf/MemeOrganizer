@@ -4,5 +4,6 @@ package ru.landilf.memeorganizer.domain.model.ml
 interface TextEncoder : AutoCloseable {
     val embeddingDimension: Int
     val maxSequenceLength: Int
+
     suspend fun encode(inputIds: LongArray, attentionMask: LongArray): FloatArray
 }

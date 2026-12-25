@@ -1,22 +1,29 @@
 package ru.landilf.memeorganizer.presentation
 
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
-import java.time.Instant
 
 class LibraryOrderingTest {
-    private fun item(id: Long, added: Long, used: Long? = null, count: Long = 0) = Meme(
-        id, "cat.png", MemeMediaType.Image, "image/png", Instant.ofEpochMilli(added),
-        "hash-$id", "file-$id", lastUsedAt = used?.let(Instant::ofEpochMilli), usageCount = count
-    )
+    private fun item(id: Long, added: Long, used: Long? = null, count: Long = 0) =
+        Meme(
+            id,
+            "cat.png",
+            MemeMediaType.Image,
+            "image/png",
+            Instant.ofEpochMilli(added),
+            "hash-$id",
+            "file-$id",
+            lastUsedAt = used?.let(Instant::ofEpochMilli),
+            usageCount = count,
+        )
 
-    private val library = listOf(
-        item(1, 10, 70, 2), item(2, 20, 60, 2), item(3, 20), item(4, 5, 50, 5)
-    )
+    private val library =
+        listOf(item(1, 10, 70, 2), item(2, 20, 60, 2), item(3, 20), item(4, 5, 50, 5))
 
     private fun List<Meme>.ids() = map { it.id }
 
@@ -48,8 +55,13 @@ class LibraryOrderingTest {
 
     @Test
     fun groupsImagesGifsAndVideosWithNewestFirstInEachGroup() {
-        val mixed = listOf(item(1, 60).copy(mediaType = MemeMediaType.Video), item(2, 20),
-            item(3, 50).copy(mediaType = MemeMediaType.Gif), item(4, 40))
+        val mixed =
+            listOf(
+                item(1, 60).copy(mediaType = MemeMediaType.Video),
+                item(2, 20),
+                item(3, 50).copy(mediaType = MemeMediaType.Gif),
+                item(4, 40),
+            )
         val sorted = mixed.sortedByPreference(LibrarySort.MediaType, SortDirection.Descending)
         assertEquals(listOf(4L, 2L, 3L, 1L), sorted.ids())
     }

@@ -9,5 +9,5 @@ data class LightLogEventEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val timestampMs: Long,
     val recordType: String,
-    val payloadJson: String
+    val payloadJson: String,
 )

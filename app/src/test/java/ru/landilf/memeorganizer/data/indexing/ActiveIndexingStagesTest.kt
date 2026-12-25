@@ -13,7 +13,10 @@ class ActiveIndexingStagesTest {
         active.set("a", 9, "video.mp4", IndexingStage.RecognizingSpeech)
         val before = initial.getValue("a")
         assertEquals(IndexingStage.Ocr, before.stage)
-        assertEquals(mapOf("a" to before.copy(stage = IndexingStage.RecognizingSpeech)), active.stages.value)
+        assertEquals(
+            mapOf("a" to before.copy(stage = IndexingStage.RecognizingSpeech)),
+            active.stages.value,
+        )
     }
 
     @Test
