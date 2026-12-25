@@ -63,7 +63,7 @@ room {
 }
 
 val sharedSherpaAar = rootProject.layout.buildDirectory.file("sherpa-shared/sherpa-shared-2.0.3.aar")
-val buildSharedSherpa by tasks.registering(Exec::class) {
+val buildSharedSherpa = tasks.register<Exec>("buildSharedSherpa") {
     description = "Build Sherpa against the app's shared ONNX Runtime"
     inputs.file(rootProject.file("scripts/build_sherpa_shared.sh"))
     outputs.file(sharedSherpaAar)
@@ -193,4 +193,5 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.coroutines.test)
     androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(libs.androidx.work.testing)
 }

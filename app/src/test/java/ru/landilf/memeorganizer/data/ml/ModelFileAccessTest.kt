@@ -53,4 +53,50 @@ class ModelFileAccessTest {
             assertEquals(2, access.activate { 2 })
         }
     }
+
+    @Test
+    fun cancelledReaderLetsWaitingActivationProceed() = runBlocking {
+        withTimeout(5000) {
+            val access = ModelFileAccess()
+            val entered = CompletableDeferred<Unit>()
+            val reader = async {
+                access.read {
+                    entered.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+            entered.await()
+            val activation = async(start = CoroutineStart.UNDISPATCHED) { access.activate { "new" } }
+            assertFalse(activation.isCompleted)
+            reader.cancelAndJoin()
+            assertEquals("new", activation.await())
+        }
+    }
+
+    @Test
+    fun failedActivationReleasesWaitingReadersAndPreservesCurrentVersion() = runBlocking {
+        withTimeout(5000) {
+            val access = ModelFileAccess()
+            var version = 1
+            val entered = CompletableDeferred<Unit>()
+            val finish = CompletableDeferred<Unit>()
+            val activation = async {
+                runCatching {
+                    access.activate {
+                        entered.complete(Unit)
+                        finish.await()
+                        error("validation failed")
+                    }
+                }
+            }
+            entered.await()
+            val reader = async(start = CoroutineStart.UNDISPATCHED) { access.read { version } }
+            assertFalse(reader.isCompleted)
+            finish.complete(Unit)
+            assertEquals("validation failed", activation.await().exceptionOrNull()?.message)
+            assertEquals(1, reader.await())
+            access.activate { version = 2 }
+            assertEquals(2, access.read { version })
+        }
+    }
 }

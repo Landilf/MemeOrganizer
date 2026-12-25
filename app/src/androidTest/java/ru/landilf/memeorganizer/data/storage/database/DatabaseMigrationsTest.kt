@@ -328,6 +328,9 @@ class DatabaseMigrationsTest {
         helper.createDatabase(databaseName, 14).apply {
             execSQL("INSERT INTO memes (id, fileName, mediaType, mimeType, addedAtMillis, contentHash, storedFileName, description, isFavorite, usageCount) VALUES (1, 'a', 'Image', 'image/png', 1, 'hash', 'file', '', 0, 0)")
             execSQL("INSERT INTO media_indexing (memeId, status, attemptCount, updatedAtMillis) VALUES (1, 'partial', 0, 1)")
+            execSQL("INSERT INTO memes (id, fileName, mediaType, mimeType, addedAtMillis, contentHash, storedFileName, description, isFavorite, usageCount) VALUES (2, 'b', 'Image', 'image/png', 2, 'hash2', 'file2', 'keep', 1, 3)")
+            execSQL("INSERT INTO media_indexing_runs (id, startedAtMillis, totalCount, completedCount, failedCount, totalDurationMillis, totalPausedDurationMillis) VALUES (7, 1, 1, 0, 0, 0, 0)")
+            execSQL("INSERT INTO media_indexing (memeId, status, attemptCount, lastError, updatedAtMillis, runId, processingStartedAtMillis) VALUES (2, 'running', 2, 'previous error', 5, 7, 5)")
             close()
         }
         helper.runMigrationsAndValidate(databaseName, 15, true, DatabaseMigrations.MIGRATION_14_15)
@@ -336,6 +339,21 @@ class DatabaseMigrationsTest {
                     assertTrue(cursor.moveToFirst())
                     assertEquals("partial", cursor.getString(0))
                     assertTrue(cursor.isNull(1))
+                }
+                database.query("SELECT status, attemptCount, lastError, runId, processingStartedAtMillis, modelReleaseTag FROM media_indexing WHERE memeId = 2").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("running", cursor.getString(0))
+                    assertEquals(2, cursor.getInt(1))
+                    assertEquals("previous error", cursor.getString(2))
+                    assertEquals(7L, cursor.getLong(3))
+                    assertEquals(5L, cursor.getLong(4))
+                    assertTrue(cursor.isNull(5))
+                }
+                database.query("SELECT description, isFavorite, usageCount FROM memes WHERE id = 2").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("keep", cursor.getString(0))
+                    assertEquals(1, cursor.getInt(1))
+                    assertEquals(3L, cursor.getLong(2))
                 }
             }
     }

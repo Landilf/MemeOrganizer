@@ -10,15 +10,125 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingRunEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
+import ru.landilf.memeorganizer.data.indexing.recoverInterruptedIndexing
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class MediaIndexingRunDaoTest {
+    @Test
+    fun retryPreservesRunAndDoesNotCountUntilTerminalResult() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(), AppDatabase::class.java
+        ).build()
+        try {
+            val id = database.memeDao().insert(MemeEntity(fileName = "cat", mediaType = "Image",
+                mimeType = "image/png", addedAtMillis = 1, contentHash = "hash", storedFileName = "cat"))
+            val runs = database.mediaIndexingRunDao()
+            val dao = database.mediaIndexingDao()
+            val run = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
+            dao.upsert(MediaIndexingEntity(id, "pending", 0, null, 2, run))
+            assertEquals(1, dao.startIfPending(id, run, "pending", "running", 3))
+            assertEquals(1, dao.finishIfRunning(id, run, "running", "pending", 1, "temporary", 4))
+            assertEquals(1, dao.getByMemeId(id)?.attemptCount)
+            assertEquals("temporary", dao.getByMemeId(id)?.lastError)
+            assertEquals(0, runs.getById(run)?.failedCount)
+            assertNull(runs.getById(run)?.finishedAtMillis)
+            assertEquals(1, dao.startIfPending(id, run, "pending", "running", 5))
+            assertNull(dao.getByMemeId(id)?.lastError)
+            database.withTransaction {
+                if (dao.finishIfRunning(id, run, "running", "failed", 2, "permanent", 6) > 0) {
+                    runs.recordTerminalResult(run, 0, 1, 1, 6)
+                }
+            }
+            assertEquals("failed", dao.getByMemeId(id)?.status)
+            assertEquals(1, runs.getById(run)?.failedCount)
+            assertEquals(6L, runs.getById(run)?.finishedAtMillis)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun runningAttemptRemainsRunningAfterDatabaseReopenUntilExplicitlyReset() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "indexing-running-${UUID.randomUUID()}.db"
+        var database = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+        try {
+            val id = database.memeDao().insert(MemeEntity(fileName = "cat", mediaType = "Image",
+                mimeType = "image/png", addedAtMillis = 1, contentHash = "hash", storedFileName = "cat"))
+            val runId = database.mediaIndexingRunDao().insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
+            database.mediaIndexingDao().upsert(MediaIndexingEntity(id, "running", 0, null, 10, runId, 10))
+            database.close()
+            database = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+
+            val dao = database.mediaIndexingDao()
+            assertEquals("running", dao.getByMemeId(id)?.status)
+            assertEquals(0, dao.startIfPending(id, runId, "pending", "running", 20))
+            assertTrue(recoverInterruptedIndexing(dao, requireNotNull(dao.getByMemeId(id)), 21))
+            assertEquals(1, dao.startIfPending(id, runId, "pending", "running", 22))
+            database.withTransaction {
+                if (dao.finishIfRunning(id, runId, "running", "partial", 1, null, 30, "v1") > 0) {
+                    database.mediaIndexingRunDao().recordTerminalResult(runId, 1, 0, 8, 30)
+                }
+            }
+            assertFalse(recoverInterruptedIndexing(dao, requireNotNull(dao.getByMemeId(id)), 31))
+            assertEquals(0, dao.finishIfRunning(id, runId, "running", "partial", 1, null, 32, "v1"))
+            assertEquals(1, database.mediaIndexingRunDao().getById(runId)?.completedCount)
+            assertEquals(30L, database.mediaIndexingRunDao().getById(runId)?.finishedAtMillis)
+        } finally {
+            database.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun cancelOnlyDetachesActiveItemsAndRejectsLateCallbacks() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(), AppDatabase::class.java
+        ).build()
+        try {
+            val runs = database.mediaIndexingRunDao()
+            val indexing = database.mediaIndexingDao()
+            val active = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 3))
+            val finished = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1, finishedAtMillis = 9))
+            suspend fun add(name: String, status: String, run: Long): Long {
+                val id = database.memeDao().insert(MemeEntity(fileName = name, mediaType = "Image",
+                    mimeType = "image/png", addedAtMillis = 1, contentHash = name, storedFileName = name))
+                indexing.upsert(MediaIndexingEntity(id, status, 1, null, 10, run,
+                    if (status == "running") 10 else null))
+                return id
+            }
+            val pending = add("pending", "pending", active)
+            val running = add("running", "running", active)
+            val done = add("done", "done", active)
+            val historical = add("historical", "pending", finished)
+
+            indexing.cancelActiveRuns("pending", "running", "cancelled", 20)
+            runs.cancelActive(20)
+
+            for (id in listOf(pending, running)) {
+                val item = requireNotNull(indexing.getByMemeId(id))
+                assertEquals("pending", item.status)
+                assertEquals("cancelled", item.lastError)
+                assertNull(item.runId)
+                assertNull(item.processingStartedAtMillis)
+                assertEquals(0, indexing.startIfPending(id, active, "pending", "running", 21))
+            }
+            assertEquals(0, indexing.finishIfRunning(running, active, "running", "done", 1, null, 21))
+            assertEquals("done", indexing.getByMemeId(done)?.status)
+            assertEquals(finished, indexing.getByMemeId(historical)?.runId)
+            assertNull(runs.getById(finished)?.cancelledAtMillis)
+        } finally {
+            database.close()
+        }
+    }
+
     @Test
     fun duplicateTerminalCallbackCannotCountSameAttemptTwice() = runBlocking {
         val database = Room.inMemoryDatabaseBuilder(
@@ -173,12 +283,14 @@ class MediaIndexingRunDaoTest {
             val indexing = database.mediaIndexingDao()
             val runId = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
             indexing.upsert(MediaIndexingEntity(memeId, "running", 1, null, 10, runId, 10))
+            val oldAttempt = requireNotNull(indexing.getByMemeId(memeId))
 
             database.withTransaction {
                 indexing.cancelActiveRuns("pending", "running", "cancelled", 20)
                 runs.cancelActive(20)
             }
             assertEquals(0, indexing.resetInterruptedAttempt(memeId, runId, "running", "pending", 10, 30))
+            assertFalse(recoverInterruptedIndexing(indexing, oldAttempt, 30))
             assertEquals(0, indexing.finishIfRunning(memeId, runId, "running", "done", 1, null, 30))
             val item = requireNotNull(indexing.getByMemeId(memeId))
             assertEquals("pending", item.status)
@@ -186,6 +298,53 @@ class MediaIndexingRunDaoTest {
             assertNull(item.runId)
             assertNull(item.processingStartedAtMillis)
             assertEquals(20L, runs.getById(runId)?.cancelledAtMillis)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun recoveryDoesNotReviveAnAlreadyFinishedRun() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(), AppDatabase::class.java
+        ).build()
+        try {
+            val memeId = database.memeDao().insert(MemeEntity(fileName = "cat", mediaType = "Image",
+                mimeType = "image/png", addedAtMillis = 1, contentHash = "hash", storedFileName = "cat"))
+            val runId = database.mediaIndexingRunDao().insert(MediaIndexingRunEntity(
+                startedAtMillis = 1, totalCount = 1, finishedAtMillis = 10))
+            val dao = database.mediaIndexingDao()
+            dao.upsert(MediaIndexingEntity(memeId, "running", 1, null, 5, runId, 5))
+            assertFalse(recoverInterruptedIndexing(dao, requireNotNull(dao.getByMemeId(memeId)), 20))
+            assertEquals("running", dao.getByMemeId(memeId)?.status)
+            assertEquals(10L, database.mediaIndexingRunDao().getById(runId)?.finishedAtMillis)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun recoveryIgnoresIncompleteAndReplacedAttempts() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(), AppDatabase::class.java
+        ).build()
+        try {
+            val id = database.memeDao().insert(MemeEntity(fileName = "cat", mediaType = "Image",
+                mimeType = "image/png", addedAtMillis = 1, contentHash = "hash", storedFileName = "cat"))
+            val runs = database.mediaIndexingRunDao()
+            val oldRun = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
+            val newRun = runs.insert(MediaIndexingRunEntity(startedAtMillis = 2, totalCount = 1))
+            val dao = database.mediaIndexingDao()
+            val old = MediaIndexingEntity(id, "running", 0, null, 10, oldRun, 10)
+            dao.upsert(old)
+            assertFalse(recoverInterruptedIndexing(dao, old.copy(runId = null), 20))
+            assertFalse(recoverInterruptedIndexing(dao, old.copy(processingStartedAtMillis = null), 20))
+            assertFalse(recoverInterruptedIndexing(dao, old.copy(status = "pending"), 20))
+            dao.upsert(old.copy(runId = newRun, processingStartedAtMillis = 15))
+            assertFalse(recoverInterruptedIndexing(dao, old, 20))
+            assertEquals(newRun, dao.getByMemeId(id)?.runId)
+            assertEquals("running", dao.getByMemeId(id)?.status)
+            assertEquals(15L, dao.getByMemeId(id)?.processingStartedAtMillis)
         } finally {
             database.close()
         }
@@ -302,6 +461,7 @@ class MediaIndexingRunDaoTest {
             val runId = database.mediaIndexingRunDao().insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
             val dao = database.mediaIndexingDao()
             dao.upsert(MediaIndexingEntity(id, "running", 0, null, 10, runId, 10))
+            val stale = requireNotNull(dao.getByMemeId(id))
             assertEquals(0, dao.resetInterruptedAttempt(id, runId, "running", "pending", 9, 20))
             assertEquals("running", dao.getByMemeId(id)?.status)
             assertEquals(1, dao.resetInterruptedAttempt(id, runId, "running", "pending", 10, 20))
@@ -309,6 +469,9 @@ class MediaIndexingRunDaoTest {
             assertEquals("pending", reset.status)
             assertNull(reset.processingStartedAtMillis)
             assertEquals(runId, reset.runId)
+            assertEquals(1, dao.startIfPending(id, runId, "pending", "running", 21))
+            assertFalse(recoverInterruptedIndexing(dao, stale, 22))
+            assertEquals(21L, dao.getByMemeId(id)?.processingStartedAtMillis)
         } finally {
             database.close()
         }

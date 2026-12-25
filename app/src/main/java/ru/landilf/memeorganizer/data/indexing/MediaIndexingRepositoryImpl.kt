@@ -1,19 +1,11 @@
 package ru.landilf.memeorganizer.data.indexing
 
-import android.content.Context
 import androidx.room.withTransaction
-import androidx.work.BackoffPolicy
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.workDataOf
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
@@ -33,7 +25,7 @@ internal const val INDEXING_HISTORY_LIMIT = 100
 
 @Singleton
 class MediaIndexingRepositoryImpl @Inject constructor(
-    @param:ApplicationContext private val context: Context,
+    private val workScheduler: IndexingWorkScheduler,
     private val indexingDao: MediaIndexingDao,
     private val indexingRunDao: MediaIndexingRunDao,
     private val memeDao: MemeDao,
@@ -85,7 +77,7 @@ class MediaIndexingRepositoryImpl @Inject constructor(
     }
 
     override suspend fun simulateFailureForDebug(memeId: Long) = withContext(Dispatchers.IO) {
-        WorkManager.getInstance(context).cancelUniqueWork(workName(memeId))
+        workScheduler.cancel(memeId)
         indexingDao.upsert(
             MediaIndexingEntity(
                 memeId = memeId,
@@ -99,7 +91,7 @@ class MediaIndexingRepositoryImpl @Inject constructor(
 
     override suspend fun pauseQueue() = withContext(Dispatchers.IO) {
         queueController.setPaused(true)
-        WorkManager.getInstance(context).cancelAllWorkByTag(INDEXING_WORK_TAG)
+        workScheduler.cancelAll()
         val now = System.currentTimeMillis()
         val scheduledMemeIds = (
             indexingDao.getByStatus(MediaIndexingStatus.Pending.storageValue) +
@@ -112,10 +104,8 @@ class MediaIndexingRepositoryImpl @Inject constructor(
             reason = PAUSED_REASON,
             updatedAtMillis = now
         )
-        WorkManager.getInstance(context).apply {
-            cancelAllWorkByTag(INDEXING_WORK_TAG)
-            scheduledMemeIds.forEach { memeId -> cancelUniqueWork(workName(memeId)) }
-        }
+        workScheduler.cancelAll()
+        scheduledMemeIds.forEach { workScheduler.cancel(it) }
         indexingNotifier.clearProgress()
         Unit
     }
@@ -135,7 +125,7 @@ class MediaIndexingRepositoryImpl @Inject constructor(
             updatedAtMillis = now
         )
         indexingRunDao.cancelActive(now)
-        WorkManager.getInstance(context).cancelAllWorkByTag(INDEXING_WORK_TAG)
+        workScheduler.cancelAll()
         indexingNotifier.clearProgress()
         indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
         AppLogger.ml { "media_indexing.cancelled" }
@@ -221,20 +211,7 @@ class MediaIndexingRepositoryImpl @Inject constructor(
 
     private fun enqueueWork(memeId: Long, runId: Long) {
         AppLogger.ml { "media_indexing.work_enqueue_requested meme_id=$memeId run_id=$runId" }
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            workName(memeId),
-            ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<MediaIndexingWorker>()
-                .setInputData(
-                    workDataOf(
-                        MediaIndexingWorker.MEME_ID_KEY to memeId,
-                        MediaIndexingWorker.RUN_ID_KEY to runId
-                    )
-                )
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
-                .addTag(INDEXING_WORK_TAG)
-                .build()
-        )
+        workScheduler.enqueue(memeId, runId)
     }
 
     companion object {
@@ -244,7 +221,6 @@ class MediaIndexingRepositoryImpl @Inject constructor(
         const val INDEXING_WORK_TAG = "media_indexing"
         private const val DEBUG_FAILURE_ATTEMPTS = 3
         private const val DEBUG_FAILURE_REASON = "DebugFailure: simulated by developer"
-        private const val BACKOFF_SECONDS = 30L
     }
 }
 

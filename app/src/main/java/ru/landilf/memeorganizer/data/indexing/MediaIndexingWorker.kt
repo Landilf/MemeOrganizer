@@ -15,6 +15,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.logging.IndexingEventLogger
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
@@ -23,6 +25,7 @@ import ru.landilf.memeorganizer.data.storage.dao.MediaIndexingDao
 import ru.landilf.memeorganizer.data.storage.dao.MediaIndexingRunDao
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
+import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 import ru.landilf.memeorganizer.domain.model.ml.IndexingProfile
 import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
@@ -46,9 +49,11 @@ class MediaIndexingWorker(
             applicationContext,
             MediaIndexingWorkerEntryPoint::class.java
         )
-        return dependencies.executionLock().withPermit {
-            AppLogger.ml { "media_indexing.work_permit meme_id=$memeId run_id=$runId" }
-            dependencies.modelInstaller().withModelFiles { processWork(dependencies) }
+        return dependencies.executionLock().withMemePermit(memeId) {
+            dependencies.executionLock().withPermit {
+                AppLogger.ml { "media_indexing.work_permit meme_id=$memeId run_id=$runId" }
+                dependencies.modelInstaller().withModelFiles { processWork(dependencies) }
+            }
         }
     }
 
@@ -74,6 +79,9 @@ class MediaIndexingWorker(
         if (queueController.isPaused()) {
             AppLogger.ml { "media_indexing.work_skipped meme_id=$memeId run_id=$runId reason=paused" }
             return Result.success()
+        }
+        if (recoverInterruptedIndexing(indexingDao, current, System.currentTimeMillis())) {
+            AppLogger.ml { "media_indexing.recovered meme_id=$memeId run_id=$runId" }
         }
         runCatching { dependencies.thumbnailCache().ensure(meme) }
         val modelPackage = dependencies.modelInstaller().activePackage()
@@ -224,8 +232,29 @@ class MediaIndexingWorker(
 @Singleton
 class IndexingExecutionLock @Inject constructor(private val settings: AppSettingsRepository) {
     private val gate = AdjustableConcurrencyGate(settings.observeSettings().map { it.indexingParallelism })
+    private val memeLocks = IndexingMemeLocks()
 
     suspend fun <T> withPermit(block: suspend () -> T): T = gate.withPermit(block)
+    internal suspend fun <T> withMemePermit(memeId: Long, block: suspend () -> T): T = memeLocks.withPermit(memeId, block)
+}
+
+internal class IndexingMemeLocks {
+    private val locks = Array(256) { Mutex() }
+
+    suspend fun <T> withPermit(memeId: Long, block: suspend () -> T): T =
+        locks[Math.floorMod(memeId.hashCode(), locks.size)].withLock { block() }
+}
+
+internal suspend fun recoverInterruptedIndexing(
+    dao: MediaIndexingDao,
+    current: MediaIndexingEntity,
+    now: Long
+): Boolean {
+    val runId = current.runId ?: return false
+    val startedAt = current.processingStartedAtMillis ?: return false
+    if (current.status != MediaIndexingStatus.Running.storageValue) return false
+    return dao.resetInterruptedAttempt(current.memeId, runId, MediaIndexingStatus.Running.storageValue,
+        MediaIndexingStatus.Pending.storageValue, startedAt, now) > 0
 }
 
 private suspend fun notifyRunProgress(
