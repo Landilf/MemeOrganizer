@@ -8,6 +8,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -85,5 +87,109 @@ class LibraryRestoreRecoveryTest {
         recovery.recover(helper.writableDatabase)
 
         assertEquals("old", File(media, "old").readText())
+    }
+
+    @Test
+    fun interruptedFirstRestoreRemovesCandidateAndCanBeRetried() {
+        val media = File(root, "memes")
+        recovery.begin(hadPrevious = false)
+        media.mkdirs()
+        File(media, "new").writeText("incomplete")
+
+        recovery.recover(helper.writableDatabase)
+
+        assertFalse(media.exists())
+        recovery.begin(hadPrevious = false)
+        recovery.recover(helper.writableDatabase)
+        assertFalse(media.exists())
+    }
+
+    @Test
+    fun committedFirstRestoreKeepsNewMediaAfterRepeatedRecovery() {
+        val media = File(root, "memes").apply { mkdirs() }
+        val id = recovery.begin(hadPrevious = false)
+        File(media, "new").writeText("new")
+        recovery.markCommitted(helper.writableDatabase, id)
+
+        recovery.recover(helper.writableDatabase)
+        recovery.recover(helper.writableDatabase)
+
+        assertEquals("new", File(media, "new").readText())
+    }
+
+    @Test
+    fun staleCommitMarkerDoesNotConfirmAnotherRestore() {
+        val media = File(root, "memes").apply { mkdirs() }
+        File(media, "old").writeText("old")
+        recovery.markCommitted(helper.writableDatabase, "previous-transaction")
+        recovery.begin(hadPrevious = true)
+        recovery.movePrevious()
+        media.mkdirs()
+        File(media, "new").writeText("new")
+
+        recovery.recover(helper.writableDatabase)
+
+        assertEquals("old", File(media, "old").readText())
+        assertFalse(File(media, "new").exists())
+    }
+
+    @Test
+    fun committedRestoreWithMissingMediaKeepsJournalAndPreviousCopy() {
+        val media = File(root, "memes").apply { mkdirs() }
+        File(media, "old").writeText("old")
+        val id = recovery.begin(hadPrevious = true)
+        recovery.movePrevious()
+        recovery.markCommitted(helper.writableDatabase, id)
+
+        assertThrows(IllegalStateException::class.java) { recovery.recover(helper.writableDatabase) }
+        assertEquals("old", File(root, ".memes-before-restore/old").readText())
+        assertTrue(File(root, ".library-restore.json").exists())
+    }
+
+    @Test
+    fun unfinishedRestoreBlocksNewJournalUntilRecovery() {
+        val media = File(root, "memes").apply { mkdirs() }
+        File(media, "old").writeText("old")
+        recovery.begin(hadPrevious = true)
+        recovery.movePrevious()
+
+        assertThrows(IllegalStateException::class.java) { recovery.begin(hadPrevious = false) }
+        assertEquals("old", File(root, ".memes-before-restore/old").readText())
+        recovery.recover(helper.writableDatabase)
+        recovery.begin(hadPrevious = true)
+        assertEquals("old", File(media, "old").readText())
+    }
+
+    @Test
+    fun damagedJournalLeavesBothMediaCopiesUntouched() {
+        val media = File(root, "memes").apply { mkdirs() }
+        File(media, "old").writeText("old")
+        recovery.begin(hadPrevious = true)
+        recovery.movePrevious()
+        media.mkdirs()
+        File(media, "new").writeText("new")
+        File(root, ".library-restore.json").writeText("{")
+
+        assertThrows(org.json.JSONException::class.java) { recovery.recover(helper.writableDatabase) }
+        assertEquals("old", File(root, ".memes-before-restore/old").readText())
+        assertEquals("new", File(media, "new").readText())
+        assertTrue(File(root, ".library-restore.json").exists())
+    }
+
+    @Test
+    fun backupJournalIsRecoveredWhenPrimaryJournalIsMissing() {
+        val media = File(root, "memes").apply { mkdirs() }
+        File(media, "old").writeText("old")
+        recovery.begin(hadPrevious = true)
+        recovery.movePrevious()
+        val journal = File(root, ".library-restore.json")
+        assertTrue(journal.renameTo(File(root, ".library-restore.json.bak")))
+        media.mkdirs()
+        File(media, "new").writeText("new")
+
+        recovery.recover(helper.writableDatabase)
+
+        assertEquals("old", File(media, "old").readText())
+        assertFalse(File(media, "new").exists())
     }
 }

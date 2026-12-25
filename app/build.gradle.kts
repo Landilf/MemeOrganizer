@@ -3,9 +3,44 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kover)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.androidx.room)
+}
+
+kover {
+    currentProject {
+        createVariant("business") {
+            add("debug")
+        }
+    }
+    reports {
+        variant("business") {
+            filters {
+                val root = "ru.landilf.memeorganizer"
+                includes {
+                    classes(
+                        "$root.domain.*",
+                        "$root.data.*",
+                        "$root.core.*",
+                        "$root.presentation.*ViewModel",
+                        "$root.presentation.*ViewModel\$*",
+                        "$root.presentation.LibraryOrderingKt*",
+                        "$root.presentation.indexing.ManualIndexingRequest*",
+                        "$root.presentation.indexing.RemainingTimeSmoother*"
+                    )
+                }
+                excludes {
+                    classes(
+                        "*_Impl", "*_Impl\$*",
+                        "*_Factory", "*_Factory\$*", "*_Factory_Impl*",
+                        "*_MembersInjector*", "*_HiltModules*", "*_ProvideFactory*"
+                    )
+                }
+            }
+        }
+    }
 }
 
 val releaseSigningProperties = Properties().apply {
@@ -151,8 +186,11 @@ dependencies {
     ksp(libs.hilt.compiler)
 
     testImplementation(libs.junit)
+    testImplementation(libs.json)
     testImplementation(libs.coroutines.test)
+    implementation(libs.coroutines.android)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.coroutines.test)
     androidTestImplementation(libs.androidx.room.testing)
 }

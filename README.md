@@ -108,11 +108,32 @@ APK появится в `app/build/outputs/apk/debug/`. Для запуска т
 ./gradlew connectedDebugAndroidTest
 ```
 
+## Покрытие кода
+
+Одна команда запускает JVM-тесты debug-варианта и формирует два HTML-отчёта Kover.
+
+```bash
+./gradlew :app:koverHtmlReportDebug :app:koverHtmlReportBusiness
+```
+
+| Отчёт | Локальный файл | Артефакт GitHub Actions |
+|---|---|---|
+| Полный | `app/build/reports/kover/htmlDebug/index.html` | `meme-organizer-coverage` |
+| Бизнес-логика | `app/build/reports/kover/htmlBusiness/index.html` | `meme-organizer-coverage-business` |
+
+Второй отчёт охватывает пакеты `domain`, `data`, `core`, классы ViewModel,
+сортировку библиотеки, ручной запуск индексации и сглаживание оценки времени.
+Фильтр в `app/build.gradle.kts` исключает сгенерированные реализации Room и фабрики
+внедрения зависимостей. При добавлении логики в другие классы `presentation`
+обновляй список включений. Оба отчёта используют один набор тестов. Тесты на
+устройстве и нативный C++ код не учитываются. Минимальный процент покрытия не задан.
+
 ## CI
 
 GitHub Actions запускает unit-тесты и собирает debug APK для push в `dev` и
 `main`, а также для pull request в `main`. Успешная сборка APK прикладывается к
-запуску workflow как артефакт.
+запуску workflow как артефакт. Чтобы посмотреть отчёт Kover, распакуй
+соответствующий артефакт из таблицы выше и открой `index.html`.
 
 Ручной запуск workflow `Release Android APK` создаёт следующую версию, signed
 APK и GitHub Release. Настройка keystore, GitHub Secrets и выбор типа версии

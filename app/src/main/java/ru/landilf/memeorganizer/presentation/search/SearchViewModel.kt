@@ -26,11 +26,18 @@ data class SearchUiState(
 )
 
 @HiltViewModel
-class SearchViewModel @Inject constructor(
+class SearchViewModel internal constructor(
     private val prepareSearch: PrepareMemeSearchUseCase,
     private val searchMemes: SearchMemesUseCase,
-    private val searchActionLog: SearchActionLogWriter
+    private val searchActionLog: SearchActionLogWriter,
+    private val reportError: (Throwable, () -> String) -> Unit
 ) : ViewModel() {
+    @Inject constructor(
+        prepareSearch: PrepareMemeSearchUseCase,
+        searchMemes: SearchMemesUseCase,
+        searchActionLog: SearchActionLogWriter
+    ) : this(prepareSearch, searchMemes, searchActionLog, AppLogger::mlError)
+
     private val _state = MutableStateFlow(SearchUiState())
     val state = _state.asStateFlow()
     private var queryJob: Job? = null
@@ -52,7 +59,7 @@ class SearchViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                AppLogger.mlError(error) { "search.prepare.failed" }
+                reportError(error) { "search.prepare.failed" }
                 _state.update { it.copy(preparing = false, error = true) }
             }
         }
@@ -97,7 +104,7 @@ class SearchViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                AppLogger.mlError(error) { "search.query.failed" }
+                reportError(error) { "search.query.failed" }
                 _state.update { state ->
                     if (state.query == query) state.copy(
                         preparing = false,

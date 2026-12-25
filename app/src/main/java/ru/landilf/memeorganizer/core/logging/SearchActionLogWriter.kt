@@ -3,9 +3,11 @@ package ru.landilf.memeorganizer.core.logging
 import org.json.JSONObject
 import javax.inject.Inject
 
-class SearchActionLogWriter @Inject constructor(
-    private val lightLog: LightLogStore
+class SearchActionLogWriter internal constructor(
+    private val write: suspend (String, JSONObject) -> Unit
 ) {
+    @Inject constructor(lightLog: LightLogStore) : this(lightLog::record)
+
     suspend fun record(
         searchId: String,
         actionType: String,
@@ -19,6 +21,6 @@ class SearchActionLogWriter @Inject constructor(
             .put("time_since_impression_ms", System.currentTimeMillis() - impressionAtMs)
         if (fileHash != null) payload.put("file_hash", fileHash)
         if (rank != null) payload.put("rank", rank)
-        lightLog.record("search_action", payload)
+        write("search_action", payload)
     }
 }

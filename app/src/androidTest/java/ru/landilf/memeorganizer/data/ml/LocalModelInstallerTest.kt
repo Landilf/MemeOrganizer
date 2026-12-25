@@ -7,6 +7,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,11 +25,10 @@ import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
 
 @RunWith(AndroidJUnit4::class)
 class LocalModelInstallerTest {
-    @Test
-    fun installsValidPackageAndRejectsUnsafeArchive() = runBlocking {
+    private class Fixture {
         val base = ApplicationProvider.getApplicationContext<Context>()
         val testDir = File(base.cacheDir, "installer-${UUID.randomUUID()}").apply { mkdirs() }
-        val context = object : android.content.ContextWrapper(base) {
+        val context: Context = object : android.content.ContextWrapper(base) {
             override fun getFilesDir() = testDir
         }
         val installer = LocalModelInstaller(context, QueryEmbeddingCache(context))
@@ -35,33 +36,86 @@ class LocalModelInstallerTest {
             .joinToString("") { "%02x".format(it) }
         val manifest = modelTestManifest(hash, "text_encoder_int8.onnx")
 
-        fun archive(name: String, files: Map<String, String>): File {
-            val archive = File(testDir, name)
-            TarArchiveOutputStream(GZIPOutputStream(archive.outputStream())).use { tar ->
-                files.forEach { (path, content) ->
-                    val bytes = content.toByteArray()
-                    tar.putArchiveEntry(TarArchiveEntry(path).apply { size = bytes.size.toLong() })
-                    tar.write(bytes)
-                    tar.closeArchiveEntry()
-                }
-            }
-            return archive
-        }
+        val metadata = MODEL_TEST_COMPATIBILITY
+    }
+
+    private fun withInstaller(block: suspend Fixture.(TextModelPackage) -> Unit) = runBlocking {
+        val fixture = Fixture()
         try {
-            val metadata = MODEL_TEST_COMPATIBILITY
-            val modern = archive("modern.tgz", mapOf(
-                "meme-organizer-mobile-v0.1.0/preset_manifest.json" to manifest,
-                "meme-organizer-mobile-v0.1.0/compatibility.json" to metadata,
-                "meme-organizer-mobile-v0.1.0/text_encoder_int8.onnx" to "model",
-                "meme-organizer-mobile-v0.1.0/tokenizer/tokenizer.json" to "{}"
-            ))
-            val first = installer.install(Uri.fromFile(modern))
-            assertSame(first, installer.activePackage())
+            with(fixture) {
+                val modern = testDir.archive("modern.tgz", mapOf(
+                    "meme-organizer-mobile-v0.1.0/preset_manifest.json" to manifest,
+                    "meme-organizer-mobile-v0.1.0/compatibility.json" to metadata,
+                    "meme-organizer-mobile-v0.1.0/text_encoder_int8.onnx" to "model",
+                    "meme-organizer-mobile-v0.1.0/tokenizer/tokenizer.json" to "{}"
+                ))
+                val first = installer.install(Uri.fromFile(modern))
+                assertSame(first, installer.activePackage())
+                block(first)
+            }
+        } finally {
+            fixture.testDir.deleteRecursively()
+        }
+    }
+
+    private fun File.archive(name: String, files: Map<String, String>): File {
+        val archive = File(this, name)
+        TarArchiveOutputStream(GZIPOutputStream(archive.outputStream())).use { tar ->
+            files.forEach { (path, content) ->
+                val bytes = content.toByteArray()
+                tar.putArchiveEntry(TarArchiveEntry(path).apply { size = bytes.size.toLong() })
+                tar.write(bytes)
+                tar.closeArchiveEntry()
+            }
+        }
+        return archive
+    }
+
+    @Test
+    fun rejectsDamagedEncodersBeforeReplacingActivePackage() =
+        withInstaller { first ->
+            val root = "meme-organizer-mobile-v1.0.0"
+            val newManifest = JSONObject(manifest).put("schema_version", "1.0.0")
+            val components = newManifest.getJSONArray("components")
+            components.getJSONObject(1).getJSONObject("preprocessing").put("conf_thresh", 0.4)
+            val encoders = listOf("visual_encoder", "audio_encoder")
+            for (name in encoders) {
+                components.put(JSONObject().put("name", name).put("path", "${name}_int8.onnx")
+                    .put("runtime", "onnx").put("sha256", hash).put("preprocessing", JSONObject())
+                    .put("inputs", JSONArray()).put("outputs", JSONArray()))
+            }
+            val newMetadata = JSONObject(metadata.replace("0.1.0", "1.0.0"))
+                .put("min_app_version_code", 1000000)
+            val files = mapOf(
+                "$root/preset_manifest.json" to newManifest.toString(),
+                "$root/compatibility.json" to newMetadata.toString(),
+                "$root/text_encoder_int8.onnx" to "model",
+                "$root/tokenizer/tokenizer.json" to "{}",
+                "$root/visual_encoder_int8.onnx" to "model",
+                "$root/audio_encoder_int8.onnx" to "model"
+            )
+            for (name in encoders) {
+                val damaged = testDir.archive("$name.tgz", files + ("$root/${name}_int8.onnx" to "corrupt"))
+                val error = assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { installer.install(Uri.fromFile(damaged)) }
+                }
+                assertTrue(error.message.orEmpty().contains("${name}_int8.onnx"))
+                assertSame(first, installer.activePackage())
+            }
+            val updated = installer.install(Uri.fromFile(testDir.archive("v1.tgz", files)))
+            assertEquals("v1.0.0-mobile", updated.releaseTag)
+            assertEquals(7, updated.components.size)
+            assertEquals(0.4f, updated.components.getValue("ocr_det").confidenceThreshold)
+        }
+
+    @Test
+    fun installsValidPackageAndRejectsUnsafeArchive() =
+        withInstaller { first ->
             val restarted = LocalModelInstaller(context, QueryEmbeddingCache(context))
             assertFalse(requireNotNull(restarted.loadActivePackage()).cacheHit)
             assertTrue(requireNotNull(restarted.loadActivePackage()).cacheHit)
             assertEquals("v0.1.0-mobile", installer.activePackage()?.releaseTag)
-            val withoutMetadata = archive("downloaded.tgz", mapOf(
+            val withoutMetadata = testDir.archive("downloaded.tgz", mapOf(
                 "meme-organizer-mobile-v0.1.0/preset_manifest.json" to manifest,
                 "meme-organizer-mobile-v0.1.0/text_encoder_int8.onnx" to "model",
                 "meme-organizer-mobile-v0.1.0/tokenizer/tokenizer.json" to "{}"
@@ -79,7 +133,7 @@ class LocalModelInstallerTest {
             assertFalse(first.modelFile.exists())
             assertSame(replacement, installer.activePackage())
             assertEquals(replacement.modelFile, restarted.activePackage()?.modelFile)
-            val incompatible = archive("incompatible.tgz", mapOf(
+            val incompatible = testDir.archive("incompatible.tgz", mapOf(
                 "meme-organizer-mobile-v0.1.0/preset_manifest.json" to manifest,
                 "meme-organizer-mobile-v0.1.0/compatibility.json" to metadata.replace("\"min_app_version_code\":1000", "\"min_app_version_code\":999999999"),
                 "meme-organizer-mobile-v0.1.0/text_encoder_int8.onnx" to "model",
@@ -90,7 +144,7 @@ class LocalModelInstallerTest {
             }
             assertEquals("v0.1.0-mobile", installer.activePackage()?.releaseTag)
             val unsafe =
-                archive("unsafe.tgz", mapOf("meme-organizer-mobile-v0.1.0/../../outside" to "bad"))
+                testDir.archive("unsafe.tgz", mapOf("meme-organizer-mobile-v0.1.0/../../outside" to "bad"))
             assertThrows(IllegalArgumentException::class.java) {
                 runBlocking {
                     installer.install(
@@ -101,7 +155,7 @@ class LocalModelInstallerTest {
                 }
             }
             assertEquals(hash, installer.activePackage()?.modelSha256)
-            val invalidRoot = archive("invalid-root.tgz", mapOf("meme-organizer-mobile-v3.1/preset_manifest.json" to manifest))
+            val invalidRoot = testDir.archive("invalid-root.tgz", mapOf("meme-organizer-mobile-v3.1/preset_manifest.json" to manifest))
             assertThrows(IllegalArgumentException::class.java) {
                 runBlocking { installer.install(Uri.fromFile(invalidRoot)) }
             }
@@ -115,8 +169,5 @@ class LocalModelInstallerTest {
             assertFalse(requireNotNull(installer.loadActivePackage()).cacheHit)
             assertTrue(replacement.tokenizerFile.delete())
             assertNull(installer.activePackage())
-        } finally {
-            testDir.deleteRecursively()
         }
-    }
 }

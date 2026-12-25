@@ -47,7 +47,21 @@ jobs:
       - name: Run unit tests and build debug APK
         env:
           SHERPA_CACHED_AAR: ${{ github.workspace }}/.ci-cache/sherpa-shared-2.0.3.aar
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: ./gradlew --no-daemon testDebugUnitTest :app:koverHtmlReportDebug :app:koverHtmlReportBusiness assembleDebug
+
+      - name: Upload JVM coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: meme-organizer-coverage
+          path: app/build/reports/kover/htmlDebug/
+          if-no-files-found: error
+
+      - name: Upload business logic coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: meme-organizer-coverage-business
+          path: app/build/reports/kover/htmlBusiness/
+          if-no-files-found: error
 
       - name: Prepare Sherpa AAR for cache
         run: |

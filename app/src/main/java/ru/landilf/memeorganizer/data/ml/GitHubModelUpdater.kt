@@ -38,19 +38,6 @@ import javax.net.ssl.HttpsURLConnection
 
 private val Context.modelUpdateDataStore by preferencesDataStore("model_update")
 
-data class ModelRelease(
-    val tag: String,
-    val title: String,
-    val isPrerelease: Boolean,
-    val archiveName: String,
-    val archiveUrl: String,
-    val archiveSizeBytes: Long,
-    val checksumsUrl: String,
-    val archiveSha256: String? = null,
-    val compatibilityUrl: String? = null,
-    val compatibility: ReleaseCompatibility? = null
-)
-
 sealed interface ModelUpdateCheck {
     data object UpToDate : ModelUpdateCheck
     data object Offline : ModelUpdateCheck
@@ -80,8 +67,10 @@ class GitHubModelUpdater @Inject constructor(
         val preferences = context.modelUpdateDataStore.data.first()
         val lastCheck = preferences[LAST_SUCCESSFUL_CHECK]
         val installedTag = installer.activePackage()?.releaseTag
-        if (!manual && installedTag != null && preferences[PENDING_CHECK] != true && lastCheck != null &&
-            System.currentTimeMillis() - lastCheck in 0 until intervalMillis
+        if (canSkipModelCheck(
+                manual, installedTag, preferences[PENDING_CHECK] == true, lastCheck,
+                System.currentTimeMillis(), intervalMillis
+            )
         ) return@withContext ModelUpdateCheck.UpToDate
         val release = latestCompatibleRelease()
         context.modelUpdateDataStore.edit { stored ->
@@ -91,13 +80,9 @@ class GitHubModelUpdater @Inject constructor(
                 installedTag
         }
         if (release == null) return@withContext ModelUpdateCheck.UpToDate
-        val dismissedTag = preferences[DISMISSED_TAG]
-        if (installedTag != null && compareVersions(
-                release.tag,
-                installedTag
-            ) <= 0
-        ) return@withContext ModelUpdateCheck.UpToDate
-        if (!manual && dismissedTag == release.tag) return@withContext ModelUpdateCheck.UpToDate
+        if (!shouldOfferModel(release.tag, installedTag, preferences[DISMISSED_TAG], manual)) {
+            return@withContext ModelUpdateCheck.UpToDate
+        }
         ModelUpdateCheck.Available(release)
     }
 
@@ -110,7 +95,7 @@ class GitHubModelUpdater @Inject constructor(
         val releases = loadReleasePages()
         releases.mapNotNull { release ->
             if (release.getBoolean("draft")) return@mapNotNull null
-            runCatching { release.toModelRelease(loadChecksum = false) }
+            runCatching { release.toModelRelease() }
                 .onFailure { error ->
                     AppLogger.ml {
                         "update.release.skip tag=${release.optString("tag_name")} type=${error.javaClass.simpleName}"
@@ -265,58 +250,13 @@ class GitHubModelUpdater @Inject constructor(
     }
 
     private suspend fun latestCompatibleRelease(): ModelRelease? {
-        val candidates = loadReleasePages()
-            .filter { !it.getBoolean("draft") && !it.getBoolean("prerelease") }
-            .mapNotNull { json -> runCatching { json.toModelRelease(loadChecksum = false) }.getOrNull() }
-            .sortedWith { left, right -> compareVersions(right.tag, left.tag) }
         val appVersion = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
-        for (candidate in candidates) {
-            val url = candidate.compatibilityUrl ?: continue
-            // Network and malformed metadata errors are surfaced, not treated as incompatibility.
-            val compatibility = ReleaseCompatibility.parse(JSONObject(downloadText(url)), candidate.tag, candidate.archiveName)
-            if (compatibility.supports(appVersion)) return candidate.copy(compatibility = compatibility)
-        }
-        return null
+        return selectCompatibleRelease(loadReleasePages(), appVersion, ::downloadText)
     }
 
     private suspend fun loadReleasePages(): List<JSONObject> = collectReleasePages { page ->
         val json = org.json.JSONArray(readHttpText(openConnection("$ALL_RELEASES_URL&page=$page")))
         List(json.length()) { index -> json.getJSONObject(index) }
-    }
-
-    private fun JSONObject.toModelRelease(loadChecksum: Boolean): ModelRelease {
-        val tag = getString("tag_name")
-        require(VERSION_PATTERN.matches(tag)) { "Unsupported model release tag" }
-        val assets = getJSONArray("assets")
-        fun asset(predicate: (String) -> Boolean): JSONObject? = (0 until assets.length())
-            .asSequence().map { assets.getJSONObject(it) }
-            .firstOrNull { predicate(it.getString("name")) }
-
-        val archive =
-            requireNotNull(asset { it.endsWith(".tar.gz") }) { "Model archive is missing" }
-        val checksums = requireNotNull(asset {
-            it.equals(
-                "SHA256SUMS.txt",
-                ignoreCase = true
-            )
-        }) { "SHA256SUMS.txt is missing" }
-        val archiveName = archive.getString("name")
-        val checksumsUrl = checksums.getString("browser_download_url")
-        return ModelRelease(
-            tag = tag,
-            title = optString("name").ifBlank { tag },
-            isPrerelease = getBoolean("prerelease"),
-            archiveName = archiveName,
-            archiveUrl = archive.getString("browser_download_url"),
-            archiveSizeBytes = archive.getLong("size"),
-            checksumsUrl = checksumsUrl,
-            compatibilityUrl = asset { it == "compatibility.json" }?.getString("browser_download_url"),
-            archiveSha256 = if (loadChecksum) {
-                checksumFor(downloadText(checksumsUrl), archiveName)
-            } else {
-                null
-            }
-        )
     }
 
     private fun downloadText(url: String): String {
@@ -328,12 +268,6 @@ class GitHubModelUpdater @Inject constructor(
             connection.disconnect()
         }
     }
-
-    private fun checksumFor(contents: String, archiveName: String): String = contents.lineSequence()
-        .mapNotNull { line -> CHECKSUM_PATTERN.matchEntire(line.trim()) }
-        .firstOrNull { it.groupValues[2].removePrefix("*") == archiveName }
-        ?.groupValues?.get(1)?.lowercase()
-        ?: error("Archive checksum is missing")
 
     private fun openConnection(url: String): HttpsURLConnection {
         require(url.startsWith("https://")) { "Only HTTPS releases are supported" }
@@ -353,15 +287,6 @@ class GitHubModelUpdater @Inject constructor(
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }
 
-    private fun compareVersions(left: String, right: String): Int {
-        val l =
-            requireNotNull(VERSION_PATTERN.matchEntire(left)).groupValues.drop(1).map(String::toInt)
-        val r = requireNotNull(VERSION_PATTERN.matchEntire(right)).groupValues.drop(1)
-            .map(String::toInt)
-        return l.zip(r).firstOrNull { it.first != it.second }?.let { it.first.compareTo(it.second) }
-            ?: 0
-    }
-
     private companion object {
         const val ALL_RELEASES_URL =
             "https://api.github.com/repos/alexo375/meme-organizer/releases?per_page=100"
@@ -369,8 +294,6 @@ class GitHubModelUpdater @Inject constructor(
         val DISMISSED_TAG = stringPreferencesKey("dismissed_model_release_tag")
         val LAST_SUCCESSFUL_CHECK = longPreferencesKey("last_successful_check_ms")
         val PENDING_CHECK = booleanPreferencesKey("pending_check")
-        val VERSION_PATTERN = Regex("v(\\d+)\\.(\\d+)\\.(\\d+)-mobile")
-        val CHECKSUM_PATTERN = Regex("([0-9a-fA-F]{64})\\s+(.+)")
         const val REPORT_INTERVAL = 256L * 1024L
     }
 }
@@ -384,12 +307,6 @@ private inline fun <T> networkRead(block: () -> T): T = try {
         throw ModelDownloadNetworkException(error)
     }
     throw error
-}
-
-private fun modelDownloadRetryDelay(retries: Int): Long? = when (retries) {
-    0 -> 15_000L
-    1 -> 30_000L
-    else -> null
 }
 
 internal fun isValidModelDownloadRange(value: String, offset: Long, total: Long): Boolean {

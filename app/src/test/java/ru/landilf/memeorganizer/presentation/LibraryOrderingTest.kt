@@ -1,0 +1,66 @@
+package ru.landilf.memeorganizer.presentation
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import ru.landilf.memeorganizer.domain.model.meme.Meme
+import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
+import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
+import ru.landilf.memeorganizer.domain.model.settings.SortDirection
+import java.time.Instant
+
+class LibraryOrderingTest {
+    private fun item(id: Long, added: Long, used: Long? = null, count: Long = 0) = Meme(
+        id, "cat.png", MemeMediaType.Image, "image/png", Instant.ofEpochMilli(added),
+        "hash-$id", "file-$id", lastUsedAt = used?.let(Instant::ofEpochMilli), usageCount = count
+    )
+
+    private val library = listOf(
+        item(1, 10, 70, 2), item(2, 20, 60, 2), item(3, 20), item(4, 5, 50, 5)
+    )
+
+    private fun List<Meme>.ids() = map { it.id }
+
+    @Test
+    fun addedAtBreaksTimestampTiesById() {
+        val sorted = library.sortedByPreference(LibrarySort.AddedAt, SortDirection.Descending)
+        assertEquals(listOf(3L, 2L, 1L, 4L), sorted.ids())
+        assertEquals(listOf(1L, 2L, 3L, 4L), library.ids())
+    }
+
+    @Test
+    fun ascendingOrderReversesTimestampAndId() {
+        val sorted = library.sortedByPreference(LibrarySort.AddedAt, SortDirection.Ascending)
+        assertEquals(listOf(4L, 1L, 2L, 3L), sorted.ids())
+    }
+
+    @Test
+    fun usageCountWinsOverRecencyAndNeverUsedComesLast() {
+        val sorted = library.sortedByPreference(LibrarySort.UsageCount, SortDirection.Descending)
+        assertEquals(listOf(4L, 1L, 2L, 3L), sorted.ids())
+    }
+
+    @Test
+    fun equalUsageAndLastUseFallBackToCreationTime() {
+        val neverUsed = listOf(item(1, 10), item(2, 20))
+        val sorted = neverUsed.sortedByPreference(LibrarySort.UsageCount, SortDirection.Descending)
+        assertEquals(listOf(2L, 1L), sorted.ids())
+    }
+
+    @Test
+    fun groupsImagesGifsAndVideosWithNewestFirstInEachGroup() {
+        val mixed = listOf(item(1, 60).copy(mediaType = MemeMediaType.Video), item(2, 20),
+            item(3, 50).copy(mediaType = MemeMediaType.Gif), item(4, 40))
+        val sorted = mixed.sortedByPreference(LibrarySort.MediaType, SortDirection.Descending)
+        assertEquals(listOf(4L, 2L, 3L, 1L), sorted.ids())
+    }
+
+    @Test
+    fun recentlyAddedIncludesBoundaryAndIgnoresLastUse() {
+        assertEquals(listOf(2L, 3L), library.recentlyAdded(20).ids())
+    }
+
+    @Test
+    fun recentlyUsedOrdersByLastUseAndExcludesUnusedAndExpiredItems() {
+        assertEquals(listOf(1L, 2L), library.reversed().recentlyUsed(60).ids())
+    }
+}

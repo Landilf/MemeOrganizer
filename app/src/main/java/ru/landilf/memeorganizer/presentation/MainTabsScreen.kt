@@ -203,10 +203,8 @@ internal fun MainTabsScreen(
     }
     val recentStartMillis = System.currentTimeMillis() - RECENT_ALBUM_PERIOD_MILLIS
     val systemAlbumMemes = when (openedSystemAlbum) {
-        SystemAlbum.RecentlyAdded -> memes.filter { it.addedAt.toEpochMilli() >= recentStartMillis }
-        SystemAlbum.RecentlyUsed -> memes.filter { meme ->
-            meme.lastUsedAt?.toEpochMilli()?.let { it >= recentStartMillis } == true
-        }.sortedByDescending { it.lastUsedAt }
+        SystemAlbum.RecentlyAdded -> memes.recentlyAdded(recentStartMillis)
+        SystemAlbum.RecentlyUsed -> memes.recentlyUsed(recentStartMillis)
         null -> emptyList()
     }
     val albumWithOptions = albums.firstOrNull { it.id == albumOptionsId }

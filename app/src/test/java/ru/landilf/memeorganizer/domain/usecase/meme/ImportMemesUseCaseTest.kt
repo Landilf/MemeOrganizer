@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.domain.usecase.meme
 
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -79,5 +80,26 @@ class ImportMemesUseCaseTest {
         }
 
         assertEquals(listOf(sources.first()), received)
+    }
+
+    @Test
+    fun `captures the selection before collection and restarts after early cancellation`() = runTest {
+        val original = listOf(ImportSource("a"), ImportSource("b"))
+        val selection = original.toMutableList()
+        val received = mutableListOf<ImportSource>()
+        val repository = object : MemeRepository {
+            override fun observeMemes() = flowOf(emptyList<Meme>())
+            override suspend fun importMeme(source: ImportSource): ImportResult {
+                received += source
+                return ImportResult.Failed(ImportFailure.SourceUnavailable)
+            }
+        }
+        val batch = ImportMemesUseCase(repository)(selection)
+        selection.clear()
+        assertEquals(emptyList<ImportSource>(), received)
+        batch.take(2).toList()
+        assertEquals(original.take(1), received)
+        assertEquals(listOf(0, 1, 2), batch.toList().map { it.completed })
+        assertEquals(original.take(1) + original, received)
     }
 }
