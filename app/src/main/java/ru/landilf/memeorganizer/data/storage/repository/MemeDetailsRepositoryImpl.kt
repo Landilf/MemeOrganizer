@@ -90,9 +90,9 @@ constructor(
             for (id in memeIds) {
                 val meme = memes.getById(id) ?: continue
                 val file = File(File(context.filesDir, "memes"), meme.storedFileName)
-                val pending = File(file.parentFile, ".delete-${java.util.UUID.randomUUID()}")
+                val pending = File(file.parentFile, ".delete-id-$id")
                 val moved = file.exists()
-                if (moved && !file.renameTo(pending))
+                if (moved && (pending.exists() || !file.renameTo(pending)))
                     throw java.io.IOException("Cannot remove file")
                 try {
                     database.withTransaction {

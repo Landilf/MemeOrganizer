@@ -218,4 +218,30 @@ class ImportViewModelTest {
         assertEquals(mapOf("b" to details), vm.state.value.detailsBySource)
         assertTrue(vm.state.value.selected.isEmpty())
     }
+
+    @Test
+    fun incomingShareWaitsForNextBatch() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm = createViewModel(handle)
+        importFile = { ImportResult.Imported(meme) }
+        vm.setSources(listOf("first"))
+        vm.startImport()
+        vm.setSources(listOf("first", "second"))
+        assertTrue(vm.state.value.importing)
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("first"), attempts)
+        assertEquals(listOf("second"), createViewModel(handle).state.value.sources)
+    }
+
+    @Test
+    fun recreationKeepsOnlyRemainingDrafts() {
+        val handle = SavedStateHandle()
+        val vm = createViewModel(handle)
+        val details = MemeDetails("Кот", listOf("Окно", "Cat"))
+        vm.setSources(listOf("first", "second"))
+        vm.updateDetails("first", details)
+        vm.updateDetails("second", details)
+        vm.remove(setOf("first"))
+        assertEquals(mapOf("second" to details), createViewModel(handle).state.value.detailsBySource)
+    }
 }

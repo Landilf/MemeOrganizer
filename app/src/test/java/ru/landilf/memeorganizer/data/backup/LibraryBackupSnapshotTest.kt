@@ -39,7 +39,9 @@ class LibraryBackupSnapshotTest {
     private fun stage(
         manifest: JSONObject? = snapshot.toJson(),
         payload: String? = "abc",
-    ): LibraryBackupSnapshot {
+    ): LibraryBackupSnapshot = archive(manifest, payload).use { stageBackup(it, candidate) }
+
+    private fun archive(manifest: JSONObject?, payload: String?): ZipFile {
         val file = folder.newFile()
         ZipOutputStream(file.outputStream()).use { zip ->
             fun entry(name: String, text: String) {
@@ -50,7 +52,19 @@ class LibraryBackupSnapshotTest {
             if (manifest != null) entry("manifest.json", manifest.toString())
             if (payload != null) entry("media/$hash", payload)
         }
-        return ZipFile(file).use { stageBackup(it, candidate) }
+        return ZipFile(file)
+    }
+
+    @Test
+    fun verifiesRecoveryCandidatesWithoutExtractingMedia() {
+        archive(snapshot.toJson(), "abc").use { verifyBackup(it) }
+        assertThrows(IllegalStateException::class.java) {
+            archive(snapshot.toJson(), "bad").use { verifyBackup(it) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            archive(snapshot.toJson(), null).use { verifyBackup(it) }
+        }
+        assertFalse(candidate.exists())
     }
 
     @Test

@@ -2,9 +2,21 @@ package ru.landilf.memeorganizer.data.indexing
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 
 class DisplayIndexingStatusTest {
+    @Test
+    fun onlyFinishedExtractionCanBeReused() {
+        val row = MediaIndexingEntity(1, "partial", 1, null, 2, modelReleaseTag = "v1")
+        assertEquals("v1", row.reusableRelease())
+        assertEquals("v1", row.copy(status = "done").reusableRelease())
+        for (status in listOf("pending", "running", "failed")) {
+            assertEquals(null, row.copy(status = status).reusableRelease())
+        }
+        assertEquals(null, row.copy(modelReleaseTag = null).reusableRelease())
+    }
+
     @Test
     fun `compares completed processing with active model`() {
         assertEquals(

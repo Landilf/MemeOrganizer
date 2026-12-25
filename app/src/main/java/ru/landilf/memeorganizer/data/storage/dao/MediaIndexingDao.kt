@@ -79,7 +79,7 @@ interface MediaIndexingDao {
     )
 
     @Query(
-        "UPDATE media_indexing SET status = :running, lastError = NULL, updatedAtMillis = :at, processingStartedAtMillis = :at WHERE memeId = :id AND runId = :runId AND status = :pending"
+        "UPDATE media_indexing SET status = :running, modelReleaseTag = NULL, lastError = NULL, updatedAtMillis = :at, processingStartedAtMillis = :at WHERE memeId = :id AND runId = :runId AND status = :pending"
     )
     suspend fun startIfPending(
         id: Long,

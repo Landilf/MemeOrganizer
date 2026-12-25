@@ -124,8 +124,8 @@ internal fun MainTabsScreen(
     var renamedAlbumName by rememberSaveable { mutableStateOf("") }
     var albumRenameId by rememberSaveable { mutableStateOf<Long?>(null) }
     var albumDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var selected by remember { mutableStateOf(setOf<Long>()) }
-    var selectionResetVersion by remember { mutableStateOf(0) }
+    var selected by rememberMemeSelection()
+    var selectionResetVersion by rememberSaveable { mutableStateOf(0) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var manualIndexingRequest by remember { mutableStateOf<ManualIndexingRequest?>(null) }
     val deleteError by libraryViewModel.deleteError.collectAsStateWithLifecycle()
@@ -601,3 +601,13 @@ internal fun MainTabsScreen(
         }
     }
 }
+
+@Composable
+internal fun rememberMemeSelection(resetVersion: Int = 0) =
+    rememberSaveable(
+        resetVersion,
+        stateSaver = androidx.compose.runtime.saveable.Saver<Set<Long>, LongArray>(
+            save = { it.toLongArray() },
+            restore = { it.toSet() },
+        ),
+    ) { mutableStateOf(emptySet<Long>()) }

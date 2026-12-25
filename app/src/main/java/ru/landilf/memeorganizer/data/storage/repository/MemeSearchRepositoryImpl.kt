@@ -84,8 +84,8 @@ constructor(
     override suspend fun indexMeme(memeId: Long, profile: IndexingProfile?): Unit =
         installer.withModelFiles {
             val modelPackage = installer.activePackage() ?: return@withModelFiles
-            val document =
-                searchDocuments().firstOrNull { it.memeId == memeId } ?: return@withModelFiles
+            val row = embeddingDao.searchDocument(memeId) ?: return@withModelFiles
+            val document = SearchDocument(row, extractedTextChunkDao.getForMeme(memeId))
             AppLogger.ml { "index.single meme_id=$memeId" }
             indexer.indexDocuments(
                 modelPackage = modelPackage,

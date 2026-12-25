@@ -9,6 +9,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.File
 import javax.inject.Singleton
 import ru.landilf.memeorganizer.data.backup.LibraryRestoreRecovery
 import ru.landilf.memeorganizer.data.storage.dao.AlbumDao
@@ -34,6 +35,8 @@ object DatabaseModule {
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         super.onOpen(db)
                         LibraryRestoreRecovery(context).recover(db)
+                        recoverDeletions(File(context.filesDir, "memes"), db)
+                        repairIndexingRuns(db, System.currentTimeMillis())
                     }
                 }
             )
@@ -78,4 +81,43 @@ object DatabaseModule {
     @Provides fun provideAlbumDao(database: AppDatabase): AlbumDao = database.albumDao()
 
     @Provides fun provideTagDao(database: AppDatabase): TagDao = database.tagDao()
+}
+
+/** Older replacements could leave a run waiting for items now owned by another run. */
+internal fun repairIndexingRuns(db: SupportSQLiteDatabase, now: Long) {
+    db.execSQL(
+        """
+        UPDATE media_indexing_runs
+        SET totalCount = completedCount + failedCount + (
+            SELECT COUNT(*) FROM media_indexing
+            WHERE runId = media_indexing_runs.id AND status IN ('pending', 'running')
+        )
+        WHERE finishedAtMillis IS NULL
+        """
+    )
+    db.execSQL(
+        """
+        UPDATE media_indexing_runs
+        SET finishedAtMillis = ?, pausedAtMillis = NULL,
+            totalPausedDurationMillis = totalPausedDurationMillis + COALESCE(? - pausedAtMillis, 0)
+        WHERE finishedAtMillis IS NULL AND totalCount = completedCount + failedCount
+        """,
+        arrayOf(now, now),
+    )
+}
+
+internal fun recoverDeletions(directory: File, db: SupportSQLiteDatabase) {
+    val pending = directory.listFiles { _, name -> name.startsWith(".delete-id-") } ?: return
+    for (file in pending) {
+        val id = file.name.removePrefix(".delete-id-").toLongOrNull() ?: continue
+        val name = db.query("SELECT storedFileName FROM memes WHERE id = ?", arrayOf(id)).use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+        if (name == null) {
+            if (!file.delete()) android.util.Log.w("MediaRecovery", "Pending cleanup deferred")
+        } else {
+            val original = File(directory, name)
+            check(!original.exists() && file.renameTo(original)) { "Cannot undo media deletion" }
+        }
+    }
 }

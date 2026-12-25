@@ -74,8 +74,8 @@ internal class MemeEditor(
         scope.launch {
             try {
                 saveDetails(current.memeId, MemeDetails(current.description, current.tags))
+                mediaIndexingRepository.enqueue(current.memeId)
                 _edit.update { if (it?.memeId == current.memeId) null else it }
-                launch { mediaIndexingRepository.enqueue(current.memeId) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

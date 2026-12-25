@@ -100,7 +100,7 @@ fun AppRoot(
     LaunchedEffect(sharedMediaSources) {
         sharedMediaSources.collect { sources ->
             if (sources.isEmpty()) return@collect
-            importViewModel.setSources(sources)
+            importViewModel.setSources(importViewModel.state.value.sources + sources)
             navController.navigate("import") { launchSingleTop = true }
         }
     }
@@ -136,6 +136,7 @@ fun AppRoot(
                 NavHost(navController = navController, startDestination = "library") {
                     composable("library") {
                         val libraryViewModel: LibraryViewModel = hiltViewModel()
+                        LibraryActionErrors(libraryViewModel)
                         val appSettingsViewModel: AppSettingsViewModel = hiltViewModel()
                         val loadedMemes by libraryViewModel.memes.collectAsStateWithLifecycle()
                         val loadedAlbums by libraryViewModel.albums.collectAsStateWithLifecycle()
@@ -269,6 +270,7 @@ fun AppRoot(
                             ),
                     ) { entry ->
                         val libraryViewModel: LibraryViewModel = hiltViewModel()
+                        LibraryActionErrors(libraryViewModel)
                         val loadedMemes by libraryViewModel.memes.collectAsStateWithLifecycle()
                         val loadedAlbums by libraryViewModel.albums.collectAsStateWithLifecycle()
                         val memes = loadedMemes.orEmpty()
@@ -398,6 +400,16 @@ fun AppRoot(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LibraryActionErrors(viewModel: LibraryViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(viewModel, context) {
+        viewModel.errors.collect { message ->
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 }

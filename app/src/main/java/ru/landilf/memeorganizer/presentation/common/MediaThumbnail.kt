@@ -34,11 +34,12 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.data.thumbnail.ThumbnailCache
 
 private const val THUMBNAIL_SIZE_PX = 512
 
@@ -149,9 +150,6 @@ private suspend fun loadImageThumbnail(context: android.content.Context, uri: Ur
     }
 }
 
-private suspend fun loadGeneratedThumbnail(file: File): Bitmap? =
-    loadThumbnail("thumbnail:${file.path}") { BitmapFactory.decodeFile(file.path) }
-
 @Composable
 fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -173,14 +171,27 @@ fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
             key1 = key,
             key2 = generatedKey,
         ) {
-            if (generatedFile != null) {
-                repeat(50) {
-                    if (generatedFile.isFile) {
-                        value = loadGeneratedThumbnail(generatedFile)
-                        return@produceState
-                    }
-                    delay(100)
+            value = generatedKey?.let(thumbnails::get) ?: thumbnails.get(key)
+            if (value != null) return@produceState
+            if (generatedFile != null && generatedKey != null) {
+                val source = File(requireNotNull(uri.path))
+                value = thumbnailDecodeSemaphore.withPermit {
+                    thumbnails.get(generatedKey)
+                        ?: try {
+                            withContext(Dispatchers.IO) {
+                                if (source.parentFile != File(context.filesDir, "memes")) {
+                                    return@withContext null
+                                }
+                                ThumbnailCache.loadVisible(source, generatedFile, video)
+                                    ?.also { thumbnails.put(generatedKey, it) }
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            null
+                        }
                 }
+                if (value != null) return@produceState
             }
             value =
                 thumbnails.get(key)

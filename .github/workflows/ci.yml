@@ -44,10 +44,10 @@ jobs:
           path: .ci-cache/sherpa-shared-2.0.3.aar
           key: sherpa-aar-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build_sherpa_shared.sh') }}
 
-      - name: Run unit tests and build debug APK
+      - name: Run lint, unit tests and build debug APK
         env:
           SHERPA_CACHED_AAR: ${{ github.workspace }}/.ci-cache/sherpa-shared-2.0.3.aar
-        run: ./gradlew --no-daemon testDebugUnitTest :app:koverHtmlReportDebug :app:koverHtmlReportBusiness assembleDebug
+        run: ./gradlew --no-daemon lintDebug testDebugUnitTest :app:koverHtmlReportDebug :app:koverHtmlReportBusiness assembleDebug
 
       - name: Upload JVM coverage report
         uses: actions/upload-artifact@v4

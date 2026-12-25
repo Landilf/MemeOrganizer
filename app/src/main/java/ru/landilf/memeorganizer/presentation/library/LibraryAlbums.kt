@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.domain.model.meme.Meme
@@ -42,6 +43,7 @@ internal class LibraryAlbums(
     private val renameAlbumUseCase: RenameAlbumUseCase,
     private val deleteAlbumUseCase: DeleteAlbumUseCase,
     private val removeMemesFromAlbumUseCase: RemoveMemesFromAlbumUseCase,
+    private val reportError: (Int) -> Unit,
 ) {
     val albums: StateFlow<List<Album>?> =
         observeAlbums().stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
@@ -117,6 +119,7 @@ internal class LibraryAlbums(
                 throw e
             } catch (error: Exception) {
                 AppLogger.app { "album.delete.failed type=${error.javaClass.simpleName}" }
+                reportError(R.string.library_album_delete_error)
             }
         }
     }
@@ -139,6 +142,7 @@ internal class LibraryAlbums(
                 throw e
             } catch (error: Exception) {
                 AppLogger.app { "album.memes.add.failed type=${error.javaClass.simpleName}" }
+                reportError(R.string.library_album_add_error)
             }
         }
     }
@@ -153,6 +157,7 @@ internal class LibraryAlbums(
                 throw e
             } catch (error: Exception) {
                 AppLogger.app { "album.memes.remove.failed type=${error.javaClass.simpleName}" }
+                reportError(R.string.library_album_remove_error)
             }
         }
     }

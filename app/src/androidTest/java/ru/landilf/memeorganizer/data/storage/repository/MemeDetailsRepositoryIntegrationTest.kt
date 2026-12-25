@@ -2,11 +2,14 @@ package ru.landilf.memeorganizer.data.storage.repository
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -19,6 +22,9 @@ import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingRunEntity
+import ru.landilf.memeorganizer.data.thumbnail.ThumbnailCache
+import ru.landilf.memeorganizer.di.recoverDeletions
+import ru.landilf.memeorganizer.di.repairIndexingRuns
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
 
@@ -61,6 +67,58 @@ class MemeDetailsRepositoryIntegrationTest {
     fun tearDown() {
         db.close()
         root.deleteRecursively()
+    }
+
+    @Test
+    fun interruptedDeletionFollowsCommittedDatabaseState() = runBlocking {
+        val directory = File(root, "memes")
+        val kept = insert("kept")
+        val removed = insert("removed")
+        assertTrue(File(directory, "kept").renameTo(File(directory, ".delete-id-$kept")))
+        assertTrue(File(directory, "removed").renameTo(File(directory, ".delete-id-$removed")))
+        db.memeDao().deleteById(removed)
+        repeat(2) { recoverDeletions(directory, db.openHelper.writableDatabase) }
+        assertEquals("kept", File(directory, "kept").readText())
+        assertEquals(listOf("kept"), directory.list()?.toList())
+    }
+
+    @Test
+    fun repairsLostWorkWithoutClosingLiveRun() = runBlocking {
+        val id = insert("cat")
+        val runs = db.mediaIndexingRunDao()
+        val old = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
+        val live = runs.insert(MediaIndexingRunEntity(startedAtMillis = 2, totalCount = 2))
+        db.mediaIndexingDao().upsert(MediaIndexingEntity(id, "pending", 0, null, 2, live))
+        repeat(2) { repairIndexingRuns(db.openHelper.writableDatabase, 3) }
+        assertEquals(3L, runs.getById(old)?.finishedAtMillis)
+        assertNull(runs.getById(live)?.finishedAtMillis)
+        assertEquals(1, runs.getById(live)?.totalCount)
+    }
+
+    @Test
+    fun singleDocumentMatchesCorpus() = runBlocking {
+        val id = insert("first")
+        insert("second")
+        repository.save(id, MemeDetails("cat", listOf("one", "two")))
+        val dao = db.textEmbeddingDao()
+        assertEquals(dao.searchDocuments().single { it.memeId == id }, dao.searchDocument(id))
+        assertNull(dao.searchDocument(-1))
+    }
+
+    @Test
+    fun concurrentVisibleLoadsRepairCorruptThumbnail() = runBlocking {
+        val source = File(root, "image.png")
+        val target = File(root, "thumbnail.webp").apply { writeText("broken") }
+        val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        source.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        bitmap.recycle()
+        List(4) { async { ThumbnailCache.loadVisible(source, target, false) } }
+            .awaitAll()
+            .forEach { image ->
+                assertEquals(16, image?.width)
+                image?.recycle()
+            }
+        assertFalse(File(root, ".thumbnail.webp.tmp").exists())
     }
 
     private suspend fun insert(name: String): Long {

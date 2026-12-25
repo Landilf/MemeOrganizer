@@ -15,15 +15,14 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import ru.landilf.memeorganizer.presentation.AppRoot
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val sharedMediaSources =
-        MutableSharedFlow<List<String>>(replay = 1, extraBufferCapacity = 1)
+        Channel<List<String>>(Channel.UNLIMITED)
+    private val sharedMediaRequests = sharedMediaSources.receiveAsFlow()
     private val openOperationHistory = Channel<Unit>(Channel.BUFFERED)
     private val operationHistoryRequests = openOperationHistory.receiveAsFlow()
     private val notificationPermissionLauncher =
@@ -32,7 +31,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        publishSharedMedia(intent)
+        if (savedInstanceState == null) publishSharedMedia(intent)
         publishNotificationIntent(intent)
         var firstFrameReady = false
         val contentView = window.decorView
@@ -47,7 +46,7 @@ class MainActivity : ComponentActivity() {
             }
         )
         setContent {
-            AppRoot(sharedMediaSources.asSharedFlow(), operationHistoryRequests) {
+            AppRoot(sharedMediaRequests, operationHistoryRequests) {
                 firstFrameReady = true
             }
         }
@@ -77,7 +76,7 @@ class MainActivity : ComponentActivity() {
 
     private fun publishSharedMedia(intent: Intent) {
         val sources = intent.sharedMediaUris()
-        if (sources.isNotEmpty()) sharedMediaSources.tryEmit(sources.map(Uri::toString))
+        if (sources.isNotEmpty()) sharedMediaSources.trySend(sources.map(Uri::toString))
     }
 
     private fun Intent.sharedMediaUris(): List<Uri> {

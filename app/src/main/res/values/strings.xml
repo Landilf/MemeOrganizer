@@ -375,4 +375,8 @@
     <string name="settings_dropdown_menu_style_panel">Общая панель</string>
     <string name="settings_expandable_sort_menu">Разворачивать сортировку под панелью</string>
     <string name="settings_expandable_sort_menu_description">Показывать параметры сортировки под верхней панелью вместо выпадающего меню.</string>
+    <string name="library_album_delete_error">Не удалось удалить альбом</string>
+    <string name="library_album_add_error">Не удалось добавить мемы в альбом</string>
+    <string name="library_album_remove_error">Не удалось убрать мемы из альбома</string>
+    <string name="library_favorite_error">Не удалось обновить избранное</string>
 </resources>

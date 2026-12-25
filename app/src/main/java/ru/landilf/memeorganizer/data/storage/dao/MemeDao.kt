@@ -23,7 +23,11 @@ interface MemeDao {
     @Query("SELECT * FROM memes WHERE id = :id") suspend fun getById(id: Long): MemeEntity?
 
     @Query("SELECT * FROM memes WHERE id IN (:ids)")
-    suspend fun getByIds(ids: List<Long>): List<MemeEntity>
+    suspend fun getIdBatch(ids: List<Long>): List<MemeEntity>
+
+    @androidx.room.Transaction
+    suspend fun getByIds(ids: List<Long>): List<MemeEntity> =
+        ids.distinct().chunked(500).flatMap { getIdBatch(it) }
 
     @Query("SELECT * FROM memes ORDER BY id") suspend fun getAll(): List<MemeEntity>
 

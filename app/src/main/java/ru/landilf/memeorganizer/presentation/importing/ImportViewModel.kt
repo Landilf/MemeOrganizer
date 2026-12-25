@@ -46,7 +46,16 @@ constructor(
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val _state =
-        MutableStateFlow(ImportUiState(sources = savedStateHandle["sources"] ?: emptyList()))
+        MutableStateFlow(
+            ImportUiState(
+                sources = savedStateHandle["sources"] ?: emptyList(),
+                detailsBySource = savedStateHandle.get<ArrayList<String>>("draftKeys").orEmpty()
+                    .associateWith { key ->
+                        val values = savedStateHandle.get<ArrayList<String>>("draft:$key").orEmpty()
+                        MemeDetails(values.firstOrNull().orEmpty(), values.drop(1))
+                    },
+            )
+        )
     val state = _state.asStateFlow()
     val tags =
         detailsRepository
@@ -54,9 +63,25 @@ constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun setSources(sources: List<String>) {
+        if (_state.value.importing) {
+            val combined = (_state.value.sources + sources).distinct()
+            persistSources(combined)
+            _state.update { it.copy(sources = combined) }
+            return
+        }
         val unique = sources.distinct()
-        savedStateHandle["sources"] = ArrayList(unique)
-        _state.value = ImportUiState(sources = unique)
+        persistSources(unique)
+        _state.value = ImportUiState(
+            sources = unique,
+            detailsBySource = _state.value.detailsBySource.filterKeys { it in unique },
+        )
+    }
+
+    private fun persistSources(sources: List<String>) {
+        savedStateHandle["sources"] = ArrayList(sources)
+        val drafts = _state.value.detailsBySource.keys
+        (drafts - sources.toSet()).forEach { savedStateHandle.remove<ArrayList<String>>("draft:$it") }
+        savedStateHandle["draftKeys"] = ArrayList(drafts.intersect(sources.toSet()))
     }
 
     fun toggle(source: String) =
@@ -71,8 +96,9 @@ constructor(
     fun selectAll() = _state.update { it.copy(selected = it.sources.toSet()) }
 
     fun remove(sources: Set<String>) {
+        if (_state.value.importing) return
         val remaining = _state.value.sources.filterNot { it in sources }
-        savedStateHandle["sources"] = ArrayList(remaining)
+        persistSources(remaining)
         _state.update {
             it.copy(
                 sources = remaining,
@@ -83,6 +109,8 @@ constructor(
     }
 
     fun updateDetails(source: String, details: MemeDetails) {
+        savedStateHandle["draft:$source"] = ArrayList(listOf(details.description) + details.tags)
+        savedStateHandle["draftKeys"] = ArrayList(_state.value.detailsBySource.keys + source)
         _state.update { current ->
             current.copy(detailsBySource = current.detailsBySource + (source to details))
         }
@@ -138,7 +166,8 @@ constructor(
                     _state.update { it.copy(completed = progress.completed) }
                 }
                 enqueueImportedMemes()
-                savedStateHandle["sources"] = ArrayList(remaining)
+                remaining.addAll(_state.value.sources.drop(sources.size))
+                persistSources(remaining)
                 _state.update {
                     it.copy(
                         importing = false,
@@ -152,11 +181,13 @@ constructor(
                 throw exception
             } catch (_: Exception) {
                 runCatching { enqueueImportedMemes() }
-                savedStateHandle["sources"] = ArrayList(remaining)
+                remaining.addAll(_state.value.sources.drop(sources.size))
+                persistSources(remaining)
                 _state.update {
                     it.copy(
                         importing = false,
                         sources = remaining.toList(),
+                        detailsBySource = it.detailsBySource.filterKeys { source -> source in remaining },
                         summary = ImportSummary.Interrupted(imported),
                     )
                 }

@@ -23,6 +23,19 @@ interface TextEmbeddingDao {
     )
     suspend fun searchDocuments(): List<SearchDocumentRow>
 
+    @Query(
+        """
+        SELECT memes.id AS memeId, memes.description AS description,
+               COALESCE(GROUP_CONCAT(tags.name, char(31)), '') AS tags
+        FROM memes
+        LEFT JOIN meme_tags ON memes.id = meme_tags.memeId
+        LEFT JOIN tags ON tags.id = meme_tags.tagId
+        WHERE memes.id = :memeId
+        GROUP BY memes.id
+        """
+    )
+    suspend fun searchDocument(memeId: Long): SearchDocumentRow?
+
     @Query("SELECT * FROM text_embeddings WHERE memeId = :memeId")
     suspend fun getByMemeId(memeId: Long): TextEmbeddingEntity?
 

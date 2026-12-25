@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
@@ -37,9 +39,11 @@ constructor(
     private val database: AppDatabase,
     private val modelInstaller: LocalModelInstaller,
 ) : MediaIndexingRepository {
+    private val scheduling = Mutex()
+
     override suspend fun enqueue(memeId: Long) {
         thumbnailRepository.scheduleMissing()
-        scheduleNewRun(listOf(memeId))
+        scheduleNewRun(listOf(memeId), annotationEdit = true)
     }
 
     override suspend fun enqueueAll(memeIds: List<Long>): Int {
@@ -47,7 +51,11 @@ constructor(
         return scheduleNewRun(memeIds)
     }
 
-    override suspend fun resumePending() {
+    override suspend fun resumePending() = scheduling.withLock {
+        resumeLocked()
+    }
+
+    private suspend fun resumeLocked() {
         if (queueController.isPaused()) return
         if (modelInstaller.activePackage() == null) {
             indexingRunDao.pauseActive(System.currentTimeMillis())
@@ -61,7 +69,7 @@ constructor(
         pending
             .filter { it.runId != null }
             .forEach { item -> enqueueWork(item.memeId, requireNotNull(item.runId)) }
-        scheduleNewRun(pending.filter { it.runId == null }.map(MediaIndexingEntity::memeId))
+        scheduleLocked(pending.filter { it.runId == null }.map(MediaIndexingEntity::memeId), false)
     }
 
     override suspend fun retryFailed(): Int =
@@ -82,22 +90,38 @@ constructor(
                 ?.lastError
         }
 
+    private suspend fun queueChange(block: suspend () -> Unit) =
+        scheduling.withLock { withContext(Dispatchers.IO) { block() } }
+
+    private suspend fun detachActiveItem(previous: MediaIndexingEntity?, at: Long) {
+        if (previous == null) return
+        if (
+            previous.status == MediaIndexingStatus.Pending.storageValue ||
+                previous.status == MediaIndexingStatus.Running.storageValue
+        ) {
+            previous.runId?.let { indexingRunDao.removePendingItem(it, at) }
+        }
+    }
+
     override suspend fun simulateFailureForDebug(memeId: Long) =
-        withContext(Dispatchers.IO) {
+        queueChange {
             workScheduler.cancel(memeId)
-            indexingDao.upsert(
-                MediaIndexingEntity(
-                    memeId = memeId,
-                    status = MediaIndexingStatus.Failed.storageValue,
-                    attemptCount = DEBUG_FAILURE_ATTEMPTS,
-                    lastError = DEBUG_FAILURE_REASON,
-                    updatedAtMillis = System.currentTimeMillis(),
+            database.withTransaction {
+                detachActiveItem(indexingDao.getByMemeId(memeId), System.currentTimeMillis())
+                indexingDao.upsert(
+                    MediaIndexingEntity(
+                        memeId = memeId,
+                        status = MediaIndexingStatus.Failed.storageValue,
+                        attemptCount = DEBUG_FAILURE_ATTEMPTS,
+                        lastError = DEBUG_FAILURE_REASON,
+                        updatedAtMillis = System.currentTimeMillis(),
+                    )
                 )
-            )
+            }
         }
 
     override suspend fun pauseQueue() =
-        withContext(Dispatchers.IO) {
+        queueChange {
             queueController.setPaused(true)
             workScheduler.cancelAll()
             val now = System.currentTimeMillis()
@@ -119,22 +143,24 @@ constructor(
         }
 
     override suspend fun resumeQueue() =
-        withContext(Dispatchers.IO) {
+        queueChange {
             queueController.setPaused(false)
-            resumePending()
+            resumeLocked()
         }
 
     override suspend fun cancelQueue() =
-        withContext(Dispatchers.IO) {
+        queueChange {
             val now = System.currentTimeMillis()
             queueController.setPaused(false)
-            indexingDao.cancelActiveRuns(
-                pendingStatus = MediaIndexingStatus.Pending.storageValue,
-                runningStatus = MediaIndexingStatus.Running.storageValue,
-                reason = CANCELLED_REASON,
-                updatedAtMillis = now,
-            )
-            indexingRunDao.cancelActive(now)
+            database.withTransaction {
+                indexingDao.cancelActiveRuns(
+                    pendingStatus = MediaIndexingStatus.Pending.storageValue,
+                    runningStatus = MediaIndexingStatus.Running.storageValue,
+                    reason = CANCELLED_REASON,
+                    updatedAtMillis = now,
+                )
+                indexingRunDao.cancelActive(now)
+            }
             workScheduler.cancelAll()
             indexingNotifier.clearProgress()
             indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
@@ -143,7 +169,15 @@ constructor(
 
     override suspend fun reprocessAll(): Int = scheduleNewRun(memeDao.getAll().map { it.id })
 
-    private suspend fun scheduleNewRun(memeIds: List<Long>): Int =
+    private suspend fun scheduleNewRun(
+        memeIds: List<Long>,
+        annotationEdit: Boolean = false,
+    ): Int =
+        scheduling.withLock {
+            scheduleLocked(memeIds, annotationEdit)
+        }
+
+    private suspend fun scheduleLocked(memeIds: List<Long>, annotationEdit: Boolean): Int =
         withContext(Dispatchers.IO) {
             val requestedIds = memeIds.distinct()
             if (requestedIds.isEmpty()) return@withContext 0
@@ -153,9 +187,7 @@ constructor(
             val scheduled =
                 database.withTransaction {
                     val existingIds =
-                        requestedIds
-                            .chunked(500)
-                            .flatMap { memeDao.getByIds(it) }
+                        memeDao.getByIds(requestedIds)
                             .map { it.id }
                             .toSet()
                     val distinctIds = requestedIds.filter { it in existingIds }
@@ -170,6 +202,8 @@ constructor(
                             )
                         )
                     distinctIds.forEach { memeId ->
+                        val previous = indexingDao.getByMemeId(memeId)
+                        detachActiveItem(previous, updatedAtMillis)
                         indexingDao.upsert(
                             MediaIndexingEntity(
                                 memeId = memeId,
@@ -178,6 +212,8 @@ constructor(
                                 lastError = null,
                                 updatedAtMillis = updatedAtMillis,
                                 runId = runId,
+                                modelReleaseTag =
+                                    if (annotationEdit) previous.reusableRelease() else null,
                             )
                         )
                     }
@@ -257,3 +293,10 @@ internal fun displayIndexingStatus(
     return if (activeTag != null && processedTag != activeTag) MediaIndexingStatus.Outdated
     else status
 }
+
+internal fun MediaIndexingEntity?.reusableRelease(): String? =
+    when (this?.status) {
+        MediaIndexingStatus.Partial.storageValue, MediaIndexingStatus.Done.storageValue ->
+            this?.modelReleaseTag
+        else -> null
+    }

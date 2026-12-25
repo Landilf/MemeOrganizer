@@ -87,4 +87,17 @@ class AlbumRepositoryIntegrationTest {
     fun renamingMissingAlbumReportsFailure() = runBlocking {
         assertFalse(repository.rename(42, "New name"))
     }
+
+    @Test
+    fun largeSelectionsAreReadAndRemovedAcrossBatchBoundaries() = runBlocking {
+        repository.create("Batch")
+        val album = db.albumDao().getAll().single().id
+        val ids = (1..1005).map { meme("item$it", it.toLong()) }
+        repository.addMemes(album, ids.toSet())
+        val rows = db.memeDao().getByIds(ids + ids.first())
+        assertEquals(ids.sorted(), rows.map { it.id }.sorted())
+        repository.removeMemes(album, ids.dropLast(1).toSet())
+        assertEquals(ids.last(), repository.observeMemes(album).first().single().id)
+        assertEquals(ids.size, db.memeDao().getAll().size)
+    }
 }

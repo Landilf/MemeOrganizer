@@ -118,7 +118,13 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
     }
     editingSource?.let { source ->
         val savedDetails = state.detailsBySource[source] ?: MemeDetails("", emptyList())
-        var draftDetails by remember(source) { mutableStateOf(savedDetails) }
+        var draftDetails by rememberSaveable(
+            source,
+            stateSaver = androidx.compose.runtime.saveable.Saver<MemeDetails, ArrayList<String>>(
+                save = { ArrayList(listOf(it.description) + it.tags) },
+                restore = { MemeDetails(it.first(), it.drop(1)) },
+            ),
+        ) { mutableStateOf(savedDetails) }
         MemeDetailsEditorDialog(
             editorKey = "import:$source",
             description = draftDetails.description,

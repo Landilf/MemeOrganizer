@@ -187,14 +187,25 @@ private fun extractMedia(zip: ZipFile, snapshot: LibraryBackupSnapshot, candidat
     }
 }
 
-private fun File.sha256(): String =
-    inputStream().buffered().use { input ->
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            digest.update(buffer, 0, count)
-        }
-        digest.digest().joinToString("") { "%02x".format(it) }
+internal fun verifyBackup(zip: ZipFile) {
+    for (meme in readSnapshot(zip).memes) {
+        val entry = requireNotNull(zip.getEntry(mediaEntryName(meme.contentHash)))
+        val hash = zip.getInputStream(entry).buffered().use { it.digestBytes().hex() }
+        check(hash == meme.contentHash) { "Media hash mismatch" }
     }
+}
+
+private fun File.sha256(): String = inputStream().buffered().use { it.digestBytes().hex() }
+
+internal fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
+
+internal fun java.io.InputStream.digestBytes(): ByteArray {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    while (true) {
+        val count = read(buffer)
+        if (count < 0) break
+        digest.update(buffer, 0, count)
+    }
+    return digest.digest()
+}

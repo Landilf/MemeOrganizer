@@ -6,6 +6,8 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -73,11 +75,14 @@ constructor(
                     ) {
                         "Cannot create automatic backup"
                     }
-                context.contentResolver.openOutputStream(destination.uri)?.buffered()?.use { output
-                    ->
-                    writeArchive(output, snapshot)
+                check(destination.name == AUTOMATIC_BACKUP_TEMP_FILE_NAME)
+                val digest = MessageDigest.getInstance("SHA-256")
+                context.contentResolver.openOutputStream(destination.uri)?.use { output ->
+                    writeArchive(DigestOutputStream(output, digest).buffered(), snapshot)
                 } ?: error("Cannot open automatic backup destination")
-                replaceAutomaticBackup(parent, destination)
+                val expected = digest.digest()
+                verifyCopy(destination, expected)
+                replaceAutomaticBackup(parent, destination, expected)
                 LibraryBackupSummary(snapshot.memes.size, snapshot.albums.size)
             }
         }
@@ -87,44 +92,65 @@ constructor(
         val current = parent.findFile(AUTOMATIC_BACKUP_FILE_NAME)
         val staged = parent.findFile(AUTOMATIC_BACKUP_TEMP_FILE_NAME)
         val legacyPrevious = parent.findFile(LEGACY_AUTOMATIC_BACKUP_PREVIOUS_FILE_NAME)
-        when {
-            current == null && staged != null -> {
-                copyStagedBackupToPrimary(parent, staged)
-                check(staged.delete()) { "Cannot remove recovered automatic backup" }
-                legacyPrevious?.let { previous ->
-                    check(previous.delete()) { "Cannot remove obsolete automatic backup" }
-                }
-            }
-
-            current == null && legacyPrevious != null -> {
-                copyStagedBackupToPrimary(parent, legacyPrevious)
-                check(legacyPrevious.delete()) { "Cannot remove recovered automatic backup" }
-            }
-
-            current != null -> {
-                staged?.let { temporary ->
-                    check(temporary.delete()) { "Cannot remove incomplete automatic backup" }
-                }
-                legacyPrevious?.let { previous ->
-                    check(previous.delete()) { "Cannot remove obsolete automatic backup" }
-                }
-            }
+        if (staged == null && legacyPrevious == null) return
+        // Either file may be truncated after process death. Never discard the only valid one.
+        if (current != null && verifiedArchive(current) != null) {
+            staged?.let { check(it.delete()) }
+            legacyPrevious?.let { check(it.delete()) }
+            return
         }
+        for (candidate in listOfNotNull(staged, legacyPrevious)) {
+            val digest = verifiedArchive(candidate) ?: continue
+            replaceAutomaticBackup(parent, candidate, digest)
+            if (candidate != staged) staged?.let { check(it.delete()) }
+            if (candidate != legacyPrevious) legacyPrevious?.let { check(it.delete()) }
+            return
+        }
+        // A failed first write has no primary to recover. Allow a fresh attempt.
+        if (current == null && legacyPrevious == null && staged != null) {
+            check(staged.delete())
+            return
+        }
+        error("No verified automatic backup available")
+    }
+
+    private fun verifiedArchive(document: DocumentFile): ByteArray? {
+        val archive = copyArchiveToCache(document.uri)
+        return try {
+            ZipFile(archive).use { verifyBackup(it) }
+            archive.inputStream().buffered().use { it.digestBytes() }
+        } catch (_: java.util.zip.ZipException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        } catch (_: org.json.JSONException) {
+            null
+        } finally {
+            archive.delete()
+        }
+    }
+
+    private fun verifyCopy(document: DocumentFile, expected: ByteArray) {
+        val actual = requireNotNull(context.contentResolver.openInputStream(document.uri))
+            .buffered().use { it.digestBytes() }
+        check(actual.contentEquals(expected)) { "Automatic backup verification failed" }
     }
 
     /**
      * Some SAF providers do not implement document renaming. A completed staged archive therefore
      * remains available until its bytes have been copied into a newly created primary document.
      */
-    private fun replaceAutomaticBackup(parent: DocumentFile, destination: DocumentFile) {
+    private fun replaceAutomaticBackup(parent: DocumentFile, destination: DocumentFile, expected: ByteArray) {
         parent.findFile(AUTOMATIC_BACKUP_FILE_NAME)?.let { current ->
             check(current.delete()) { "Cannot replace automatic backup" }
         }
-        copyStagedBackupToPrimary(parent, destination)
+        copyStagedBackupToPrimary(parent, destination, expected)
         check(destination.delete()) { "Cannot remove temporary automatic backup" }
     }
 
-    private fun copyStagedBackupToPrimary(parent: DocumentFile, staged: DocumentFile) {
+    private fun copyStagedBackupToPrimary(parent: DocumentFile, staged: DocumentFile, expected: ByteArray) {
         val primary =
             requireNotNull(parent.createFile("application/zip", AUTOMATIC_BACKUP_FILE_NAME)) {
                 "Cannot create automatic backup destination"
@@ -143,6 +169,7 @@ constructor(
                     ?.buffered()
                     ?.use(source::copyTo) ?: error("Cannot open automatic backup destination")
             }
+            verifyCopy(primary, expected)
         } catch (error: Exception) {
             primary.delete()
             throw error
@@ -253,6 +280,7 @@ constructor(
                 "Cannot activate restored media"
             }
             database.withTransaction {
+                database.mediaIndexingRunDao().cancelActive(System.currentTimeMillis())
                 albumDao.deleteAll()
                 memeDao.deleteAll()
                 tagDao.deleteAll()
@@ -326,7 +354,11 @@ constructor(
     private fun ZipOutputStream.writeFileEntry(name: String, file: File) {
         putNextEntry(ZipEntry(name))
         try {
-            file.inputStream().buffered().use { it.copyTo(this) }
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                java.security.DigestInputStream(input, digest).copyTo(this)
+            }
+            check(mediaEntryName(digest.digest().hex()) == name) { "Media hash mismatch" }
         } finally {
             closeEntry()
         }

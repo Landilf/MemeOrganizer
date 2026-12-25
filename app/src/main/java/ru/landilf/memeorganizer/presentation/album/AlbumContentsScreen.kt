@@ -35,10 +35,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import ru.landilf.memeorganizer.presentation.rememberMemeSelection
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,8 +74,7 @@ fun AlbumContentsScreen(
 ) {
     val context = LocalContext.current
     val supportsSelection = onRemoveMemes != null || onProcessSelected != null
-    var selected by remember { mutableStateOf(setOf<Long>()) }
-    LaunchedEffect(selectionResetVersion) { selected = emptySet() }
+    var selected by rememberMemeSelection(selectionResetVersion)
     BackHandler(enabled = supportsSelection && selected.isNotEmpty()) { selected = emptySet() }
     BackHandler(enabled = !supportsSelection || selected.isEmpty(), onBack = onBack)
     Scaffold(

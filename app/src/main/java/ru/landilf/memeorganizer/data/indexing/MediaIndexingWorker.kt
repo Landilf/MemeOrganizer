@@ -126,26 +126,29 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
         fun setStage(stage: IndexingStage) = stages.set(workerId, memeId, meme.fileName, stage)
         return try {
             notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)
-            setStage(IndexingStage.Ocr)
-            if (
-                meme.mimeType.startsWith("image/") ||
-                    (meme.mimeType.startsWith("video/") &&
-                        modelPackage.components["ocr_det"]?.architecture == "yolo11n-text")
-            ) {
-                profile.ocr = OcrProfile()
-                dependencies
-                    .ocrMediaProcessor()
-                    .process(meme, modelPackage, requireNotNull(profile.ocr))
-            } else {
-                dependencies.ocrMediaProcessor().process(meme, modelPackage, OcrProfile())
-            }
-            profile.stage = "asr"
-            if (meme.mimeType.startsWith("video/")) {
-                setStage(IndexingStage.PreparingAudio)
-                profile.asr = AsrIndexingMetrics(runtimeAvailable = false)
-                dependencies
-                    .asrMediaProcessor()
-                    .process(meme, modelPackage, requireNotNull(profile.asr), ::setStage)
+            // Only annotation edits carry a previously completed release into pending work.
+            if (current.modelReleaseTag != modelPackage.releaseTag) {
+                setStage(IndexingStage.Ocr)
+                if (
+                    meme.mimeType.startsWith("image/") ||
+                        (meme.mimeType.startsWith("video/") &&
+                            modelPackage.components["ocr_det"]?.architecture == "yolo11n-text")
+                ) {
+                    profile.ocr = OcrProfile()
+                    dependencies
+                        .ocrMediaProcessor()
+                        .process(meme, modelPackage, requireNotNull(profile.ocr))
+                } else {
+                    dependencies.ocrMediaProcessor().process(meme, modelPackage, OcrProfile())
+                }
+                profile.stage = "asr"
+                if (meme.mimeType.startsWith("video/")) {
+                    setStage(IndexingStage.PreparingAudio)
+                    profile.asr = AsrIndexingMetrics(runtimeAvailable = false)
+                    dependencies
+                        .asrMediaProcessor()
+                        .process(meme, modelPackage, requireNotNull(profile.asr), ::setStage)
+                }
             }
             profile.stage = "text_encode"
             setStage(IndexingStage.IndexingText)

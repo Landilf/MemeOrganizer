@@ -46,7 +46,12 @@ interface AlbumDao {
     @Query("DELETE FROM albums") suspend fun deleteAll()
 
     @Query("DELETE FROM album_memes WHERE albumId = :albumId AND memeId IN (:memeIds)")
-    suspend fun deleteMemeLinks(albumId: Long, memeIds: Set<Long>)
+    suspend fun deleteLinkBatch(albumId: Long, memeIds: List<Long>)
+
+    @androidx.room.Transaction
+    suspend fun deleteMemeLinks(albumId: Long, memeIds: Set<Long>) {
+        memeIds.chunked(500).forEach { deleteLinkBatch(albumId, it) }
+    }
 
     @Query(
         """
