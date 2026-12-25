@@ -14,7 +14,8 @@ data class ModelPackageComponent(
     val auxiliaryFiles: Map<String, File>,
     val architecture: String? = null,
     val lineClustering: LineClustering? = null,
-    val trackAccumulation: TrackAccumulation? = null
+    val trackAccumulation: TrackAccumulation? = null,
+    val confidenceThreshold: Float? = null
 )
 
 data class TrackAccumulation(val windowMs: Long, val fuzzyThreshold: Double)
@@ -40,7 +41,8 @@ data class TextModelPackage(
         fun load(directory: File): TextModelPackage {
             val root = directory.canonicalFile
             val manifest = JSONObject(File(root, "preset_manifest.json").readText())
-            require(manifest.getString("schema_version") == "1.2.0") { "Unsupported manifest version" }
+            val schema = manifest.getString("schema_version")
+            require(schema == "1.2.0" || schema == "1.0.0") { "Unsupported manifest version" }
             require(manifest.getString("component") == "text_encoder") { "Expected text encoder" }
             fun asset(path: String): File {
                 val file = File(root, path).canonicalFile
@@ -75,7 +77,7 @@ data class TextModelPackage(
             val metadata = JSONObject(File(root, "compatibility.json").readText())
             val releaseTag = metadata.getString("release_tag")
             require(RELEASE_TAG.matches(releaseTag)) { "Invalid release tag" }
-            val components = loadComponents(manifest.getJSONArray("components"), ::asset)
+            val components = loadComponents(manifest.getJSONArray("components"), schema, ::asset)
             components["ocr_det"]?.let { detector ->
                 if (detector.architecture != "yolo11n-text") throw IncompatibleModelException()
             }
@@ -102,20 +104,30 @@ data class TextModelPackage(
 
         private fun loadComponents(
             json: JSONArray,
+            schema: String,
             asset: (String) -> File
         ): Map<String, ModelPackageComponent> {
+            val requiredComponents = if (schema == "1.0.0") BASE_COMPONENTS + EXTRA_ENCODERS.keys else BASE_COMPONENTS
             val components = buildMap {
                 repeat(json.length()) { index ->
                     val component = json.getJSONObject(index)
                     val name = component.getString("name")
-                    require(name in SUPPORTED_COMPONENTS && name !in this) { "Unsupported component" }
-                    val model = asset(component.getString("path"))
+                    require(name in requiredComponents && name !in this) { "Unsupported component" }
+                    val path = component.getString("path")
+                    val extraEncoder = name in EXTRA_ENCODERS
+                    if (extraEncoder) require(path == EXTRA_ENCODERS[name]) { "Unexpected encoder file" }
+                    val model = asset(path)
                     verifyHash(model, component.getString("sha256"))
                     val runtime = component.getString("runtime")
                     require(isSupportedRuntime(name, runtime)) { "Unsupported component runtime" }
-                    validateTensorSpecs(component.getJSONArray("inputs"))
-                    validateTensorSpecs(component.getJSONArray("outputs"))
-                    require(component.optJSONObject("preprocessing") != null) {
+                    // The two bundled encoders have no inference contract in schema 1.0.0.
+                    val inputs = component.getJSONArray("inputs")
+                    val outputs = component.getJSONArray("outputs")
+                    if (!extraEncoder || inputs.length() != 0 || outputs.length() != 0) {
+                        validateTensorSpecs(inputs)
+                        validateTensorSpecs(outputs)
+                    }
+                    val preprocessing = requireNotNull(component.optJSONObject("preprocessing")) {
                         "Missing component preprocessing"
                     }
                     val auxiliaryFiles = component.optJSONObject("auxiliary_files")
@@ -129,25 +141,30 @@ data class TextModelPackage(
                             }
                         }
                         .orEmpty()
-                    val architecture = component.getJSONObject("preprocessing")
+                    val architecture = preprocessing
                         .optString("architecture").takeIf(String::isNotBlank)
-                    val clustering = component.getJSONObject("preprocessing").optJSONObject("line_clustering")
+                    val clustering = preprocessing.optJSONObject("line_clustering")
                         ?.takeIf { it.getBoolean("enabled") }?.let {
                             val y = 1f - it.getDouble("vertical_overlap_ratio").toFloat()
                             val x = it.getDouble("max_horizontal_gap_ratio").toFloat()
                             require(y.isFinite() && x.isFinite() && y > 0 && x > 0)
                             LineClustering(y, x)
                         }
-                    val tracking = component.getJSONObject("preprocessing").optJSONObject("track_accumulation")?.let {
+                    val tracking = preprocessing.optJSONObject("track_accumulation")?.let {
                         val window = it.getDouble("time_window_s")
                         val threshold = it.getDouble("fuzzy_threshold")
                         require(window.isFinite() && window > 0 && window <= 60 && threshold in 0.0..1.0)
                         TrackAccumulation((window * 1000).toLong(), threshold)
                     }
-                    put(name, ModelPackageComponent(name, model, runtime, auxiliaryFiles, architecture, clustering, tracking))
+                    val confidence = if (name == "ocr_det" && schema == "1.0.0") {
+                        preprocessing.getDouble("conf_thresh").toFloat().also { require(it in 0f..1f) }
+                    } else null
+                    put(name, ModelPackageComponent(
+                        name, model, runtime, auxiliaryFiles, architecture, clustering, tracking, confidence
+                    ))
                 }
             }
-            require(components.keys == SUPPORTED_COMPONENTS) { "Incomplete multimodal package" }
+            require(components.keys == requiredComponents) { "Incomplete multimodal package" }
             return components
         }
 
@@ -181,11 +198,12 @@ data class TextModelPackage(
                 }
             }
             val actualHash = hash.digest().joinToString("") { "%02x".format(it) }
-            require(actualHash.equals(expectedHash, ignoreCase = true)) { "Model SHA-256 mismatch" }
+            require(actualHash.equals(expectedHash, ignoreCase = true)) { "Model SHA-256 mismatch: ${file.name}" }
             return actualHash
         }
 
         private fun isSupportedRuntime(component: String, runtime: String): Boolean = when (component) {
+            in EXTRA_ENCODERS -> runtime == "onnx"
             ASR_COMPONENT -> runtime == "onnx-nemo-ctc"
             else -> runtime == ONNX_RUNTIME
         }
@@ -194,7 +212,11 @@ data class TextModelPackage(
         private const val TEXT_ENCODER_COMPONENT = "text_encoder"
         private const val ASR_COMPONENT = "asr"
         private const val ONNX_RUNTIME = "onnxruntime"
-        private val SUPPORTED_COMPONENTS = setOf(
+        private val EXTRA_ENCODERS = mapOf(
+            "visual_encoder" to "visual_encoder_int8.onnx",
+            "audio_encoder" to "audio_encoder_int8.onnx"
+        )
+        private val BASE_COMPONENTS = setOf(
             TEXT_ENCODER_COMPONENT,
             "ocr_det",
             "ocr_rec",

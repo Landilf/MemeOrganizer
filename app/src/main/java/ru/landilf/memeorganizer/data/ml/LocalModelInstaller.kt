@@ -308,6 +308,8 @@ class LocalModelInstaller @Inject constructor(
             "preset_manifest.json",
             "compatibility.json",
             "text_encoder_int8.onnx",
+            "visual_encoder_int8.onnx",
+            "audio_encoder_int8.onnx",
             "smoke_test_pack.json",
             "README.md",
             "tokenizer/tokenizer.json",

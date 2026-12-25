@@ -29,7 +29,8 @@ internal class YoloOcrEngine private constructor(
     private val recognizer: OrtSession,
     private val dictionary: List<String>,
     private val profile: OcrProfile?,
-    private val lineClustering: LineClustering?
+    private val lineClustering: LineClustering?,
+    private val confidenceThreshold: Float
 ) : OcrEngine {
     private var previousFrameText = emptyMap<String, Pair<String, Float>>()
 
@@ -127,8 +128,8 @@ internal class YoloOcrEngine private constructor(
                 val stats = profile?.let { it.detectorStats ?: OcrDetectorStats().also { value -> it.detectorStats = value } }
                 channels[0].indices.mapNotNull { index ->
                     val score = channels[4][index]
-                    stats?.recordScore(score, CONFIDENCE_THRESHOLD)
-                    if (!score.isFinite() || score < CONFIDENCE_THRESHOLD || score > 1f) return@mapNotNull null
+                    stats?.recordScore(score, confidenceThreshold)
+                    if (!score.isFinite() || score < confidenceThreshold || score > 1f) return@mapNotNull null
                     val x = channels[0][index]
                     val y = channels[1][index]
                     val w = channels[2][index]
@@ -205,7 +206,7 @@ internal class YoloOcrEngine private constructor(
         private const val INPUT_SIZE = 640
         private const val RECOGNIZER_HEIGHT = 48
         private const val RECOGNIZER_WIDTH = 2048
-        private const val CONFIDENCE_THRESHOLD = 0.3f
+        private const val LEGACY_CONFIDENCE_THRESHOLD = 0.3f
         private const val NMS_THRESHOLD = 0.45f
 
         fun open(det: ModelPackageComponent, rec: ModelPackageComponent, profile: OcrProfile?): YoloOcrEngine {
@@ -214,7 +215,10 @@ internal class YoloOcrEngine private constructor(
             val environment = OrtEnvironment.getEnvironment()
             val detector = environment.createSession(det.modelFile.absolutePath)
             try {
-                return YoloOcrEngine(environment, detector, environment.createSession(rec.modelFile.absolutePath), dictionary, profile, det.lineClustering)
+                return YoloOcrEngine(
+                    environment, detector, environment.createSession(rec.modelFile.absolutePath),
+                    dictionary, profile, det.lineClustering, det.confidenceThreshold ?: LEGACY_CONFIDENCE_THRESHOLD
+                )
             } catch (error: Throwable) {
                 detector.close()
                 throw error
