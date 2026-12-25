@@ -48,7 +48,7 @@ class MediaIndexingWorker(
         )
         return dependencies.executionLock().withPermit {
             AppLogger.ml { "media_indexing.work_permit meme_id=$memeId run_id=$runId" }
-            processWork(dependencies)
+            dependencies.modelInstaller().withModelFiles { processWork(dependencies) }
         }
     }
 

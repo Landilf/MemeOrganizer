@@ -6,6 +6,8 @@ import android.util.AtomicFile
 import androidx.core.content.pm.PackageInfoCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -17,6 +19,10 @@ import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
 import java.io.File
 import java.io.InputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.UUID
@@ -41,35 +47,88 @@ class LocalModelInstaller @Inject constructor(
     private val directory get() = File(context.filesDir, "models/text")
     private val pointer get() = AtomicFile(File(directory, "active"))
 
-    suspend fun activePackage(): TextModelPackage? = withContext(Dispatchers.IO) {
-        if (!pointer.baseFile.isFile) {
-            _modelAvailable.value = false
-            _activeReleaseTag.value = null
-            return@withContext null
-        }
-        val id = pointer.readFully().toString(Charsets.UTF_8)
-        require(id.matches(Regex("[0-9a-f-]{36}")))
-        try {
-            TextModelPackage.load(File(directory, id)).also { model ->
-                _modelAvailable.value = true
-                _activeReleaseTag.value = model.releaseTag
-                AppLogger.ml {
-                    "model.active tag=${model.releaseTag} sha=${model.modelSha256.take(12)} " +
-                        "dim=${model.dimension}"
-                }
+    internal val searchEncoder = SearchEncoder<TextModelPackage, TextEmbeddingEngine> { error ->
+        AppLogger.mlError(error) { "search.encoder.close_failed" }
+    }
+    private val installations = Mutex()
+    private val loads = Mutex()
+    private val access = ModelFileAccess()
+    private var cached: VerifiedPackage? = null
+
+    internal data class PackageLoad(val model: TextModelPackage, val cacheHit: Boolean)
+
+    private data class Stamp(val size: Long, val modified: FileTime, val key: Any?)
+
+    private class VerifiedPackage(val root: File, val model: TextModelPackage) {
+        private val files = buildSet {
+            add(File(root, "preset_manifest.json"))
+            add(File(root, "compatibility.json"))
+            add(model.modelFile)
+            add(model.tokenizerFile)
+            for (component in model.components.values) {
+                add(component.modelFile)
+                addAll(component.auxiliaryFiles.values)
             }
-        } catch (error: Exception) {
-            _modelAvailable.value = false
-            _activeReleaseTag.value = null
-            AppLogger.ml { "model.active.invalid type=${error.javaClass.simpleName}" }
-            null
+        }
+        private val stamps = snapshot()
+
+        fun unchanged() = stamps == snapshot()
+
+        private fun snapshot() = files.map { file ->
+            val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            require(attrs.isRegularFile)
+            Stamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey())
         }
     }
 
+    /** Keep the entire operation inside this scope when using package files. */
+    internal suspend fun <T> withModelFiles(block: suspend () -> T): T = access.read(block)
+
+    suspend fun activePackage(): TextModelPackage? = loadActivePackage()?.model
+
+    internal suspend fun loadActivePackage(): PackageLoad? = withModelFiles {
+        loads.withLock {
+            try {
+                if (!pointer.baseFile.isFile) {
+                    invalidate()
+                    return@withLock null
+                }
+                val id = pointer.readFully().toString(Charsets.UTF_8)
+                require(id.matches(Regex("[0-9a-f-]{36}")))
+                val root = File(directory, id)
+                val previous = cached
+                if (previous != null && previous.root == root && previous.unchanged()) {
+                    return@withLock PackageLoad(previous.model, cacheHit = true)
+                }
+                val model = TextModelPackage.load(root)
+                publish(VerifiedPackage(root, model))
+                AppLogger.ml { "model.active tag=${model.releaseTag} sha=${model.modelSha256.take(12)} dim=${model.dimension}" }
+                PackageLoad(model, cacheHit = false)
+            } catch (error: Exception) {
+                invalidate()
+                AppLogger.ml { "model.active.invalid type=${error.javaClass.simpleName}" }
+                null
+            }
+        }
+    }
+
+    private fun invalidate() {
+        cached = null
+        _modelAvailable.value = false
+        _activeReleaseTag.value = null
+    }
+
+    private fun publish(verified: VerifiedPackage) {
+        cached = verified
+        _activeReleaseTag.value = verified.model.releaseTag
+        _modelAvailable.value = true
+    }
+
     suspend fun install(uri: Uri): TextModelPackage = withContext(Dispatchers.IO) {
-        val input =
-            context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot read archive")
-        installArchive(input, expectedArchiveSha256 = null, expectedReleaseTag = null, expectedCompatibility = null, onArchiveReadFinished = {})
+        installations.withLock {
+            val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot read archive")
+            installArchive(input, expectedArchiveSha256 = null, expectedReleaseTag = null, expectedCompatibility = null, onArchiveReadFinished = {})
+        }
     }
 
     suspend fun installDownloaded(
@@ -79,7 +138,9 @@ class LocalModelInstaller @Inject constructor(
         expectedCompatibility: ReleaseCompatibility? = null,
         onArchiveReadFinished: () -> Unit
     ): TextModelPackage = withContext(Dispatchers.IO) {
-        installArchive(input, expectedArchiveSha256, expectedReleaseTag, expectedCompatibility, onArchiveReadFinished)
+        installations.withLock {
+            installArchive(input, expectedArchiveSha256, expectedReleaseTag, expectedCompatibility, onArchiveReadFinished)
+        }
     }
 
     private suspend fun installArchive(
@@ -98,7 +159,7 @@ class LocalModelInstaller @Inject constructor(
         val id = UUID.randomUUID().toString()
         val staged = File(directory, id)
         if (!staged.mkdir()) throw IOException("Cannot create model staging directory")
-        var activated = false
+        var keepStaged = false
         try {
             val seen = mutableSetOf<String>()
             var total = 0L
@@ -176,20 +237,31 @@ class LocalModelInstaller @Inject constructor(
             require(expectedReleaseTag == null || model.releaseTag == expectedReleaseTag) {
                 "Model release tag does not match the selected release"
             }
-            currentCoroutineContext().ensureActive()
-            val output = pointer.startWrite()
-            try {
-                output.write(id.toByteArray(Charsets.UTF_8)); pointer.finishWrite(output)
-            } catch (e: Exception) {
-                pointer.failWrite(output); throw e
-            }
-            activated = true
-            _modelAvailable.value = true
-            _activeReleaseTag.value = model.releaseTag
-            try {
-                queryCache.clear()
-            } catch (error: Exception) {
-                AppLogger.mlError(error) { "model.query_cache.clear_failed" }
+            val verified = VerifiedPackage(staged, model)
+            access.activate {
+                currentCoroutineContext().ensureActive()
+                searchEncoder.invalidate()
+                currentCoroutineContext().ensureActive()
+                val target = pointer
+                val output = target.startWrite()
+                try {
+                    output.write(id.toByteArray(Charsets.UTF_8))
+                    target.finishWrite(output)
+                } catch (error: Exception) {
+                    target.failWrite(output)
+                    throw error
+                }
+                // Keep both directories if the committed pointer cannot be confirmed.
+                keepStaged = true
+                if (target.readFully().toString(Charsets.UTF_8) != id) {
+                    throw IOException("Model activation failed")
+                }
+                publish(verified)
+                try {
+                    queryCache.clear()
+                } catch (error: Exception) {
+                    AppLogger.mlError(error) { "model.query_cache.clear_failed" }
+                }
             }
             removeInactivePackages(activeId = id)
             AppLogger.ml {
@@ -201,7 +273,7 @@ class LocalModelInstaller @Inject constructor(
             }
             return model
         } finally {
-            if (!activated) staged.deleteRecursively()
+            if (!keepStaged) staged.deleteRecursively()
         }
     }
 

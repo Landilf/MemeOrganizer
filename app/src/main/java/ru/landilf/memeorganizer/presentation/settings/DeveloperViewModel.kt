@@ -222,18 +222,20 @@ class DeveloperViewModel @Inject constructor(
         _status.value = DebugExportStatus.TestingFusion
         launchOperation {
             try {
-                val modelPackage = modelInstaller.activePackage()
-                if (modelPackage == null) {
-                    _status.value = DebugExportStatus.FusionTestUnavailable
-                    return@launchOperation
-                }
-                _status.value = when (val result = fusionSmokeTestRunner.run(modelPackage)) {
-                    is FusionSmokeTestResult.Passed -> {
-                        AppLogger.ml { "fusion.smoke_test.passed count=${result.testCount}" }
-                        DebugExportStatus.FusionTestSuccess
+                modelInstaller.withModelFiles {
+                    val modelPackage = modelInstaller.activePackage()
+                    if (modelPackage == null) {
+                        _status.value = DebugExportStatus.FusionTestUnavailable
+                        return@withModelFiles
                     }
+                    _status.value = when (val result = fusionSmokeTestRunner.run(modelPackage)) {
+                        is FusionSmokeTestResult.Passed -> {
+                            AppLogger.ml { "fusion.smoke_test.passed count=${result.testCount}" }
+                            DebugExportStatus.FusionTestSuccess
+                        }
 
-                    FusionSmokeTestResult.Unavailable -> DebugExportStatus.FusionTestUnavailable
+                        FusionSmokeTestResult.Unavailable -> DebugExportStatus.FusionTestUnavailable
+                    }
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -251,11 +253,13 @@ class DeveloperViewModel @Inject constructor(
         _status.value = DebugExportStatus.TestingOcr
         launchOperation {
             try {
-                val modelPackage = modelInstaller.activePackage()
-                _status.value = when {
-                    modelPackage == null -> DebugExportStatus.OcrTestUnavailable
-                    ocrSmokeTestRunner.run(modelPackage) is OcrSmokeTestResult.Passed -> DebugExportStatus.OcrTestSuccess
-                    else -> DebugExportStatus.OcrTestUnavailable
+                modelInstaller.withModelFiles {
+                    val modelPackage = modelInstaller.activePackage()
+                    _status.value = when {
+                        modelPackage == null -> DebugExportStatus.OcrTestUnavailable
+                        ocrSmokeTestRunner.run(modelPackage) is OcrSmokeTestResult.Passed -> DebugExportStatus.OcrTestSuccess
+                        else -> DebugExportStatus.OcrTestUnavailable
+                    }
                 }
             } catch (error: CancellationException) { throw error
             } catch (error: Exception) {
@@ -272,14 +276,16 @@ class DeveloperViewModel @Inject constructor(
         _status.value = DebugExportStatus.TestingAsr
         launchOperation {
             try {
-                val modelPackage = modelInstaller.activePackage()
-                _status.value = when {
-                    modelPackage == null -> DebugExportStatus.AsrTestUnavailable
-                    asrSmokeTestRunner.run(modelPackage) is AsrSmokeTestResult.Passed -> {
-                        DebugExportStatus.AsrTestSuccess
-                    }
+                modelInstaller.withModelFiles {
+                    val modelPackage = modelInstaller.activePackage()
+                    _status.value = when {
+                        modelPackage == null -> DebugExportStatus.AsrTestUnavailable
+                        asrSmokeTestRunner.run(modelPackage) is AsrSmokeTestResult.Passed -> {
+                            DebugExportStatus.AsrTestSuccess
+                        }
 
-                    else -> DebugExportStatus.AsrTestUnavailable
+                        else -> DebugExportStatus.AsrTestUnavailable
+                    }
                 }
             } catch (error: CancellationException) {
                 throw error

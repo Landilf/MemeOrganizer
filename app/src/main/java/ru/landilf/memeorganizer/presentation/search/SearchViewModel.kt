@@ -58,6 +58,8 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    suspend fun keepEncoderReady() = prepareSearch.keepEncoderReady()
+
     fun updateQuery(query: String) {
         val shouldSearch = query.isNotBlank() && _state.value.modelAvailable
         _state.value.results.firstOrNull()

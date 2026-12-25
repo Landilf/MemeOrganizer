@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.data.storage.repository
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.core.logging.AppLogger
@@ -62,9 +63,29 @@ class MemeSearchRepositoryImpl @Inject constructor(
         SearchPreparation(installer.activePackage() != null, 0)
     }
 
-    override suspend fun reindexAll(): SearchPreparation = withContext(Dispatchers.IO) {
+    override suspend fun keepEncoderReady() {
+        val encoder = installer.searchEncoder
+        encoder.enter()
+        try {
+            try {
+                installer.withModelFiles {
+                    val model = installer.activePackage() ?: return@withModelFiles
+                    encoder.use(model, { TextEmbeddingEngine.open(model) }) { _, _ -> Unit }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLogger.mlError(error) { "search.encoder.warmup_failed" }
+            }
+            awaitCancellation()
+        } finally {
+            encoder.leave()
+        }
+    }
+
+    override suspend fun reindexAll(): SearchPreparation = installer.withModelFiles {
         val modelPackage =
-            installer.activePackage() ?: return@withContext SearchPreparation(false, 0)
+            installer.activePackage() ?: return@withModelFiles SearchPreparation(false, 0)
         val documents = searchDocuments()
         AppLogger.ml { "index.rebuild documents=${documents.size}" }
         SearchPreparation(true, indexDocuments(modelPackage, documents, force = true))
@@ -73,9 +94,9 @@ class MemeSearchRepositoryImpl @Inject constructor(
     override suspend fun indexMeme(
         memeId: Long,
         profile: IndexingProfile?
-    ): Unit = withContext(Dispatchers.IO) {
-        val modelPackage = installer.activePackage() ?: return@withContext
-        val document = searchDocuments().firstOrNull { it.memeId == memeId } ?: return@withContext
+    ): Unit = installer.withModelFiles {
+        val modelPackage = installer.activePackage() ?: return@withModelFiles
+        val document = searchDocuments().firstOrNull { it.memeId == memeId } ?: return@withModelFiles
         AppLogger.ml { "index.single meme_id=$memeId" }
         indexDocuments(
             modelPackage = modelPackage,
@@ -85,11 +106,12 @@ class MemeSearchRepositoryImpl @Inject constructor(
     }
 
     override suspend fun search(query: String): List<MemeSearchResult> =
-        withContext(Dispatchers.IO) {
-            if (query.isBlank()) return@withContext emptyList()
+        installer.withModelFiles {
+            if (query.isBlank()) return@withModelFiles emptyList()
             val totalStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
             val packageLoadStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
-            val modelPackage = installer.activePackage() ?: return@withContext emptyList()
+            val loaded = installer.loadActivePackage() ?: return@withModelFiles emptyList()
+            val modelPackage = loaded.model
             val packageLoadMs = elapsedMs(packageLoadStartedAt)
             val expandedQuery = SearchQueryExpansion.expand(query)
             val databaseStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
@@ -106,6 +128,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
                     query = query,
                     modelPackage = modelPackage,
                     packageLoadMs = packageLoadMs,
+                    packageCacheHit = loaded.cacheHit,
                     databaseMs = databaseMs,
                     modelMs = null,
                     denseMs = null,
@@ -115,7 +138,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
                     bm25Threshold = bm25Threshold,
                     expandedQuery = expandedQuery
                 )
-                return@withContext emptyList()
+                return@withModelFiles emptyList()
             }
 
             val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
@@ -129,14 +152,19 @@ class MemeSearchRepositoryImpl @Inject constructor(
                 null
             }
             val cacheMs = if (symbolQuery) null else elapsedMs(cacheStartedAt)
+            val timings = SearchTimings()
             val encodeStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
-            val queryEmbedding = if (symbolQuery) null else cachedEmbedding ?: TextEmbeddingEngine.open(modelPackage).use {
-                it.encodeQuery(expandedQuery.value)
+            val queryEmbedding = if (symbolQuery) null else cachedEmbedding ?: installer.searchEncoder.use(
+                modelPackage,
+                open = { timings.open.measure { TextEmbeddingEngine.open(modelPackage) } }
+            ) { engine, reused ->
+                timings.reused = reused
+                timings.encode.measure { engine.encodeQuery(expandedQuery.value) }
             }
             val encodeMs = if (!symbolQuery && cachedEmbedding == null) elapsedMs(encodeStartedAt) else null
             if (!symbolQuery && cachedEmbedding == null && queryEmbedding != null) {
                 try {
-                    queryCache.put(modelPackage, expandedQuery, queryEmbedding)
+                    timings.cacheWrite.measure { queryCache.put(modelPackage, expandedQuery, queryEmbedding) }
                 } catch (error: Exception) {
                     AppLogger.mlError(error) { "search.query_cache.write_failed" }
                 }
@@ -144,7 +172,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
             if (!symbolQuery) {
                 AppLogger.ml { "search.query_cache hit=${cachedEmbedding != null} lookup_ms=$cacheMs" }
             }
-            val documentsText = indexed.map { documentText(it.first) }
+            val documentsText = timings.prepare.measure { indexed.map { documentText(it.first) } }
             val denseStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
             val denseScores = indexed.map {
                 if (queryEmbedding == null) return@map 0f
@@ -155,8 +183,11 @@ class MemeSearchRepositoryImpl @Inject constructor(
             }
             val denseMs = if (symbolQuery) null else elapsedMs(denseStartedAt)
             val bm25StartedAt = android.os.SystemClock.elapsedRealtimeNanos()
-            val bm25Scores = SimpleBm25(documentsText).scores(expandedQuery.value).toList()
+            val bm25 = SimpleBm25(documentsText)
+            val bm25Scores = bm25.scores(expandedQuery.value).toList()
             val bm25Ms = elapsedMs(bm25StartedAt)
+            val queryTokens = SimpleBm25.tokenize(query)
+            val spacingQuery = LexicalFallback.SpacingQuery(query)
             val relevanceDecisions = indexed.mapIndexed { index, (document, _) ->
                 SearchRelevance.evaluate(
                     query = query,
@@ -164,12 +195,23 @@ class MemeSearchRepositoryImpl @Inject constructor(
                     corpusSize = corpusSize,
                     denseScore = denseScores[index],
                     bm25Score = bm25Scores[index],
-                    prefixMatch = !symbolQuery && LexicalFallback.prefixMatch(query, documentsText[index]),
-                    symbolMatch = symbolQuery && LexicalFallback.symbolMatch(query, documentsText[index]),
-                    fuzzyMatch = !symbolQuery && LexicalFallback.fuzzyMatch(query, documentsText[index]),
-                    spacingMatch = !symbolQuery && LexicalFallback.spacingMatch(query, documentsText[index]),
-                    mixedScriptOcrMatch = !symbolQuery && document.extractedChunks.any {
-                        it.source == ExtractedTextSource.Ocr.storageValue && LexicalFallback.mixedScriptOcrMatch(query, it.text)
+                    prefixMatch = !symbolQuery && timings.prefix.measure {
+                        LexicalFallback.prefixMatch(queryTokens, bm25.tokens[index])
+                    },
+                    symbolMatch = symbolQuery && timings.symbol.measure {
+                        LexicalFallback.symbolMatch(query, documentsText[index])
+                    },
+                    fuzzyMatch = !symbolQuery && timings.fuzzy.measure {
+                        LexicalFallback.fuzzyMatch(queryTokens, bm25.tokens[index])
+                    },
+                    spacingMatch = !symbolQuery && timings.spacing.measure {
+                        spacingQuery.matchesDocument(documentsText[index])
+                    },
+                    mixedScriptOcrMatch = !symbolQuery && timings.mixedScriptOcr.measure {
+                        document.extractedChunks.any {
+                            it.source == ExtractedTextSource.Ocr.storageValue &&
+                                LexicalFallback.mixedScriptOcrMatch(query, it.text)
+                        }
                     }
                 )
             }
@@ -181,8 +223,10 @@ class MemeSearchRepositoryImpl @Inject constructor(
                     query = query,
                     modelPackage = modelPackage,
                     packageLoadMs = packageLoadMs,
+                    packageCacheHit = loaded.cacheHit,
                     databaseMs = databaseMs,
                     modelMs = encodeMs,
+                    timings = timings,
                     denseMs = denseMs,
                     bm25Ms = bm25Ms,
                     totalMs = elapsedMs(totalStartedAt),
@@ -210,7 +254,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
                         denseUsed = !symbolQuery
                     )
                 )
-                return@withContext emptyList()
+                return@withModelFiles emptyList()
             }
             val fusionStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
             val normalizedDense = minMax(relevantIndexes.map(denseScores::get))
@@ -228,8 +272,9 @@ class MemeSearchRepositoryImpl @Inject constructor(
             }
             val displayedRanks = ranked.mapIndexed { position, index -> index to position + 1 }.toMap()
             val fusionMs = elapsedMs(fusionStartedAt)
-            val memesById =
+            val memesById = timings.fetch.measure {
                 memeDao.getByIds(ranked.map { indexed[it].first.memeId }).associateBy { it.id }
+            }
             val searchId = UUID.randomUUID().toString()
             val impressionAtMs = System.currentTimeMillis()
             val results = ranked.mapIndexedNotNull { position, index ->
@@ -251,6 +296,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
                 .put("expanded_query", expandedQuery.value)
                 .put("query_expansion_version", expandedQuery.version)
                 .put("model_release_tag", modelPackage.releaseTag)
+                .put("model_package_cache_hit", loaded.cacheHit)
                 .put("query_embedding_cache_hit", if (symbolQuery) JSONObject.NULL else cachedEmbedding != null)
                 .put(
                     "relevance_filter",
@@ -258,16 +304,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
                 )
                 .put(
                     "latency_ms",
-                    JSONObject().put("model_package_load", packageLoadMs).put("database_search", databaseMs).put(
-                        "model",
-                        JSONObject().put("text_encoder", encodeMs ?: JSONObject.NULL)
-                            .put("visual_text_encoder", JSONObject.NULL)
-                            .put("reranker", JSONObject.NULL)
-                    ).put(
-                        "scoring",
-                        JSONObject().put("dense", denseMs ?: JSONObject.NULL).put("bm25", bm25Ms)
-                            .put("fusion", fusionMs)
-                    ).put("query_embedding_cache_lookup", cacheMs ?: JSONObject.NULL).put("total", elapsedMs(totalStartedAt))
+                    timings.json(packageLoadMs, databaseMs, encodeMs, denseMs, bm25Ms, fusionMs, cacheMs, elapsedMs(totalStartedAt))
                 )
                 .put(
                     "candidates",
@@ -507,10 +544,73 @@ class MemeSearchRepositoryImpl @Inject constructor(
         }
     }
 
+    private class StageTimer {
+        private var nanos = 0L
+        private var measured = false
+
+        inline fun <T> measure(block: () -> T): T {
+            val start = android.os.SystemClock.elapsedRealtimeNanos()
+            try {
+                return block()
+            } finally {
+                nanos += android.os.SystemClock.elapsedRealtimeNanos() - start
+                measured = true
+            }
+        }
+
+        // Sum sub-millisecond document checks before converting to milliseconds.
+        fun milliseconds(): Any = if (measured) nanos / 1_000_000L else JSONObject.NULL
+    }
+
+    private class SearchTimings {
+        var reused: Boolean? = null
+        val open = StageTimer()
+        val encode = StageTimer()
+        val cacheWrite = StageTimer()
+        val prepare = StageTimer()
+        val prefix = StageTimer()
+        val symbol = StageTimer()
+        val fuzzy = StageTimer()
+        val spacing = StageTimer()
+        val mixedScriptOcr = StageTimer()
+        val fetch = StageTimer()
+
+        fun json(
+            packageMs: Long, databaseMs: Long, modelMs: Long?, denseMs: Long?,
+            bm25Ms: Long?, fusionMs: Long?, cacheMs: Long?, totalMs: Long
+        ) = JSONObject()
+            .put("model_package_load", packageMs)
+            .put("database_search", databaseMs)
+            .put("document_preparation", prepare.milliseconds())
+            .put("result_fetch", fetch.milliseconds())
+            .put("query_embedding_cache_lookup", cacheMs ?: JSONObject.NULL)
+            .put("query_embedding_cache_write", cacheWrite.milliseconds())
+            .put("model", JSONObject()
+                .put("text_encoder", modelMs ?: JSONObject.NULL)
+                .put("text_encoder_reused", reused ?: JSONObject.NULL)
+                .put("text_encoder_open", open.milliseconds())
+                .put("text_encoder_encode", encode.milliseconds())
+                .put("visual_text_encoder", JSONObject.NULL)
+                .put("reranker", JSONObject.NULL)
+            )
+            .put("scoring", JSONObject()
+                .put("dense", denseMs ?: JSONObject.NULL)
+                .put("bm25", bm25Ms ?: JSONObject.NULL)
+                .put("fusion", fusionMs ?: JSONObject.NULL)
+                .put("prefix", prefix.milliseconds())
+                .put("symbol", symbol.milliseconds())
+                .put("fuzzy", fuzzy.milliseconds())
+                .put("spacing", spacing.milliseconds())
+                .put("mixed_script_ocr", mixedScriptOcr.milliseconds())
+            )
+            .put("total", totalMs)
+    }
+
     private suspend fun recordEmptySearchImpression(
         query: String,
         modelPackage: TextModelPackage,
         packageLoadMs: Long,
+        packageCacheHit: Boolean,
         databaseMs: Long,
         modelMs: Long?,
         denseMs: Long?,
@@ -519,6 +619,7 @@ class MemeSearchRepositoryImpl @Inject constructor(
         corpusSize: Int,
         bm25Threshold: Float,
         expandedQuery: ExpandedSearchQuery,
+        timings: SearchTimings = SearchTimings(),
         cacheHit: Boolean? = null,
         cacheMs: Long? = null,
         candidates: JSONArray = JSONArray()
@@ -531,26 +632,12 @@ class MemeSearchRepositoryImpl @Inject constructor(
                 .put("expanded_query", expandedQuery.value)
                 .put("query_expansion_version", expandedQuery.version)
                 .put("model_release_tag", modelPackage.releaseTag)
+                .put("model_package_cache_hit", packageCacheHit)
                 .put("query_embedding_cache_hit", cacheHit ?: JSONObject.NULL)
                 .put("relevance_filter", relevanceFilterJson(corpusSize, bm25Threshold))
                 .put(
-                    "latency_ms", JSONObject()
-                        .put("model_package_load", packageLoadMs)
-                        .put("database_search", databaseMs)
-                        .put(
-                            "model", JSONObject()
-                                .put("text_encoder", modelMs ?: JSONObject.NULL)
-                                .put("visual_text_encoder", JSONObject.NULL)
-                                .put("reranker", JSONObject.NULL)
-                        )
-                        .put(
-                            "scoring", JSONObject()
-                                .put("dense", denseMs ?: JSONObject.NULL)
-                                .put("bm25", bm25Ms ?: JSONObject.NULL)
-                                .put("fusion", JSONObject.NULL)
-                        )
-                        .put("query_embedding_cache_lookup", cacheMs ?: JSONObject.NULL)
-                        .put("total", totalMs)
+                    "latency_ms",
+                    timings.json(packageLoadMs, databaseMs, modelMs, denseMs, bm25Ms, null, cacheMs, totalMs)
                 )
                 .put("candidates", candidates)
         )

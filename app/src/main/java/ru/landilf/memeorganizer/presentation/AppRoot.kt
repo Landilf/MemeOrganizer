@@ -25,6 +25,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.runtime.rememberCoroutineScope
@@ -225,6 +227,11 @@ fun AppRoot(
             }
             composable("search") { entry ->
                 val searchViewModel: SearchViewModel = hiltViewModel()
+                LaunchedEffect(entry) {
+                    entry.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        searchViewModel.keepEncoderReady()
+                    }
+                }
                 val searchState by searchViewModel.state.collectAsStateWithLifecycle()
                 SearchScreen(
                     state = searchState,
