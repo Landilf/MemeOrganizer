@@ -35,6 +35,7 @@ private enum class SettingsTab(@StringRes val title: Int) {
     General(R.string.settings_tab_general),
     Updates(R.string.settings_tab_updates),
     Backup(R.string.settings_tab_backup),
+    Storage(R.string.settings_storage),
     Other(R.string.settings_tab_other),
 }
 
@@ -357,6 +358,11 @@ internal fun SettingsScreen(
                         HorizontalDivider(Modifier.padding(vertical = AppSpacing.section))
                         AutomaticBackupSection(automaticBackupViewModel)
                     }
+                    SettingsTab.Storage -> StorageSection(
+                        onModels = {
+                            settingsScope.launch { settingsPager.animateScrollToPage(SettingsTab.Updates.ordinal) }
+                        },
+                    )
                     SettingsTab.Other -> {
                         if (appSettings.developerModeEnabled) {
                             OutlinedButton(

@@ -17,6 +17,11 @@ data class EstimateQueueRow(
 
 @Dao
 interface MediaIndexingDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM media_indexing WHERE status = 'running' OR (status = 'pending' AND runId IS NOT NULL))")
+    suspend fun hasScheduledWork(): Boolean
+
+    @Query("DELETE FROM media_indexing") suspend fun clearStatuses()
+
     @Query(
         """
         SELECT m.id, m.mimeType, m.storedFileName, i.runId, i.processingStartedAtMillis

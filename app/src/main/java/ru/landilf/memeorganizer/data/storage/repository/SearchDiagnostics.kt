@@ -9,7 +9,6 @@ import ru.landilf.memeorganizer.data.search.ExpandedSearchQuery
 import ru.landilf.memeorganizer.data.search.SearchRelevance
 import ru.landilf.memeorganizer.data.search.SearchRelevanceDecision
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
-import ru.landilf.memeorganizer.data.storage.entities.search.TextEmbeddingEntity
 
 internal class StageTimer {
     private var nanos = 0L
@@ -31,6 +30,7 @@ internal class StageTimer {
 
 internal class SearchTimings {
     var reused: Boolean? = null
+    var databaseMs = 0L
     val open = StageTimer()
     val encode = StageTimer()
     val cacheWrite = StageTimer()
@@ -107,7 +107,7 @@ internal class SearchDiagnostics(
     }
 
     suspend fun candidatesJson(
-        indexed: List<Pair<SearchDocument, TextEmbeddingEntity>>,
+        indexed: List<IndexedDocument>,
         denseScores: List<Float>,
         bm25Scores: List<Float>,
         relevanceDecisions: List<SearchRelevanceDecision>,
@@ -120,11 +120,11 @@ internal class SearchDiagnostics(
     ): JSONArray {
         val memesById =
             memeDao
-                .getByIds(candidateIndexes.map { index -> indexed[index].first.memeId })
+                .getByIds(candidateIndexes.map { index -> indexed[index].document.memeId })
                 .associateBy { meme -> meme.id }
         return JSONArray().apply {
             candidateIndexes.forEachIndexed { diagnosticOrder, index ->
-                val document = indexed[index].first
+                val document = indexed[index].document
                 val meme = memesById[document.memeId] ?: return@forEachIndexed
                 val displayedRank = displayedRanks[index]
                 put(

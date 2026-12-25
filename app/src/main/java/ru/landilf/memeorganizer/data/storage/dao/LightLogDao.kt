@@ -7,6 +7,9 @@ import ru.landilf.memeorganizer.data.storage.entities.logging.LightLogEventEntit
 
 @Dao
 interface LightLogDao {
+    @Query("SELECT COALESCE(SUM(length(CAST(payloadJson AS BLOB))), 0) FROM light_log_events")
+    suspend fun payloadBytes(): Long
+
     @Insert suspend fun insert(event: LightLogEventEntity)
 
     @Query("SELECT * FROM light_log_events WHERE id > :afterId ORDER BY id LIMIT :limit")

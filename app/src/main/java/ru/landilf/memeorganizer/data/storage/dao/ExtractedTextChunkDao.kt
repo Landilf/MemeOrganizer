@@ -8,6 +8,9 @@ import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkE
 
 @Dao
 interface ExtractedTextChunkDao {
+    @Query("SELECT COALESCE(SUM(length(CAST(text AS BLOB))), 0) FROM extracted_text_chunks")
+    suspend fun payloadBytes(): Long
+
     @Query("SELECT * FROM extracted_text_chunks ORDER BY memeId, source, timestampMs ASC, id ASC")
     suspend fun getAll(): List<ExtractedTextChunkEntity>
 

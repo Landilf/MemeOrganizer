@@ -67,6 +67,21 @@ constructor(
 ) {
     private val downloadMutex = Mutex()
 
+    internal fun clearPartialDownloads(files: List<File>) {
+        if (!downloadMutex.tryLock()) throw DownloadInProgress()
+        try {
+            files.forEach { file ->
+                check(file.parentFile == File(context.filesDir, "model-download"))
+                check(file.extension == "part")
+                check(file.delete() || !file.exists())
+            }
+        } finally {
+            downloadMutex.unlock()
+        }
+    }
+
+    internal class DownloadInProgress : IllegalStateException()
+
     suspend fun checkForUpdate(manual: Boolean, intervalMillis: Long): ModelUpdateCheck =
         withContext(Dispatchers.IO) {
             if (!isOnline()) {

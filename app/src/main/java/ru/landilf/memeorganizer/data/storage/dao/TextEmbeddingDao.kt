@@ -10,6 +10,11 @@ data class SearchDocumentRow(val memeId: Long, val description: String, val tags
 
 @Dao
 interface TextEmbeddingDao {
+    @Query("DELETE FROM text_embeddings") suspend fun deleteAll()
+
+    @Query("SELECT COALESCE(SUM(length(embedding)), 0) FROM text_embeddings")
+    suspend fun payloadBytes(): Long
+
     @Query(
         """
         SELECT memes.id AS memeId, memes.description AS description,

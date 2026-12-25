@@ -18,7 +18,11 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.core.logging.LightLogStore
+import ru.landilf.memeorganizer.data.storage.IndexingInProgress
+import ru.landilf.memeorganizer.data.storage.clearSearchData
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
+import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
+import ru.landilf.memeorganizer.data.storage.entities.search.TextEmbeddingEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingRunEntity
@@ -119,6 +123,33 @@ class MemeDetailsRepositoryIntegrationTest {
                 image?.recycle()
             }
         assertFalse(File(root, ".thumbnail.webp.tmp").exists())
+    }
+
+    @Test
+    fun searchCleanupRefusesQueuedWorkAndPreservesLibrary() = runBlocking {
+        val id = insert("original")
+        val details = MemeDetails("Кот", listOf("Окно"))
+        repository.save(id, details)
+        val vectors = db.textEmbeddingDao()
+        val chunks = db.extractedTextChunkDao()
+        vectors.upsert(TextEmbeddingEntity(id, "sha", "text", byteArrayOf(1, 2), 1))
+        chunks.insertAll(listOf(ExtractedTextChunkEntity(0, id, "ocr", null, "Кот", "v1", 1)))
+        val status = MediaIndexingEntity(id, "pending", 0, null, 1, runId = 1)
+        db.mediaIndexingDao().upsert(status)
+        try {
+            db.clearSearchData()
+            fail("Queued work must prevent cleanup")
+        } catch (_: IndexingInProgress) {
+            assertEquals(2L, vectors.payloadBytes())
+            assertEquals(6L, chunks.payloadBytes())
+        }
+        db.mediaIndexingDao().upsert(status.copy(status = "partial"))
+        db.clearSearchData()
+        assertEquals(0L, vectors.payloadBytes())
+        assertEquals(0L, chunks.payloadBytes())
+        assertNull(db.mediaIndexingDao().getByMemeId(id))
+        assertEquals(details, repository.load(id))
+        assertEquals("original", File(root, "memes/original").readText())
     }
 
     private suspend fun insert(name: String): Long {

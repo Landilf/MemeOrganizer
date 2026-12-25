@@ -9,6 +9,9 @@ import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotSame
+import ru.landilf.memeorganizer.data.storage.repository.SearchTimings
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.core.logging.LightLogStore
@@ -63,7 +66,9 @@ class SearchRepositoryUpdatesTest {
                     log,
                     IndexingEventLogger(database.memeDao(), log),
                     cache,
+                    database,
                 )
+            repository.corpusCache.enter()
             val memeId =
                 database
                     .memeDao()
@@ -83,6 +88,15 @@ class SearchRepositoryUpdatesTest {
                 .upsert(TextEmbeddingEntity(memeId, hash, "fingerprint", byteArrayOf(), 1))
 
             assertEquals(1, repository.search(":)").size)
+            val model = requireNotNull(installer.activePackage())
+            suspend fun retained() = repository.corpusCache.get(model, SearchTimings()) {
+                error("Expected an unchanged corpus")
+            }
+            val first = retained()
+            database.memeDao().markUsed(memeId, 10)
+            database.memeDao().updateFavorite(memeId, true)
+            assertEquals(true, repository.search(":)").single().meme.isFavorite)
+            assertSame(first, retained())
             database.memeDao().updateDescription(memeId, "hello")
             assertEquals(0, repository.search(":)").size)
             database
@@ -117,8 +131,14 @@ class SearchRepositoryUpdatesTest {
                 .textEmbeddingDao()
                 .upsert(TextEmbeddingEntity(memeId, hash, "fingerprint", byteArrayOf(), 3))
             assertEquals(1, repository.search(":)").size)
+            val beforeExit = retained()
+            repository.corpusCache.leave()
+            repository.corpusCache.enter()
+            assertEquals(1, repository.search(":)").size)
+            assertNotSame(beforeExit, retained())
             database.memeDao().deleteById(memeId)
             assertEquals(0, repository.search(":)").size)
+            repository.corpusCache.leave()
         } finally {
             database.close()
             directory.deleteRecursively()

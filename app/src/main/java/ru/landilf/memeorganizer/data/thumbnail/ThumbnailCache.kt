@@ -43,6 +43,14 @@ constructor(@param:ApplicationContext private val context: Context, private val 
             lock(file).withLock { file.delete() }
         }
 
+    internal suspend fun clearFile(file: File) {
+        lock(file).withLock {
+            check(file.parentFile == File(context.filesDir, "thumbnails"))
+            check(file.extension == "webp")
+            check(file.delete() || !file.exists())
+        }
+    }
+
     private fun thumbnailFile(storedFileName: String) =
         File(context.filesDir, "thumbnails/$storedFileName.webp")
 
