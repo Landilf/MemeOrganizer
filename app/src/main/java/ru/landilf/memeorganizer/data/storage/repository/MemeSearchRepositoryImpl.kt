@@ -117,13 +117,24 @@ constructor(
             val packageLoadMs = elapsedMs(packageLoadStartedAt)
             val expandedQuery = SearchQueryExpansion.expand(query)
             val timings = SearchTimings()
-            val corpus = corpusCache.get(modelPackage, timings) {
+            val symbolQuery = LexicalFallback.isSymbolQuery(query)
+            val corpus = corpusCache.get(modelPackage, timings, symbolQuery) {
                 val documents = searchDocuments()
-                val embeddings =
-                    embeddingDao.getByModel(modelPackage.modelSha256).associateBy { it.memeId }
-                documents.mapNotNull { document ->
-                    embeddings[document.memeId]?.let {
-                        IndexedDocument(document, it.embedding, modelPackage.dimension)
+                if (symbolQuery) {
+                    // OCR can commit before the worker gets a chance to write the dense vector.
+                    val ids = embeddingDao.idsByModel(modelPackage.modelSha256).toHashSet()
+                    documents.mapNotNull { document ->
+                        if (document.memeId in ids || document.hasOcr(modelPackage.releaseTag)) {
+                            IndexedDocument(document, null, modelPackage.dimension)
+                        } else null
+                    }
+                } else {
+                    val embeddings =
+                        embeddingDao.getByModel(modelPackage.modelSha256).associateBy { it.memeId }
+                    documents.mapNotNull { document ->
+                        embeddings[document.memeId]?.let {
+                            IndexedDocument(document, it.embedding, modelPackage.dimension)
+                        }
                     }
                 }
             }
@@ -152,7 +163,6 @@ constructor(
 
             val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
             AppLogger.ml { "search.start query_length=${query.length} candidates=${indexed.size}" }
-            val symbolQuery = LexicalFallback.isSymbolQuery(query)
             val cacheStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
             val cachedEmbedding =
                 if (symbolQuery) null

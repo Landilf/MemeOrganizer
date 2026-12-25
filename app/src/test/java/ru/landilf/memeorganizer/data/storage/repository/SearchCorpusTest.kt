@@ -4,6 +4,8 @@ import org.junit.Assert.*
 import org.junit.Test
 import ru.landilf.memeorganizer.data.search.EmbeddingCodec
 import ru.landilf.memeorganizer.data.search.SimpleBm25
+import ru.landilf.memeorganizer.data.search.LexicalFallback
+import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
 import ru.landilf.memeorganizer.data.storage.dao.SearchDocumentRow
 
 class SearchCorpusTest {
@@ -29,5 +31,17 @@ class SearchCorpusTest {
         assertFalse(corpus.fitsBudget(384, 1024))
         assertTrue(corpus.fitsBudget(384, 1024 * 1024))
         assertThrows(IllegalArgumentException::class.java) { corpus.indexed.single().vector }
+    }
+
+    @Test
+    fun isolatedOcrParenthesisNeedsNoVector() {
+        val chunk = ExtractedTextChunkEntity(0, 1, "ocr", null, ")", "v1", 1)
+        val row = SearchDocument(SearchDocumentRow(1, "", ""), listOf(chunk))
+        assertTrue(row.hasOcr("v1"))
+        assertFalse(row.hasOcr("v2"))
+        assertFalse(row.copy(extractedChunks = listOf(chunk.copy(source = "asr"))).hasOcr("v1"))
+        val corpus = SearchCorpus(listOf(IndexedDocument(row, null, 384)))
+        assertTrue(LexicalFallback.symbolMatch(")", corpus.texts.single()))
+        assertFalse(LexicalFallback.symbolMatch("))", corpus.texts.single()))
     }
 }

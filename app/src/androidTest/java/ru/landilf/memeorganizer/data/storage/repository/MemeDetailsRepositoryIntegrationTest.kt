@@ -276,4 +276,19 @@ class MemeDetailsRepositoryIntegrationTest {
         assertNull(indexing.getByMemeId(id))
         assertEquals(0, indexing.startIfPending(id, runId, "pending", "running", 10))
     }
+
+    @Test
+    fun failedOcrReplacementRollsBackDeletion() = runBlocking {
+        val id = insert("bracket")
+        val dao = db.extractedTextChunkDao()
+        val previous = ExtractedTextChunkEntity(1, id, "ocr", null, ")", "v1", 1)
+        val audio = previous.copy(id = 2, source = "asr", text = "speech")
+        dao.insertAll(listOf(previous, audio))
+        try {
+            dao.replaceForMemeAndSource(id, "ocr", listOf(previous.copy(id = audio.id)))
+            fail("Expected conflicting chunk ID")
+        } catch (_: android.database.sqlite.SQLiteConstraintException) {
+            assertEquals(listOf(audio, previous), dao.getForMeme(id))
+        }
+    }
 }

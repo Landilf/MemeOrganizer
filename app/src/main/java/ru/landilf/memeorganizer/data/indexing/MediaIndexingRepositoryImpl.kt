@@ -51,6 +51,21 @@ constructor(
         return scheduleNewRun(memeIds)
     }
 
+    internal suspend fun recoverOnStartup() = scheduling.withLock {
+        if (queueController.isPaused()) return@withLock
+        val active = database.withTransaction {
+            indexingDao.getByStatus(MediaIndexingStatus.Pending.storageValue) +
+                indexingDao.getByStatus(MediaIndexingStatus.Running.storageValue)
+        }.filter { it.runId != null && it.lastError != CANCELLED_REASON }
+        if (active.isEmpty()) return@withLock
+        if (modelInstaller.activePackage() == null) {
+            indexingRunDao.pauseActive(System.currentTimeMillis())
+            return@withLock
+        }
+        indexingRunDao.resumeActive(System.currentTimeMillis())
+        workScheduler.reconcile(active)
+    }
+
     override suspend fun resumePending() = scheduling.withLock {
         resumeLocked()
     }

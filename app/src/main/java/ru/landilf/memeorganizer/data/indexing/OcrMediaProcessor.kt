@@ -93,23 +93,20 @@ constructor(
                             .map { it.timestampMs to it.text }
                     } else blocks.values.toList()
                 profile.textBlocks = output.size
-                extractedTextChunkDao.deleteForMemeAndSource(
+                extractedTextChunkDao.replaceForMemeAndSource(
                     meme.id,
                     ExtractedTextSource.Ocr.storageValue,
+                    output.map { (timestampMs, text) ->
+                        ExtractedTextChunkEntity(
+                            memeId = meme.id,
+                            source = ExtractedTextSource.Ocr.storageValue,
+                            timestampMs = timestampMs,
+                            text = text,
+                            modelReleaseTag = modelPackage.releaseTag,
+                            createdAtMillis = System.currentTimeMillis(),
+                        )
+                    }
                 )
-                if (output.isNotEmpty())
-                    extractedTextChunkDao.insertAll(
-                        output.map { (timestampMs, text) ->
-                            ExtractedTextChunkEntity(
-                                memeId = meme.id,
-                                source = ExtractedTextSource.Ocr.storageValue,
-                                timestampMs = timestampMs,
-                                text = text,
-                                modelReleaseTag = modelPackage.releaseTag,
-                                createdAtMillis = System.currentTimeMillis(),
-                            )
-                        }
-                    )
                 return true
             } finally {
                 engine.close()

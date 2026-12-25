@@ -84,11 +84,11 @@ constructor(
                 AppLogger.ml { "asr.skip meme_id=${meme.id} reason=no_audio_track" }
                 return metrics
             }
-            extractedTextChunkDao.deleteForMemeAndSource(
+            extractedTextChunkDao.replaceForMemeAndSource(
                 meme.id,
                 ExtractedTextSource.Asr.storageValue,
+                chunks,
             )
-            if (chunks.isNotEmpty()) extractedTextChunkDao.insertAll(chunks)
             val totalMs = elapsedMs(startedAt)
             AppLogger.ml {
                 "asr.done meme_id=${meme.id} audio_chunks=${extraction.audioChunkCount} " +

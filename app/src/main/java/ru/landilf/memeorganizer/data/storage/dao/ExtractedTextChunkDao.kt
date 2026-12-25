@@ -29,5 +29,16 @@ interface ExtractedTextChunkDao {
     @Query("DELETE FROM extracted_text_chunks WHERE memeId = :memeId AND source = :source")
     suspend fun deleteForMemeAndSource(memeId: Long, source: String)
 
+    @androidx.room.Transaction
+    suspend fun replaceForMemeAndSource(
+        memeId: Long,
+        source: String,
+        chunks: List<ExtractedTextChunkEntity>,
+    ) {
+        require(chunks.all { it.memeId == memeId && it.source == source })
+        deleteForMemeAndSource(memeId, source)
+        if (chunks.isNotEmpty()) insertAll(chunks)
+    }
+
     @Query("DELETE FROM extracted_text_chunks") suspend fun deleteAll()
 }

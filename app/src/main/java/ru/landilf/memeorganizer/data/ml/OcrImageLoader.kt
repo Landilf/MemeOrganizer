@@ -59,7 +59,7 @@ internal object OcrImageLoader {
 
     private fun Bitmap.withExifOrientation(file: File): Bitmap {
         val degrees =
-            when (ExifInterface(file).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
+            when (ExifInterface(file.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> 90f
                 ExifInterface.ORIENTATION_ROTATE_180 -> 180f
                 ExifInterface.ORIENTATION_ROTATE_270 -> 270f

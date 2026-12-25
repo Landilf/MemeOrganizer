@@ -164,7 +164,7 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
                                 runId,
                                 MediaIndexingStatus.Running.storageValue,
                                 MediaIndexingStatus.Partial.storageValue,
-                                runAttemptCount,
+                                current.attemptCount,
                                 null,
                                 finishedAtMillis,
                                 modelPackage.releaseTag.takeIf {
@@ -249,7 +249,8 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
                     asrMetrics = profile.asr,
                     profile = profile,
                 )
-            val attempts = runAttemptCount + 1
+            // WorkManager also counts process restarts. Only processing failures exhaust retries.
+            val attempts = current.attemptCount + 1
             val finalFailure = attempts >= MAX_ATTEMPTS
             val finishedAtMillis = System.currentTimeMillis()
             currentCoroutineContext().ensureActive()

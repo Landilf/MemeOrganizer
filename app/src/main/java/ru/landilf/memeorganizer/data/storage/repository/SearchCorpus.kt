@@ -3,9 +3,9 @@ package ru.landilf.memeorganizer.data.storage.repository
 import ru.landilf.memeorganizer.data.search.EmbeddingCodec
 import ru.landilf.memeorganizer.data.search.SimpleBm25
 
-internal class IndexedDocument(val document: SearchDocument, bytes: ByteArray, dimension: Int) {
+internal class IndexedDocument(val document: SearchDocument, bytes: ByteArray?, dimension: Int) {
     // Symbol queries never require a valid dense vector. Lazy releases its byte array after decoding.
-    val vector by lazy { EmbeddingCodec.decode(bytes, dimension) }
+    val vector by lazy { EmbeddingCodec.decode(requireNotNull(bytes), dimension) }
 }
 
 internal class SearchCorpus(val indexed: List<IndexedDocument>) {

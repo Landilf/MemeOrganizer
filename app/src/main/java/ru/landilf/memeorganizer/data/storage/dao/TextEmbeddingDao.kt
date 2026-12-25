@@ -44,6 +44,9 @@ interface TextEmbeddingDao {
     @Query("SELECT * FROM text_embeddings WHERE memeId = :memeId")
     suspend fun getByMemeId(memeId: Long): TextEmbeddingEntity?
 
+    @Query("SELECT memeId FROM text_embeddings WHERE modelSha256 = :modelSha256")
+    suspend fun idsByModel(modelSha256: String): List<Long>
+
     @Query("SELECT * FROM text_embeddings WHERE modelSha256 = :modelSha256")
     suspend fun getByModel(modelSha256: String): List<TextEmbeddingEntity>
 

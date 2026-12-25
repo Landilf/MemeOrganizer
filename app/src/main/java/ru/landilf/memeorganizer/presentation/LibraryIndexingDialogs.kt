@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
@@ -39,6 +40,7 @@ internal fun LibraryIndexingDialogs(
         )
     }
     manualIndexingRequest?.let { request ->
+        val resources = LocalResources.current
         AlertDialog(
             onDismissRequest = { onDismissRequest() },
             title = {
@@ -69,7 +71,7 @@ internal fun LibraryIndexingDialogs(
                                 onScheduled()
                                 Toast.makeText(
                                         context,
-                                        context.getString(
+                                        resources.getString(
                                             R.string.library_indexing_scheduled,
                                             count,
                                         ),

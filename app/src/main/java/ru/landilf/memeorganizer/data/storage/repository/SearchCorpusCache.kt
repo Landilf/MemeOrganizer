@@ -14,7 +14,12 @@ internal class SearchCorpusCache(private val database: AppDatabase) {
     private val lock = Mutex()
     private var screens = 0
     private var cached: Snapshot? = null
-    private class Snapshot(val model: TextModelPackage, val revision: Long, val corpus: SearchCorpus)
+    private class Snapshot(
+        val model: TextModelPackage,
+        val revision: Long,
+        val symbols: Boolean,
+        val corpus: SearchCorpus,
+    )
 
     suspend fun enter() = lock.withLock { screens++ }
 
@@ -28,6 +33,7 @@ internal class SearchCorpusCache(private val database: AppDatabase) {
     suspend fun get(
         model: TextModelPackage,
         timings: SearchTimings,
+        symbols: Boolean,
         load: suspend () -> List<IndexedDocument>,
     ): SearchCorpus = lock.withLock {
         // Room pins this transaction to the writer connection. Read the marker and all input
@@ -37,7 +43,10 @@ internal class SearchCorpusCache(private val database: AppDatabase) {
         val rows = database.withTransaction {
             revision = searchRevision(database.openHelper.writableDatabase)
             val previous = cached
-            if (previous != null && previous.model === model && previous.revision == revision) {
+            if (
+                previous != null && previous.model === model &&
+                    previous.revision == revision && previous.symbols == symbols
+            ) {
                 null
             } else {
                 cached = null
@@ -52,7 +61,7 @@ internal class SearchCorpusCache(private val database: AppDatabase) {
         val corpus = timings.prepare.measure { SearchCorpus(rows) }
         val budget = minOf(Runtime.getRuntime().maxMemory() / 8, 32L * 1024 * 1024)
         if (screens > 0 && corpus.fitsBudget(model.dimension, budget)) {
-            cached = Snapshot(model, revision, corpus)
+            cached = Snapshot(model, revision, symbols, corpus)
         }
         AppLogger.ml { "search.corpus hit=false retained=${cached != null} documents=${rows.size}" }
         corpus

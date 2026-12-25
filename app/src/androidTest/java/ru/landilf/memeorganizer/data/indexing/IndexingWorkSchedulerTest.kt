@@ -20,6 +20,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 
 @RunWith(AndroidJUnit4::class)
 class IndexingWorkSchedulerTest {
@@ -68,6 +69,9 @@ class IndexingWorkSchedulerTest {
                     .get()
                     .single()
                     .id
+            val active = MediaIndexingEntity(41, "running", 0, null, 1, 101)
+            repeat(6) { scheduler.reconcile(listOf(active)) }
+            assertEquals(WorkInfo.State.RUNNING, manager.getWorkInfoById(first).get()?.state)
             scheduler.enqueue(41, 102).result.get(10, TimeUnit.SECONDS)
             assertEquals(41L to 102L, started.poll(10, TimeUnit.SECONDS))
             val replacement =
@@ -92,6 +96,10 @@ class IndexingWorkSchedulerTest {
                     .get()
                     .single()
             assertTrue(!second.state.isFinished)
+            scheduler.reconcile(listOf(active.copy(runId = 102)))
+            assertEquals(41L to 102L, started.poll(10, TimeUnit.SECONDS))
+            scheduler.reconcile(listOf(active.copy(runId = 104)))
+            assertEquals(41L to 104L, started.poll(10, TimeUnit.SECONDS))
             scheduler.cancelAll().result.get(10, TimeUnit.SECONDS)
             assertEquals(
                 WorkInfo.State.CANCELLED,
