@@ -25,7 +25,9 @@ import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 import ru.landilf.memeorganizer.domain.model.settings.UpdateCheckPeriod
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
+import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.OperationDialog
+import ru.landilf.memeorganizer.presentation.search.SearchHistoryViewModel
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
@@ -204,6 +206,8 @@ internal fun SettingsScreen(
                             checked = appSettings.showRecentlyUsedAlbum,
                             onCheckedChange = appSettingsViewModel::setRecentlyUsedAlbumVisible,
                         )
+                        SettingsSectionDivider()
+                        SearchHistorySettings()
                     }
                     SettingsTab.Updates -> {
                         SettingsSectionTitle(stringResource(R.string.settings_app_updates))
@@ -348,5 +352,40 @@ internal fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SearchHistorySettings(viewModel: SearchHistoryViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+    SettingsSectionTitle(stringResource(R.string.search_title))
+    if (state.historyError) {
+        Text(stringResource(R.string.search_history_error), color = MaterialTheme.colorScheme.error)
+    }
+    val history = state.history ?: return
+    SettingsSwitchRow(
+        label = stringResource(R.string.search_history_enabled),
+        checked = history.enabled,
+        onCheckedChange = viewModel::setHistoryEnabled,
+    )
+    OutlinedButton(
+        onClick = { confirmClear = true },
+        enabled = history.queries.isNotEmpty(),
+        modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
+    ) {
+        Text(stringResource(R.string.search_history_clear))
+    }
+    if (confirmClear) {
+        ConfirmationDialog(
+            title = R.string.search_history_clear,
+            message = R.string.search_history_confirm,
+            confirmLabel = R.string.dialog_clear,
+            onConfirm = {
+                confirmClear = false
+                viewModel.clearHistory()
+            },
+            onDismiss = { confirmClear = false },
+        )
     }
 }

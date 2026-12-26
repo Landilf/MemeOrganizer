@@ -23,6 +23,15 @@ interface ExtractedTextChunkDao {
     )
     suspend fun getForMeme(memeId: Long): List<ExtractedTextChunkEntity>
 
+    @Query(
+        """
+        SELECT * FROM extracted_text_chunks
+        WHERE memeId = :memeId AND source = :source
+        ORDER BY timestampMs ASC, id ASC
+        """
+    )
+    suspend fun getForSource(memeId: Long, source: String): List<ExtractedTextChunkEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(chunks: List<ExtractedTextChunkEntity>)
 

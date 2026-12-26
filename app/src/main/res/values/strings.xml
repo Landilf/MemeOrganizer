@@ -308,7 +308,7 @@
     <string name="developer_indexing_parallelism_description">От 1 до 7 файлов. При уменьшении текущие задачи завершатся; новые начнутся, когда освободится место.</string>
     <string name="developer_logs_description">Экспорт содержит события поиска и индексации, поисковые запросы, описания и теги. Медиафайлы добавляются только в полный Debug Bundle.</string>
     <string name="developer_include_media">Включить копии мемов</string>
-    <string name="developer_include_media_warning">Копии мемов включены по умолчанию. Полный Debug Bundle может быть большим и содержит ваши медиафайлы и распознанный текст с изображений и видео. Передавайте его только тем, кому доверяете.</string>
+    <string name="developer_include_media_warning">Копии мемов включены по умолчанию. Полный Debug Bundle может быть большим и содержит ваши медиафайлы, распознанный текст с изображений и видео и расшифровки речи. Передавайте его только тем, кому доверяете.</string>
     <string name="developer_operation_title">Операция</string>
     <string name="developer_error_show">Показать ошибку</string>
     <string name="developer_error_hide">Скрыть ошибку</string>
@@ -374,8 +374,14 @@
     <string name="update_notification_model_ready">Модель установлена</string>
     <string name="indexing_notification_failed_message">Не удалось обработать мем после нескольких попыток. Вы сможете повторить обработку позже.</string>
     <string name="search_open">Поиск</string>
+    <string name="search_history_enabled">Сохранять историю поиска</string>
+    <string name="search_history_clear">Очистить историю поиска</string>
+    <string name="search_history_confirm">Удалить все сохранённые запросы с устройства? Диагностические журналы сохранятся.</string>
+    <string name="search_history_remove">Удалить запрос «%1$s»</string>
+    <string name="search_history_error">Не удалось прочитать или обновить историю поиска.</string>
+    <string name="search_query_clear">Очистить запрос</string>
     <string name="search_title">Поиск</string>
-    <string name="search_query">Найдите мем по описанию или тегам</string>
+    <string name="search_query">Поиск мемов</string>
     <string name="search_model_not_installed">Установите пакет моделей в настройках, чтобы пользоваться поиском.</string>
     <string name="search_processing_hint">Не все файлы обработаны. На вкладке «%1$s» нажми кнопку с круговой стрелкой «%2$s». Когда обработка завершится, повтори поиск.</string>
     <string name="search_empty">Ничего не найдено</string>

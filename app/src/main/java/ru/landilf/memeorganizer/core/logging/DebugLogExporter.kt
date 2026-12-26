@@ -23,6 +23,7 @@ import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.storage.dao.ExtractedTextChunkDao
 import ru.landilf.memeorganizer.data.storage.dao.LightLogDao
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
+import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
 import ru.landilf.memeorganizer.domain.model.ml.ExtractedTextSource
 
 @Singleton
@@ -73,28 +74,17 @@ constructor(
                     }
                     zip.writeFileEntry("technical_events.jsonl", eventsFile())
                     val memes = memeDao.getAll()
-                    zip.writeLinesEntry("ocr_text.jsonl") { writer ->
-                        memes.forEach { meme ->
-                            currentCoroutineContext().ensureActive()
-                            extractedTextChunkDao
-                                .getForMeme(meme.id)
-                                .filter { it.source == ExtractedTextSource.Ocr.storageValue }
-                                .forEach { chunk ->
+                    for (source in listOf(ExtractedTextSource.Ocr, ExtractedTextSource.Asr)) {
+                        zip.writeLinesEntry("${source.storageValue}_text.jsonl") { writer ->
+                            for (meme in memes) {
+                                currentCoroutineContext().ensureActive()
+                                val chunks =
+                                    extractedTextChunkDao.getForSource(meme.id, source.storageValue)
+                                for (chunk in chunks) {
                                     currentCoroutineContext().ensureActive()
-                                    writer.appendLine(
-                                        JSONObject()
-                                            .put("file_hash", meme.contentHash)
-                                            .put("source", chunk.source)
-                                            .put(
-                                                "timestamp_ms",
-                                                chunk.timestampMs ?: JSONObject.NULL,
-                                            )
-                                            .put("text", chunk.text)
-                                            .put("model_release_tag", chunk.modelReleaseTag)
-                                            .put("created_at_ms", chunk.createdAtMillis)
-                                            .toString()
-                                    )
+                                    writer.appendLine(chunk.exportLine(meme.contentHash))
                                 }
+                            }
                         }
                     }
                     val metadata = StringBuilder()
@@ -221,3 +211,13 @@ constructor(
         const val EXPORT_PAGE_SIZE = 250
     }
 }
+
+internal fun ExtractedTextChunkEntity.exportLine(fileHash: String): String =
+    JSONObject()
+        .put("file_hash", fileHash)
+        .put("source", source)
+        .put("timestamp_ms", timestampMs ?: JSONObject.NULL)
+        .put("text", text)
+        .put("model_release_tag", modelReleaseTag)
+        .put("created_at_ms", createdAtMillis)
+        .toString()

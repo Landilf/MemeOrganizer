@@ -63,15 +63,28 @@ class SearchViewModelTest {
         }
 
     @Test
-    fun onlyLatestInputDuringPreparationIsSearched() =
+    fun confirmedInputDuringPreparationIsSearched() =
         runTest(mainDispatcher.dispatcher) {
             val vm = create()
             vm.updateQuery("ко")
             vm.updateQuery("кот")
+            vm.submitQuery()
             advanceUntilIdle()
             assertEquals(listOf("кот"), queries)
             assertEquals(listOf(result("кот")), vm.state.value.results)
             assertFalse(vm.state.value.preparing)
+        }
+
+    @Test
+    fun editingBeforePreparationCompletesCancelsPendingSubmission() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = create()
+            vm.updateQuery("ко")
+            vm.submitQuery()
+            vm.updateQuery("кот")
+            advanceUntilIdle()
+            assertTrue(queries.isEmpty())
+            assertFalse(vm.state.value.submitted)
         }
 
     @Test
@@ -80,6 +93,7 @@ class SearchViewModelTest {
             prepareModel = { SearchPreparation(false, 0) }
             val vm = create()
             vm.updateQuery("кот")
+            vm.submitQuery()
             advanceUntilIdle()
             assertEquals(SearchUiState(query = "кот", preparing = false), vm.state.value)
             assertEquals(R.string.search_model_not_installed, vm.state.value.preparationMessage)
@@ -99,13 +113,18 @@ class SearchViewModelTest {
         }
 
     @Test
-    fun typingRestartsDebounce() =
+    fun typingDoesNotSearchUntilSubmitted() =
         runTest(mainDispatcher.dispatcher) {
             val vm = create()
             runCurrent()
             vm.updateQuery("ко")
             advanceTimeBy(150)
             vm.updateQuery("кот")
+            advanceUntilIdle()
+            assertTrue(queries.isEmpty())
+            assertFalse(vm.state.value.submitted)
+            assertFalse(vm.state.value.preparing)
+            vm.submitQuery()
             advanceTimeBy(199)
             runCurrent()
             assertTrue(queries.isEmpty())
@@ -120,7 +139,9 @@ class SearchViewModelTest {
             val vm = create()
             runCurrent()
             vm.updateQuery("кот")
+            vm.submitQuery()
             vm.updateQuery("  ")
+            vm.submitQuery()
             advanceUntilIdle()
             assertTrue(queries.isEmpty())
             assertFalse(vm.state.value.preparing)
@@ -141,8 +162,10 @@ class SearchViewModelTest {
             }
             val vm = create()
             vm.updateQuery("old")
+            vm.submitQuery()
             advanceUntilIdle()
             vm.updateQuery("new")
+            vm.submitQuery()
             advanceUntilIdle()
             assertTrue(cancelled)
             assertTrue(failures.isEmpty())
@@ -159,8 +182,10 @@ class SearchViewModelTest {
             }
             val vm = create()
             vm.updateQuery("old")
+            vm.submitQuery()
             advanceUntilIdle()
             vm.updateQuery("new")
+            vm.submitQuery()
             advanceUntilIdle()
             gate.complete(Unit)
             advanceUntilIdle()
@@ -173,11 +198,13 @@ class SearchViewModelTest {
             respond = { error("Failed") }
             val vm = create()
             vm.updateQuery("кот")
+            vm.submitQuery()
             advanceUntilIdle()
             assertTrue(vm.state.value.error)
             assertFalse(vm.state.value.preparing)
             respond = { listOf(result(it)) }
             vm.updateQuery("кот")
+            vm.submitQuery()
             advanceUntilIdle()
             assertFalse(vm.state.value.error)
             assertEquals(1, vm.state.value.results.size)
@@ -191,6 +218,7 @@ class SearchViewModelTest {
             needsProcessing.value = true
             val vm = create()
             vm.updateQuery("нет")
+            vm.submitQuery()
             runCurrent()
             assertFalse(vm.state.value.showProcessingHint)
             advanceUntilIdle()
@@ -204,6 +232,7 @@ class SearchViewModelTest {
             assertTrue(vm.state.value.showProcessingHint)
 
             vm.updateQuery("кот")
+            vm.submitQuery()
             assertFalse(vm.state.value.showProcessingHint)
             advanceUntilIdle()
             assertFalse(vm.state.value.showProcessingHint)
@@ -217,10 +246,12 @@ class SearchViewModelTest {
             needsProcessing.value = true
             val vm = create()
             vm.updateQuery("кот")
+            vm.submitQuery()
             advanceUntilIdle()
             assertTrue(vm.state.value.error)
             assertFalse(vm.state.value.showProcessingHint)
             vm.updateQuery(" ")
+            vm.submitQuery()
             advanceUntilIdle()
             assertFalse(vm.state.value.showProcessingHint)
             assertEquals(0, needsProcessing.subscriptionCount.value)
@@ -232,6 +263,7 @@ class SearchViewModelTest {
             respond = { emptyList() }
             val vm = create()
             vm.updateQuery("xyz")
+            vm.submitQuery()
             advanceUntilIdle()
             vm.abandonCurrentSearch()
             advanceUntilIdle()
@@ -245,6 +277,7 @@ class SearchViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val vm = create()
             vm.updateQuery("cat")
+            vm.submitQuery()
             advanceUntilIdle()
             repeat(2) { vm.abandonCurrentSearch() }
             advanceUntilIdle()
@@ -259,6 +292,7 @@ class SearchViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val vm = create()
             vm.updateQuery("cat")
+            vm.submitQuery()
             advanceUntilIdle()
             vm.open(vm.state.value.results.single())
             vm.abandonCurrentSearch()
@@ -275,11 +309,14 @@ class SearchViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val vm = create()
             vm.updateQuery("cat")
+            vm.submitQuery()
             advanceUntilIdle()
             vm.updateQuery("do")
+            assertFalse(vm.state.value.submitted)
             assertTrue(vm.state.value.results.isEmpty())
             vm.updateQuery("dog")
             advanceUntilIdle()
+            assertEquals(listOf("cat"), queries)
             assertEquals("reformulate", actions.single().getString("action_type"))
             assertEquals("cat", actions.single().getString("search_id"))
         }

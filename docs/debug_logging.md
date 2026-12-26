@@ -26,7 +26,7 @@ WorkManager, старт задания, получение слота и при�
 
 **По умолчанию включена опция «Включить копии мемов».** Полный архив
 `meme-organizer-full-debug.zip` содержит медиафайлы, распознанный текст
-(`ocr_text.jsonl`), метаданные мемов (`memes.jsonl`), Light Log (`events.jsonl`)
+(`ocr_text.jsonl`), расшифровки речи (`asr_text.jsonl`), метаданные мемов (`memes.jsonl`), Light Log (`events.jsonl`)
 и технический журнал (`technical_events.jsonl`).
 
 Чтобы выгрузить только Light Log, сними флажок «Включить копии мемов».

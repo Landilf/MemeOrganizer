@@ -29,6 +29,7 @@ import ru.landilf.memeorganizer.presentation.importing.ImportViewModel
 import ru.landilf.memeorganizer.presentation.indexing.IndexingHistoryScreen
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
 import ru.landilf.memeorganizer.presentation.library.LibraryViewer
+import ru.landilf.memeorganizer.presentation.search.SearchHistoryViewModel
 import ru.landilf.memeorganizer.presentation.search.SearchScreen
 import ru.landilf.memeorganizer.presentation.search.SearchViewModel
 import ru.landilf.memeorganizer.presentation.settings.AppSettingsViewModel
@@ -216,10 +217,19 @@ fun AppRoot(
                                 searchViewModel.keepEncoderReady()
                             }
                         }
+                        val historyViewModel: SearchHistoryViewModel = hiltViewModel()
+                        val historyState by historyViewModel.state.collectAsStateWithLifecycle()
                         val searchState by searchViewModel.state.collectAsStateWithLifecycle()
                         SearchScreen(
                             state = searchState,
                             onQueryChanged = searchViewModel::updateQuery,
+                            historyState = historyState,
+                            onConfirmQuery = {
+                                searchViewModel.submitQuery()
+                                val current = searchViewModel.state.value
+                                if (current.submitted) historyViewModel.record(current.query)
+                            },
+                            onRemoveQuery = historyViewModel::removeQuery,
                             onBack = {
                                 if (
                                     navController.currentBackStackEntry === entry &&

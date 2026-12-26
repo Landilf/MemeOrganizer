@@ -7,6 +7,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -19,6 +20,7 @@ import ru.landilf.memeorganizer.domain.usecase.search.SearchMemesUseCase
 
 data class SearchUiState(
     val query: String = "",
+    val submitted: Boolean = false,
     val modelAvailable: Boolean = false,
     val preparing: Boolean = true,
     val results: List<MemeSearchResult> = emptyList(),
@@ -51,16 +53,20 @@ internal constructor(
             try {
                 val preparation = prepareSearch()
                 _state.update {
-                    it.copy(modelAvailable = preparation.modelAvailable, preparing = false)
+                    it.copy(
+                        modelAvailable = preparation.modelAvailable,
+                        preparing = false,
+                        submitted = it.submitted && preparation.modelAvailable,
+                    )
                 }
-                if (preparation.modelAvailable && _state.value.query.isNotBlank()) {
-                    updateQuery(_state.value.query)
+                if (_state.value.submitted) {
+                    startSearch(_state.value.query)
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 reportError(error) { "search.prepare.failed" }
-                _state.update { it.copy(preparing = false, error = true) }
+                _state.update { it.copy(preparing = false, error = true, submitted = false) }
             }
         }
     }
@@ -68,10 +74,10 @@ internal constructor(
     suspend fun keepEncoderReady() = prepareSearch.keepEncoderReady()
 
     fun updateQuery(query: String) {
-        val shouldSearch = query.isNotBlank() && _state.value.modelAvailable
+        if (query == state.value.query) return
         _state.value.results
             .firstOrNull()
-            ?.takeIf { it.searchId !in actedSearchIds && query != _state.value.query }
+            ?.takeIf { it.searchId !in actedSearchIds }
             ?.let { result ->
                 actedSearchIds += result.searchId
                 viewModelScope.launch {
@@ -86,18 +92,42 @@ internal constructor(
             it.copy(
                 query = query,
                 results = emptyList(),
-                preparing = shouldSearch || (!it.modelAvailable && it.preparing),
+                submitted = false,
+                preparing = !it.modelAvailable && it.preparing,
                 error = false,
                 showProcessingHint = false,
             )
         }
         queryJob?.cancel()
-        if (!shouldSearch) return
+    }
+
+    fun submitQuery() {
+        val current = state.value
+        if (current.query.isBlank() || (!current.modelAvailable && !current.preparing)) return
+        if (!current.modelAvailable) {
+            _state.update { it.copy(submitted = true) }
+            return
+        }
+        startSearch(current.query)
+    }
+
+    private fun startSearch(query: String) {
+        queryJob?.cancel()
+        _state.update {
+            it.copy(
+                submitted = true,
+                preparing = true,
+                results = emptyList(),
+                error = false,
+                showProcessingHint = false,
+            )
+        }
         queryJob =
             viewModelScope.launch {
                 delay(200)
                 try {
                     val results = searchMemes(query)
+                    ensureActive()
                     _state.update { state ->
                         if (state.query == query) state.copy(results = results, preparing = false)
                         else state
@@ -108,6 +138,7 @@ internal constructor(
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
+                    ensureActive()
                     reportError(error) { "search.query.failed" }
                     _state.update { state ->
                         if (state.query == query) state.copy(preparing = false, error = true)
