@@ -38,6 +38,19 @@ interface AlbumDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMemeLinks(links: List<AlbumMemeEntity>)
 
+    @androidx.room.Transaction
+    suspend fun insertWithMemes(album: AlbumEntity, memeIds: Set<Long>): Boolean {
+        val albumId = insert(album)
+        if (albumId == -1L) return false
+        addMemes(albumId, memeIds)
+        return true
+    }
+
+    suspend fun addMemes(albumId: Long, memeIds: Set<Long>) {
+        if (memeIds.isEmpty()) return
+        insertMemeLinks(memeIds.map { AlbumMemeEntity(albumId, it) })
+    }
+
     @Query("UPDATE albums SET name = :name, normalizedName = :normalizedName WHERE id = :albumId")
     suspend fun rename(albumId: Long, name: String, normalizedName: String): Int
 

@@ -121,6 +121,22 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
         }
         val profile = IndexingProfile()
         val processingStarted = android.os.SystemClock.elapsedRealtime()
+        suspend fun recordAttempt(status: String, errorType: String? = null) {
+            dependencies
+                .indexingEventLogger()
+                .record(
+                    memeId = memeId,
+                    modelPackage = modelPackage,
+                    textEncoderMs = profile.textEncoderMs,
+                    databaseWriteMs = profile.databaseWriteMs,
+                    totalMs = android.os.SystemClock.elapsedRealtime() - processingStarted,
+                    status = status,
+                    errorType = errorType,
+                    asrMetrics = profile.asr,
+                    profile = profile,
+                )
+        }
+
         val stages = dependencies.activeIndexingStages()
         val workerId = id.toString()
         fun setStage(stage: IndexingStage) = stages.set(workerId, memeId, meme.fileName, stage)
@@ -200,18 +216,7 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
             if (notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)) {
                 dependencies.indexingNotifier().completed()
             }
-            dependencies
-                .indexingEventLogger()
-                .record(
-                    memeId = memeId,
-                    modelPackage = modelPackage,
-                    textEncoderMs = profile.textEncoderMs,
-                    databaseWriteMs = profile.databaseWriteMs,
-                    totalMs = android.os.SystemClock.elapsedRealtime() - processingStarted,
-                    status = "done",
-                    asrMetrics = profile.asr,
-                    profile = profile,
-                )
+            recordAttempt("done")
             Result.success()
         } catch (error: CancellationException) {
             withContext(NonCancellable + Dispatchers.IO) {
@@ -236,19 +241,7 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
             throw error
         } catch (error: Exception) {
             if (indexingDao.getByMemeId(memeId)?.runId != runId) return Result.success()
-            dependencies
-                .indexingEventLogger()
-                .record(
-                    memeId = memeId,
-                    modelPackage = modelPackage,
-                    textEncoderMs = profile.textEncoderMs,
-                    databaseWriteMs = profile.databaseWriteMs,
-                    totalMs = android.os.SystemClock.elapsedRealtime() - processingStarted,
-                    status = "failed",
-                    errorType = error.javaClass.simpleName,
-                    asrMetrics = profile.asr,
-                    profile = profile,
-                )
+            recordAttempt("failed", error.javaClass.simpleName)
             // WorkManager also counts process restarts. Only processing failures exhaust retries.
             val attempts = current.attemptCount + 1
             val finalFailure = attempts >= MAX_ATTEMPTS

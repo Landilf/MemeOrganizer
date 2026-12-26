@@ -1,30 +1,29 @@
 package ru.landilf.memeorganizer.data.ml
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
-import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertNotSame
-import ru.landilf.memeorganizer.data.storage.repository.SearchTimings
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.core.logging.LightLogStore
 import ru.landilf.memeorganizer.data.logging.IndexingEventLogger
 import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
-import ru.landilf.memeorganizer.data.storage.database.AppDatabase
-import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeTagEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.TagEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.TextEmbeddingEntity
 import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
 import ru.landilf.memeorganizer.data.storage.repository.MemeSearchRepositoryImpl
+import ru.landilf.memeorganizer.data.storage.repository.SearchTimings
+import ru.landilf.memeorganizer.fixtures.imageEntity
+import ru.landilf.memeorganizer.fixtures.sha256Hex
+import ru.landilf.memeorganizer.fixtures.testDatabase
 
 @RunWith(AndroidJUnit4::class)
 class SearchRepositoryUpdatesTest {
@@ -37,16 +36,11 @@ class SearchRepositoryUpdatesTest {
             object : android.content.ContextWrapper(base) {
                 override fun getFilesDir(): File = directory
             }
-        val database = Room.inMemoryDatabaseBuilder(base, AppDatabase::class.java).build()
+        val database = testDatabase(base)
         try {
             val id = UUID.randomUUID().toString()
             val root = File(directory, "models/text/$id").apply { mkdirs() }
-            val hash =
-                MessageDigest.getInstance("SHA-256").digest("model".toByteArray()).joinToString(
-                    ""
-                ) {
-                    "%02x".format(it)
-                }
+            val hash = "model".toByteArray().sha256Hex()
             File(root, "model.onnx").writeText("model")
             File(root, "tokenizer").mkdirs()
             File(root, "tokenizer/tokenizer.json").writeText("{}")
@@ -70,19 +64,7 @@ class SearchRepositoryUpdatesTest {
                 )
             repository.corpusCache.enter()
             val memeId =
-                database
-                    .memeDao()
-                    .insert(
-                        MemeEntity(
-                            fileName = "cat.png",
-                            mediaType = "Image",
-                            mimeType = "image/png",
-                            addedAtMillis = 1,
-                            contentHash = "hash",
-                            storedFileName = "cat",
-                            description = "hello :)",
-                        )
-                    )
+                database.memeDao().insert(imageEntity(fileName = "cat.png", description = "hello :)"))
             database
                 .textEmbeddingDao()
                 .upsert(TextEmbeddingEntity(memeId, hash, "fingerprint", byteArrayOf(), 1))

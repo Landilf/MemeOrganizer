@@ -36,6 +36,25 @@ class OnnxTextEncoderTest {
     private fun smokePack(model: TextModelPackage) =
         JSONObject(File(model.modelFile.parentFile, "smoke_test_pack.json").readText())
 
+    private suspend fun assertTokenization(tokenizer: HuggingFaceTextTokenizer, sample: JSONObject) {
+        val input = sample.getJSONArray("input_ids")
+        val mask = sample.getJSONArray("attention_mask")
+        val text = sample.getString("raw_text")
+        val tokens =
+            if (sample.getString("text_type") == "query") tokenizer.encodeQuery(text)
+            else tokenizer.encodePassage(text)
+        assertArrayEquals(
+            "Token IDs: ${sample.getString("sample_id")}",
+            LongArray(input.length()) { input.getLong(it) },
+            tokens.inputIds,
+        )
+        assertArrayEquals(
+            "Attention mask: ${sample.getString("sample_id")}",
+            LongArray(mask.length()) { mask.getLong(it) },
+            tokens.attentionMask,
+        )
+    }
+
     @Test
     fun tokenizerMatchesSmokeTokens() = runBlocking {
         val modelPackage = smokeModel()
@@ -44,22 +63,7 @@ class OnnxTextEncoderTest {
         try {
             for (index in 0 until samples.length()) {
                 val sample = samples.getJSONObject(index)
-                val input = sample.getJSONArray("input_ids")
-                val mask = sample.getJSONArray("attention_mask")
-                val text = sample.getString("raw_text")
-                val tokens =
-                    if (sample.getString("text_type") == "query") tokenizer.encodeQuery(text)
-                    else tokenizer.encodePassage(text)
-                assertArrayEquals(
-                    "Token IDs: ${sample.getString("sample_id")}",
-                    LongArray(input.length()) { input.getLong(it) },
-                    tokens.inputIds,
-                )
-                assertArrayEquals(
-                    "Attention mask: ${sample.getString("sample_id")}",
-                    LongArray(mask.length()) { mask.getLong(it) },
-                    tokens.attentionMask,
-                )
+                assertTokenization(tokenizer, sample)
             }
         } finally {
             tokenizer.close()
@@ -77,23 +81,9 @@ class OnnxTextEncoderTest {
         try {
             for (index in 0 until samples.length()) {
                 val sample = samples.getJSONObject(index)
-                val input = sample.getJSONArray("input_ids")
-                val mask = sample.getJSONArray("attention_mask")
                 val expected = sample.getJSONArray("full_embedding")
                 val text = sample.getString("raw_text")
-                val tokens =
-                    if (sample.getString("text_type") == "query") tokenizer.encodeQuery(text)
-                    else tokenizer.encodePassage(text)
-                assertArrayEquals(
-                    "Token IDs: ${sample.getString("sample_id")}",
-                    LongArray(input.length()) { input.getLong(it) },
-                    tokens.inputIds,
-                )
-                assertArrayEquals(
-                    "Attention mask: ${sample.getString("sample_id")}",
-                    LongArray(mask.length()) { mask.getLong(it) },
-                    tokens.attentionMask,
-                )
+                assertTokenization(tokenizer, sample)
                 val result =
                     if (sample.getString("text_type") == "query") encoder.encodeQuery(text)
                     else encoder.encodePassage(text)

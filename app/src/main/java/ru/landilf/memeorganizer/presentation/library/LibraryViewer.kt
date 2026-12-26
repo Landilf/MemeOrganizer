@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -29,7 +28,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpOffset
@@ -39,16 +37,15 @@ import java.io.File
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.core.storage.mediaContentUri
-import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
+import ru.landilf.memeorganizer.presentation.common.ActionMenuItem
 import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
-import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
+import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.FullMedia
-import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
-import ru.landilf.memeorganizer.presentation.common.StaggeredMenuItem
 import ru.landilf.memeorganizer.presentation.common.observeViewerInteractions
+import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,7 +54,6 @@ fun LibraryViewer(
     initialId: Long,
     viewModel: LibraryViewModel,
     onBack: () -> Unit,
-    albums: List<Album> = emptyList(),
     currentAlbumId: Long? = null,
     onCopy: (Meme) -> Unit = {},
     onShare: (Meme) -> Unit = {},
@@ -68,7 +64,7 @@ fun LibraryViewer(
     var visible by rememberSaveable { mutableStateOf(true) }
     var viewerInteraction by remember { mutableLongStateOf(0L) }
     var pendingDelete by rememberSaveable { mutableStateOf<Long?>(null) }
-    var albumPickerVisible by rememberSaveable { mutableStateOf(false) }
+    var pendingAlbumMemeId by rememberSaveable { mutableStateOf<Long?>(null) }
     var secondaryMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var pendingExportId by rememberSaveable { mutableStateOf<Long?>(null) }
     var hasShownMedia by remember(initialId) { mutableStateOf(false) }
@@ -126,18 +122,13 @@ fun LibraryViewer(
             onDismiss = { pendingDelete = null },
         )
     }
-    if (albumPickerVisible) {
+    pendingAlbumMemeId?.let { memeId ->
         AlbumPickerDialog(
-            albums = albums,
+            viewModel = viewModel,
+            memeIds = setOf(memeId),
             excludedAlbumId = currentAlbumId,
-            onAlbumSelected = { album ->
-                memes.getOrNull(pager.currentPage)?.let { meme ->
-                    viewModel.addMemesToAlbum(album.id, setOf(meme.id)) {
-                        albumPickerVisible = false
-                    }
-                }
-            },
-            onDismiss = { albumPickerVisible = false },
+            onAdded = { pendingAlbumMemeId = null },
+            onDismiss = { pendingAlbumMemeId = null },
         )
     }
     edit?.let {
@@ -172,7 +163,7 @@ fun LibraryViewer(
                         autoHideEnabled =
                             !secondaryMenuExpanded &&
                                 edit == null &&
-                                !albumPickerVisible &&
+                                pendingAlbumMemeId == null &&
                                 pendingDelete == null,
                     ) {
                         visible = !visible
@@ -181,22 +172,11 @@ fun LibraryViewer(
             }
             if (visible) {
                 TopAppBar(
+                    colors = appTopBarColors(),
                     modifier = Modifier.align(Alignment.TopCenter),
                     windowInsets = WindowInsets(0, 0, 0, 0),
-                    colors =
-                        TopAppBarDefaults.topAppBarColors(
-                            navigationIconContentColor = MaterialTheme.colorScheme.primary,
-                            actionIconContentColor = MaterialTheme.colorScheme.primary,
-                        ),
                     title = {},
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                stringResource(R.string.back_button),
-                            )
-                        }
-                    },
+                    navigationIcon = { BackButton(onBack) },
                     actions = {
                         Text(
                             stringResource(
@@ -317,12 +297,10 @@ fun LibraryViewer(
                             AnimatedDropdownMenu(
                                 expanded = secondaryMenuExpanded,
                                 onDismissRequest = { secondaryMenuExpanded = false },
-                                modifier = Modifier.widthIn(min = 240.dp),
-                                showContainer = false,
                                 offset = DpOffset(x = 16.dp, y = 0.dp),
                             ) {
                                 val itemCount = if (currentAlbumId != null) 4 else 3
-                                ViewerMenuItem(
+                                ActionMenuItem(
                                     0,
                                     itemCount,
                                     stringResource(R.string.library_export),
@@ -330,15 +308,13 @@ fun LibraryViewer(
                                     onClick = {
                                         val meme =
                                             memes.getOrNull(pager.currentPage)
-                                                ?: return@ViewerMenuItem
+                                                ?: return@ActionMenuItem
                                         secondaryMenuExpanded = false
                                         pendingExportId = meme.id
                                         exportLauncher.launch(meme.fileName)
                                     },
                                 )
-                                if (!LocalAlternativeDropdownMenus.current)
-                                    Spacer(Modifier.height(8.dp))
-                                ViewerMenuItem(
+                                ActionMenuItem(
                                     1,
                                     itemCount,
                                     stringResource(R.string.library_delete),
@@ -348,23 +324,18 @@ fun LibraryViewer(
                                         pendingDelete = memes.getOrNull(pager.currentPage)?.id
                                     },
                                 )
-                                if (!LocalAlternativeDropdownMenus.current)
-                                    Spacer(Modifier.height(8.dp))
-                                ViewerMenuItem(
+                                ActionMenuItem(
                                     2,
                                     itemCount,
                                     stringResource(R.string.albums_add_memes),
                                     Icons.Default.Collections,
-                                    enabled = albums.any { it.id != currentAlbumId },
                                     onClick = {
                                         secondaryMenuExpanded = false
-                                        albumPickerVisible = true
+                                        pendingAlbumMemeId = memes.getOrNull(pager.currentPage)?.id
                                     },
                                 )
                                 if (currentAlbumId != null) {
-                                    if (!LocalAlternativeDropdownMenus.current)
-                                        Spacer(Modifier.height(8.dp))
-                                    ViewerMenuItem(
+                                    ActionMenuItem(
                                         3,
                                         itemCount,
                                         stringResource(R.string.albums_remove_meme),
@@ -385,31 +356,6 @@ fun LibraryViewer(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ViewerMenuItem(
-    order: Int,
-    itemCount: Int,
-    title: String,
-    icon: ImageVector,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val alternative = LocalAlternativeDropdownMenus.current
-    val menuIcon: @Composable () -> Unit = { Icon(icon, contentDescription = null) }
-    StaggeredMenuItem(order = itemCount - order - 1, itemCount = itemCount, fromBelow = true) {
-        FloatingMenuItemSurface(modifier = Modifier.heightIn(min = 56.dp)) {
-            DropdownMenuItem(
-                text = { Text(title, style = MaterialTheme.typography.titleSmall) },
-                leadingIcon = if (alternative) null else menuIcon,
-                trailingIcon = if (alternative) menuIcon else null,
-                enabled = enabled,
-                onClick = onClick,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            )
         }
     }
 }

@@ -1,7 +1,6 @@
 package ru.landilf.memeorganizer.data.storage.repository
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -15,11 +14,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.core.logging.LightLogStore
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
-import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingRunEntity
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
+import ru.landilf.memeorganizer.fixtures.imageEntity
+import ru.landilf.memeorganizer.fixtures.testDatabase
 
 @RunWith(AndroidJUnit4::class)
 class MemeDetailsRepositoryImplTest {
@@ -32,7 +32,7 @@ class MemeDetailsRepositoryImplTest {
     @Before
     fun setUp() = runBlocking {
         context = ApplicationProvider.getApplicationContext()
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        database = testDatabase(context)
         repository =
             MemeDetailsRepositoryImpl(
                 context,
@@ -49,18 +49,7 @@ class MemeDetailsRepositoryImplTest {
         val directory = File(context.filesDir, "memes").apply { mkdirs() }
         file = File(directory, UUID.randomUUID().toString()).apply { writeText("media") }
         id =
-            database
-                .memeDao()
-                .insert(
-                    MemeEntity(
-                        fileName = "cat.png",
-                        mediaType = "Image",
-                        mimeType = "image/png",
-                        addedAtMillis = 1,
-                        contentHash = "hash",
-                        storedFileName = file.name,
-                    )
-                )
+            database.memeDao().insert(imageEntity(fileName = "cat.png", storedFileName = file.name))
     }
 
     @After

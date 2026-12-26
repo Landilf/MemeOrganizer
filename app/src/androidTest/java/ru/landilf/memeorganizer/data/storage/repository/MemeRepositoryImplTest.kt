@@ -2,7 +2,6 @@ package ru.landilf.memeorganizer.data.storage.repository
 
 import android.content.Context
 import android.net.Uri
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -20,6 +19,7 @@ import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
 import ru.landilf.memeorganizer.domain.model.importing.ImportResult
 import ru.landilf.memeorganizer.domain.model.importing.ImportSource
+import ru.landilf.memeorganizer.fixtures.testDatabase
 
 @RunWith(AndroidJUnit4::class)
 class MemeRepositoryImplTest {
@@ -31,7 +31,7 @@ class MemeRepositoryImplTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        database = testDatabase(context)
         repository = MemeRepositoryImpl(context, database.memeDao(), MemeStorageMapper())
         sourceFile = File.createTempFile("meme-test-", ".png", context.cacheDir)
         sourceFile.writeBytes(byteArrayOf(1, 2, 3, 4))

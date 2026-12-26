@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.dp
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 const val STAGGERED_ITEM_DURATION_MILLIS = 180
 const val STAGGERED_ITEM_DELAY_MILLIS = 55
@@ -37,8 +37,8 @@ fun StaggeredMenuItem(
         modifier =
             Modifier.fillMaxWidth().graphicsLayer {
                 alpha = progress
-                translationY =
-                    (1f - progress) * (size.height + 8.dp.toPx()) * if (fromBelow) 1f else -1f
+                val distance = size.height + AppSpacing.element.toPx()
+                translationY = (1f - progress) * distance * if (fromBelow) 1f else -1f
             }
     ) {
         content()

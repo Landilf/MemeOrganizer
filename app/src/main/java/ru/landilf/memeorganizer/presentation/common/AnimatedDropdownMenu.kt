@@ -2,9 +2,12 @@ package ru.landilf.memeorganizer.presentation.common
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
@@ -24,8 +27,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 const val DROPDOWN_MENU_ANIMATION_DURATION_MILLIS = 300
+internal val MenuItemPadding =
+    PaddingValues(horizontal = AppSpacing.section, vertical = AppSpacing.element)
+
 val LocalAlternativeDropdownMenus = staticCompositionLocalOf { false }
 internal val LocalDropdownMenuVisible = staticCompositionLocalOf { false }
 
@@ -34,11 +41,10 @@ fun AnimatedDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    showContainer: Boolean = true,
     offset: DpOffset = DpOffset.Zero,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val useContainer = showContainer || LocalAlternativeDropdownMenus.current
+    val useContainer = LocalAlternativeDropdownMenus.current
     var popupExpanded by remember { mutableStateOf(expanded) }
     var menuVisible by remember { mutableStateOf(expanded) }
 
@@ -73,7 +79,7 @@ fun AnimatedDropdownMenu(
         onDismissRequest = onDismissRequest,
         offset = offset,
         properties = PopupProperties(focusable = expanded, dismissOnClickOutside = true),
-        modifier = modifier,
+        modifier = modifier.widthIn(min = 240.dp),
         shape = RectangleShape,
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
@@ -92,7 +98,12 @@ fun AnimatedDropdownMenu(
             shadowElevation = if (useContainer) MenuDefaults.ShadowElevation else 0.dp,
         ) {
             CompositionLocalProvider(LocalDropdownMenuVisible provides menuVisible) {
-                Column(Modifier.padding(vertical = 8.dp), content = content)
+                Column(
+                    modifier = Modifier.padding(vertical = AppSpacing.element),
+                    verticalArrangement =
+                        Arrangement.spacedBy(if (useContainer) 0.dp else AppSpacing.element),
+                    content = content,
+                )
             }
         }
     }

@@ -12,15 +12,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -43,10 +38,12 @@ import kotlin.math.roundToInt
 import ru.landilf.memeorganizer.BuildConfig
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.ErrorDetails
 import ru.landilf.memeorganizer.presentation.common.OperationDialog
 import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
+import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,15 +94,9 @@ fun DeveloperScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = appTopBarColors(),
                 title = { Text(stringResource(R.string.developer_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            stringResource(R.string.back_button),
-                        )
-                    }
-                },
+                navigationIcon = { BackButton(onBack) },
             )
         }
     ) { padding ->
@@ -270,6 +261,12 @@ fun DeveloperScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
                 ) {
                     SettingsButtonLabel(stringResource(R.string.developer_simulate_failure))
+                }
+                if (memes.isEmpty()) {
+                    SettingsCaption(
+                        stringResource(R.string.developer_simulate_failure_hint),
+                        Modifier.padding(top = AppSpacing.caption),
+                    )
                 }
             }
             if (status != DebugExportStatus.Idle) {
@@ -437,73 +434,15 @@ fun DeveloperScreen(
                     },
                 )
             }
-            if (
-                !modelReleaseState.visible &&
-                    modelReleaseState.notice != DeveloperModelReleaseNotice.None
-            ) {
+            if (!modelReleaseState.visible && modelReleaseState.notice == ModelUpdateNotice.Installed) {
                 AlertDialog(
                     onDismissRequest = viewModel::dismissModelReleasePicker,
                     title = { Text(stringResource(R.string.developer_model_release_picker_title)) },
                     text = {
-                        Column {
-                            when (modelReleaseState.notice) {
-                                DeveloperModelReleaseNotice.Installed ->
-                                    Text(
-                                        stringResource(
-                                            R.string.developer_model_release_installed_success
-                                        ),
-                                        Modifier.padding(top = AppSpacing.section),
-                                    )
-
-                                DeveloperModelReleaseNotice.Offline ->
-                                    Text(
-                                        stringResource(R.string.settings_model_update_offline),
-                                        Modifier.padding(top = AppSpacing.section),
-                                    )
-                                DeveloperModelReleaseNotice.RateLimited ->
-                                    Text(
-                                        stringResource(R.string.settings_update_rate_limited),
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-
-                                DeveloperModelReleaseNotice.InsufficientStorage ->
-                                    Text(
-                                        stringResource(R.string.settings_model_storage_error),
-                                        Modifier.padding(top = AppSpacing.section),
-                                    )
-
-                                DeveloperModelReleaseNotice.Incompatible ->
-                                    Text(
-                                        stringResource(R.string.settings_model_incompatible),
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                DeveloperModelReleaseNotice.CompatibilityUnknown ->
-                                    Text(
-                                        stringResource(
-                                            R.string.developer_model_release_compatibility_unknown
-                                        ),
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                DeveloperModelReleaseNotice.NetworkError ->
-                                    Text(stringResource(R.string.model_download_network_error))
-                                DeveloperModelReleaseNotice.HttpError ->
-                                    Text(
-                                        if (modelReleaseState.httpStatus != null)
-                                            stringResource(
-                                                R.string.model_download_http_error,
-                                                modelReleaseState.httpStatus!!,
-                                            )
-                                        else stringResource(R.string.developer_model_release_error)
-                                    )
-                                DeveloperModelReleaseNotice.Error ->
-                                    Text(
-                                        stringResource(R.string.developer_model_release_error),
-                                        Modifier.padding(top = AppSpacing.section),
-                                    )
-
-                                DeveloperModelReleaseNotice.None -> Unit
-                            }
-                        }
+                        Text(
+                            stringResource(R.string.developer_model_release_installed_success),
+                            Modifier.padding(top = AppSpacing.section),
+                        )
                     },
                     confirmButton = {
                         TextButton(onClick = viewModel::dismissModelReleasePicker) {

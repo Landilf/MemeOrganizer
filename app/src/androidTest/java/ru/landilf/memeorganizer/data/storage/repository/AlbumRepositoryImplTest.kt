@@ -1,7 +1,6 @@
 package ru.landilf.memeorganizer.data.storage.repository
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
@@ -15,9 +14,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.album.AlbumEntity
-import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.mappers.album.AlbumStorageMapper
 import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
+import ru.landilf.memeorganizer.fixtures.imageEntity
+import ru.landilf.memeorganizer.fixtures.testDatabase
 
 @RunWith(AndroidJUnit4::class)
 class AlbumRepositoryImplTest {
@@ -27,7 +27,7 @@ class AlbumRepositoryImplTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        database = testDatabase(context)
         repository =
             AlbumRepositoryImpl(database.albumDao(), AlbumStorageMapper(), MemeStorageMapper())
     }
@@ -56,10 +56,8 @@ class AlbumRepositoryImplTest {
             database
                 .memeDao()
                 .insert(
-                    MemeEntity(
+                    imageEntity(
                         fileName = "cat.png",
-                        mediaType = "Image",
-                        mimeType = "image/png",
                         addedAtMillis = 456,
                         contentHash = "cat-hash",
                         storedFileName = "cat-file",

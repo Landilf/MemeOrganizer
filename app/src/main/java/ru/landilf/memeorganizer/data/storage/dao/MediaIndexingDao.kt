@@ -15,10 +15,24 @@ data class EstimateQueueRow(
     val processingStartedAtMillis: Long?,
 )
 
+private const val SCHEDULED_WORK =
+    "EXISTS(SELECT 1 FROM media_indexing WHERE status = 'running' OR (status = 'pending' AND runId IS NOT NULL))"
+
 @Dao
 interface MediaIndexingDao {
-    @Query("SELECT EXISTS(SELECT 1 FROM media_indexing WHERE status = 'running' OR (status = 'pending' AND runId IS NOT NULL))")
+    @Query("SELECT $SCHEDULED_WORK")
     suspend fun hasScheduledWork(): Boolean
+
+    @Query(
+        """
+        SELECT CASE WHEN $SCHEDULED_WORK THEN 0 ELSE EXISTS(
+            SELECT 1 FROM memes m
+            LEFT JOIN media_indexing i ON i.memeId = m.id
+            WHERE i.memeId IS NULL OR i.status IN ('pending', 'failed')
+        ) END
+        """
+    )
+    fun observeNeedsProcessing(): Flow<Boolean>
 
     @Query("DELETE FROM media_indexing") suspend fun clearStatuses()
 

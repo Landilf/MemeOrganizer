@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,25 +52,13 @@ fun DeveloperModelReleaseDialog(
             Column {
                 when {
                     state.loading -> LoadingContent(state.checkingCompatibility)
-                    state.notice == DeveloperModelReleaseNotice.Offline ->
-                        Text(stringResource(R.string.settings_model_update_offline))
-                    state.notice == DeveloperModelReleaseNotice.RateLimited ->
-                        Text(stringResource(R.string.settings_update_rate_limited))
-                    state.notice == DeveloperModelReleaseNotice.InsufficientStorage ->
-                        Text(stringResource(R.string.settings_model_storage_error))
-                    state.notice == DeveloperModelReleaseNotice.Incompatible ->
-                        Text(stringResource(R.string.settings_model_incompatible))
-                    state.notice == DeveloperModelReleaseNotice.CompatibilityUnknown ->
-                        Text(stringResource(R.string.developer_model_release_compatibility_unknown))
-                    state.notice == DeveloperModelReleaseNotice.NetworkError ->
-                        Text(stringResource(R.string.model_download_network_error))
-                    state.notice == DeveloperModelReleaseNotice.HttpError &&
+                    state.notice == ModelUpdateNotice.HttpError &&
                         state.httpStatus != null ->
                         Text(stringResource(R.string.model_download_http_error, state.httpStatus))
-                    state.notice == DeveloperModelReleaseNotice.HttpError ->
+                    state.notice == ModelUpdateNotice.HttpError ||
+                        state.notice == ModelUpdateNotice.Error ->
                         Text(stringResource(R.string.developer_model_release_error))
-                    state.notice == DeveloperModelReleaseNotice.Error ->
-                        Text(stringResource(R.string.developer_model_release_error))
+                    state.notice.message != null -> Text(stringResource(state.notice.message))
                     state.releases.isEmpty() ->
                         Text(stringResource(R.string.developer_model_release_picker_empty))
                     else ->
@@ -86,10 +73,7 @@ fun DeveloperModelReleaseDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Column(Modifier.fillMaxWidth()) {
-                                        Text(
-                                            release.tag,
-                                            style = MaterialTheme.typography.titleSmall,
-                                        )
+                                        SettingsSubsectionTitle(release.tag)
                                         val prereleaseLabel =
                                             stringResource(
                                                 R.string.developer_model_release_prerelease
@@ -109,13 +93,12 @@ fun DeveloperModelReleaseDialog(
                                                 append(installedLabel)
                                             }
                                         }
-                                        Text(label, style = MaterialTheme.typography.bodySmall)
-                                        Text(
+                                        SettingsCaption(label)
+                                        SettingsCaption(
                                             stringResource(
                                                 R.string.developer_model_release_size,
                                                 release.archiveSizeBytes / MEBIBYTE.toFloat(),
                                             ),
-                                            style = MaterialTheme.typography.bodySmall,
                                         )
                                     }
                                 }
@@ -126,8 +109,8 @@ fun DeveloperModelReleaseDialog(
             }
         },
         confirmButton = {
-            if (!state.loading && state.notice != DeveloperModelReleaseNotice.None) {
-                TextButton(onClick = onRetry) {
+            if (!state.loading && state.notice != ModelUpdateNotice.None) {
+                TextButton(onClick = if (state.retryRelease != null) onConfirm else onRetry) {
                     Text(stringResource(R.string.developer_model_release_retry))
                 }
             }

@@ -1,8 +1,7 @@
 package ru.landilf.memeorganizer.data.ml
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
+import android.os.SystemClock
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -15,7 +14,6 @@ import java.io.File
 import java.io.IOException
 import java.net.SocketException
 import java.net.SocketTimeoutException
-import java.net.URL
 import java.net.UnknownHostException
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -33,6 +31,8 @@ import org.json.JSONObject
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.update.UpdateKind
 import ru.landilf.memeorganizer.data.update.UpdateNotifier
+import ru.landilf.memeorganizer.data.update.hasInternetCapability
+import ru.landilf.memeorganizer.data.update.openGitHubConnection
 import ru.landilf.memeorganizer.data.update.readHttpText
 import ru.landilf.memeorganizer.data.update.requireSuccessfulResponse
 
@@ -47,7 +47,11 @@ sealed interface ModelUpdateCheck {
 }
 
 sealed interface ModelDownloadProgress {
-    data class Downloading(val downloadedBytes: Long, val totalBytes: Long) : ModelDownloadProgress
+    data class Downloading(
+        val downloadedBytes: Long,
+        val totalBytes: Long,
+        val retry: ModelDownloadRetry? = null,
+    ) : ModelDownloadProgress
 
     data object Installing : ModelDownloadProgress
 }
@@ -84,7 +88,7 @@ constructor(
 
     suspend fun checkForUpdate(manual: Boolean, intervalMillis: Long): ModelUpdateCheck =
         withContext(Dispatchers.IO) {
-            if (!isOnline()) {
+            if (!context.hasInternetCapability()) {
                 if (!manual) context.modelUpdateDataStore.edit { it[PENDING_CHECK] = true }
                 return@withContext ModelUpdateCheck.Offline
             }
@@ -122,7 +126,7 @@ constructor(
      */
     suspend fun availableReleases(): List<ModelRelease> =
         withContext(Dispatchers.IO) {
-            if (!isOnline()) throw ModelUpdateOfflineException()
+            if (!context.hasInternetCapability()) throw ModelUpdateOfflineException()
             val releases = loadReleasePages()
             releases
                 .mapNotNull { release ->
@@ -141,7 +145,7 @@ constructor(
     /** Resolves compatibility before the developer is asked to confirm a download. */
     suspend fun checkReleaseCompatibility(release: ModelRelease): ModelRelease =
         withContext(Dispatchers.IO) {
-            if (!isOnline()) throw ModelUpdateOfflineException()
+            if (!context.hasInternetCapability()) throw ModelUpdateOfflineException()
             val url = release.compatibilityUrl ?: throw MissingModelCompatibilityException()
             val compatibility =
                 ReleaseCompatibility.parse(
@@ -170,7 +174,7 @@ constructor(
         downloadMutex.withLock {
             withContext(Dispatchers.IO) {
                 notifier.track(UpdateKind.Model, release.tag) {
-                    if (!isOnline()) throw ModelUpdateOfflineException()
+                    if (!context.hasInternetCapability()) throw ModelUpdateOfflineException()
                     AppLogger.ml {
                         "update.download.start tag=${release.tag} bytes=${release.archiveSizeBytes}"
                     }
@@ -189,7 +193,10 @@ constructor(
                     )
                     val archiveSha256 =
                         release.archiveSha256
-                            ?: checksumFor(downloadText(release.checksumsUrl), release.archiveName)
+                            ?: checksumFor(
+                                networkRead { downloadText(release.checksumsUrl) },
+                                release.archiveName,
+                            )
                     require(archiveSha256.matches(Regex("[0-9a-fA-F]{64}"))) {
                         "Invalid archive SHA-256"
                     }
@@ -199,10 +206,7 @@ constructor(
                     }
                     val archive = File(directory, "$archiveSha256.part")
                     directory.listFiles()?.filter { it != archive }?.forEach { it.delete() }
-                    downloadArchive(release, archive) { downloaded, total ->
-                        onProgress(ModelDownloadProgress.Downloading(downloaded, total))
-                        runCatching { notifier.progress(UpdateKind.Model, downloaded, total) }
-                    }
+                    downloadArchive(release, archive, onProgress)
                     onProgress(ModelDownloadProgress.Installing)
                     runCatching {
                         notifier.progress(
@@ -237,16 +241,21 @@ constructor(
     private suspend fun downloadArchive(
         release: ModelRelease,
         archive: File,
-        report: (Long, Long) -> Unit,
+        onProgress: (ModelDownloadProgress) -> Unit,
     ) {
         val total = release.archiveSizeBytes
         require(total > 0) { "Invalid model archive size" }
         if (archive.length() > total) check(archive.delete()) { "Cannot reset model download" }
-        var retries = 0
+        fun report(downloaded: Long) {
+            onProgress(ModelDownloadProgress.Downloading(downloaded, total))
+            runCatching { notifier.progress(UpdateKind.Model, downloaded, total) }
+        }
+
+        val retries = ModelDownloadRetries(archive.length())
         while (archive.length() < total) {
             currentCoroutineContext().ensureActive()
             val offset = archive.length()
-            report(offset, total)
+            report(offset)
             val connection = openConnection(release.archiveUrl)
             try {
                 if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
@@ -269,7 +278,7 @@ constructor(
                     }
                 var downloaded = if (append) offset else 0L
                 var lastReported = downloaded - REPORT_INTERVAL
-                if (!append) report(0, total)
+                if (!append) report(0)
                 networkRead { connection.inputStream }
                     .buffered()
                     .use { input ->
@@ -288,7 +297,7 @@ constructor(
                                         downloaded == total
                                 ) {
                                     lastReported = downloaded
-                                    report(downloaded, total)
+                                    report(downloaded)
                                 }
                             }
                         }
@@ -298,18 +307,21 @@ constructor(
                         EOFException("Model download ended prematurely")
                     )
             } catch (error: ModelDownloadNetworkException) {
-                val retryDelay = modelDownloadRetryDelay(retries) ?: throw error
-                retries++
+                val savedBytes = archive.length()
+                val retryDelay = retries.nextDelayMs(savedBytes) ?: throw error
+                val attempt = retries.attempt
                 AppLogger.ml {
-                    "update.download.retry attempt=$retries delay_ms=$retryDelay type=${error.cause?.javaClass?.simpleName}"
+                    "update.download.retry attempt=$attempt delay_ms=$retryDelay type=${error.cause?.javaClass?.simpleName}"
                 }
                 connection.disconnect()
+                val retry = ModelDownloadRetry(attempt, SystemClock.elapsedRealtime() + retryDelay)
+                onProgress(ModelDownloadProgress.Downloading(savedBytes, total, retry))
                 delay(retryDelay)
             } finally {
                 connection.disconnect()
             }
         }
-        report(total, total)
+        report(total)
     }
 
     private fun File.outputStreamForDownload(append: Boolean) =
@@ -355,24 +367,11 @@ constructor(
         }
     }
 
-    private fun openConnection(url: String): HttpsURLConnection {
-        require(url.startsWith("https://")) { "Only HTTPS releases are supported" }
-        return (URL(url).openConnection() as HttpsURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "MemeOrganizer-Android")
+    private fun openConnection(url: String): HttpsURLConnection =
+        openGitHubConnection(url).apply {
+            // Resume offsets must address the exact bytes stored in the partial archive.
             setRequestProperty("Accept-Encoding", "identity")
         }
-    }
-
-    private fun isOnline(): Boolean {
-        val manager = context.getSystemService(ConnectivityManager::class.java)
-        val network = manager.activeNetwork ?: return false
-        return manager
-            .getNetworkCapabilities(network)
-            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-    }
 
     private companion object {
         const val ALL_RELEASES_URL =

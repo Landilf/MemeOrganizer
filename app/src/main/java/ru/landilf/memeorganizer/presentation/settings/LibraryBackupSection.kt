@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,7 +84,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
             LibraryBackupStatus.Restoring ->
                 BackupProgress(R.string.settings_library_backup_restoring)
             is LibraryBackupStatus.CreateSuccess ->
-                Text(
+                SettingsDescription(
                     stringResource(
                         R.string.settings_library_backup_created,
                         current.summary.memeCount,
@@ -94,7 +94,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 )
 
             is LibraryBackupStatus.RestoreSuccess ->
-                Text(
+                SettingsDescription(
                     stringResource(
                         R.string.settings_library_backup_restored,
                         current.summary.memeCount,
@@ -104,14 +104,16 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 )
 
             LibraryBackupStatus.CreateError ->
-                Text(
+                SettingsDescription(
                     stringResource(R.string.settings_library_backup_create_error),
+                    color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(top = AppSpacing.subsection),
                 )
 
             LibraryBackupStatus.RestoreError ->
-                Text(
+                SettingsDescription(
                     stringResource(R.string.settings_library_backup_restore_error),
+                    color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(top = AppSpacing.subsection),
                 )
 
@@ -122,6 +124,9 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
 
 @Composable
 private fun BackupProgress(textRes: Int) {
-    Text(stringResource(textRes), modifier = Modifier.padding(top = AppSpacing.subsection))
+    SettingsDescription(
+        stringResource(textRes),
+        modifier = Modifier.padding(top = AppSpacing.subsection),
+    )
     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = AppSpacing.element))
 }

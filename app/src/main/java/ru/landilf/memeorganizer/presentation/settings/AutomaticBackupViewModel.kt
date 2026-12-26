@@ -13,9 +13,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.backup.AutomaticBackupScheduler
+import ru.landilf.memeorganizer.data.backup.ImmediateBackupStatus
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
@@ -35,6 +38,9 @@ constructor(
 
     private val _notice = MutableStateFlow<AutomaticBackupNotice?>(null)
     val notice = _notice.asStateFlow()
+
+    private val _runStatus = MutableStateFlow<ImmediateBackupStatus?>(null)
+    internal val runStatus = _runStatus.asStateFlow()
 
     fun setEnabled(enabled: Boolean) {
         viewModelScope.launch {
@@ -78,12 +84,24 @@ constructor(
     }
 
     fun runNow() {
-        if (settings.value.automaticBackupDirectoryUri == null) {
-            _notice.value = AutomaticBackupNotice.DirectoryRequired
+        if (_runStatus.value?.busy == true) return
+        _notice.value = null
+        val current = settings.value
+        if (!current.automaticBackupEnabled || current.automaticBackupDirectoryUri == null) {
+            _runStatus.value = ImmediateBackupStatus.Skipped
             return
         }
-        scheduler.runNow()
-        _notice.value = AutomaticBackupNotice.Queued
+        _runStatus.value = ImmediateBackupStatus.Queued
+        viewModelScope.launch {
+            scheduler
+                .runNow()
+                .catch { error ->
+                    if (error is CancellationException) throw error
+                    AppLogger.app { "backup.automatic.observe.failed type=${error.javaClass.simpleName}" }
+                    emit(ImmediateBackupStatus.Unconfirmed)
+                }
+                .collect { _runStatus.value = it }
+        }
     }
 
     fun clearNotice() {
@@ -95,5 +113,4 @@ enum class AutomaticBackupNotice {
     DirectoryRequired,
     DirectorySaved,
     DirectoryError,
-    Queued,
 }

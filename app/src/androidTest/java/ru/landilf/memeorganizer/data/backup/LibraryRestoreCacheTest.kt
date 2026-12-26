@@ -3,10 +3,8 @@ package ru.landilf.memeorganizer.data.backup
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
-import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -19,8 +17,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
-import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
+import ru.landilf.memeorganizer.fixtures.imageEntity
+import ru.landilf.memeorganizer.fixtures.sha256Hex
+import ru.landilf.memeorganizer.fixtures.testDatabase
 
 class LibraryRestoreCacheTest {
     private lateinit var root: File
@@ -39,7 +39,7 @@ class LibraryRestoreCacheTest {
 
                 override fun getCacheDir(): File = File(root, "cache").apply { mkdirs() }
             }
-        database = Room.inMemoryDatabaseBuilder(application, AppDatabase::class.java).build()
+        database = testDatabase(application)
     }
 
     @After
@@ -48,47 +48,45 @@ class LibraryRestoreCacheTest {
         root.deleteRecursively()
     }
 
-    @Test
-    fun restoreUsesNewCacheKeysAndSchedulesThumbnails() = runBlocking {
-        val bytes = "original media".toByteArray()
-        val hash =
-            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
-                "%02x".format(it)
-            }
-        val oldName = UUID.randomUUID().toString()
-        val media = File(context.filesDir, "memes").apply { mkdirs() }
-        File(media, oldName).writeBytes(bytes)
-        database
-            .memeDao()
-            .insert(
-                MemeEntity(
-                    fileName = "meme.png",
-                    mediaType = "Image",
-                    mimeType = "image/png",
-                    addedAtMillis = 1,
-                    contentHash = hash,
-                    storedFileName = oldName,
-                )
-            )
+    private fun backupRepository(afterRestore: () -> Unit = {}): LibraryBackupRepositoryImpl {
         val thumbnailRepository =
             object : MemeThumbnailRepository {
                 override suspend fun scheduleMissing() = Unit
 
                 override suspend fun scheduleAfterRestore() {
                     scheduled++
+                    afterRestore()
                 }
 
                 override suspend fun delete(storedFileName: String) = Unit
             }
-        val repository =
-            LibraryBackupRepositoryImpl(
-                context,
-                database,
-                database.memeDao(),
-                database.tagDao(),
-                database.albumDao(),
-                thumbnailRepository,
+        return LibraryBackupRepositoryImpl(
+            context,
+            database,
+            database.memeDao(),
+            database.tagDao(),
+            database.albumDao(),
+            thumbnailRepository,
+        )
+    }
+
+    @Test
+    fun restoreUsesNewCacheKeysAndSchedulesThumbnails() = runBlocking {
+        val bytes = "original media".toByteArray()
+        val hash = bytes.sha256Hex()
+        val oldName = UUID.randomUUID().toString()
+        val media = File(context.filesDir, "memes").apply { mkdirs() }
+        File(media, oldName).writeBytes(bytes)
+        database
+            .memeDao()
+            .insert(
+                imageEntity(
+                    fileName = "meme.png",
+                    contentHash = hash,
+                    storedFileName = oldName,
+                )
             )
+        val repository = backupRepository()
         val archive = File(root, "backup.zip")
         repository.create(Uri.fromFile(archive))
         val staleThumbnail = File(context.filesDir, "thumbnails/$oldName.webp")
@@ -112,45 +110,18 @@ class LibraryRestoreCacheTest {
     @Test
     fun corruptArchiveDoesNotReplaceExistingLibrary() = runBlocking {
         val oldBytes = "existing media".toByteArray()
-        val oldHash =
-            MessageDigest.getInstance("SHA-256").digest(oldBytes).joinToString("") {
-                "%02x".format(it)
-            }
+        val oldHash = oldBytes.sha256Hex()
         val media = File(context.filesDir, "memes").apply { mkdirs() }
         File(media, "existing").writeBytes(oldBytes)
         val old =
-            MemeEntity(
+            imageEntity(
                 fileName = "existing.png",
-                mediaType = "Image",
-                mimeType = "image/png",
-                addedAtMillis = 1,
                 contentHash = oldHash,
                 storedFileName = "existing",
             )
         database.memeDao().insert(old)
-        val thumbnails =
-            object : MemeThumbnailRepository {
-                override suspend fun scheduleMissing() = Unit
-
-                override suspend fun scheduleAfterRestore() {
-                    scheduled++
-                }
-
-                override suspend fun delete(storedFileName: String) = Unit
-            }
-        val repository =
-            LibraryBackupRepositoryImpl(
-                context,
-                database,
-                database.memeDao(),
-                database.tagDao(),
-                database.albumDao(),
-                thumbnails,
-            )
-        val candidateHash =
-            MessageDigest.getInstance("SHA-256").digest("expected".toByteArray()).joinToString("") {
-                "%02x".format(it)
-            }
+        val repository = backupRepository()
+        val candidateHash = "expected".toByteArray().sha256Hex()
         val manifest =
             LibraryBackupSnapshot(
                     listOf(
@@ -196,44 +167,19 @@ class LibraryRestoreCacheTest {
     @Test
     fun thumbnailSchedulingFailureDoesNotRollBackCompletedRestore() = runBlocking {
         val bytes = "media".toByteArray()
-        val hash =
-            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
-                "%02x".format(it)
-            }
+        val hash = bytes.sha256Hex()
         val media = File(context.filesDir, "memes").apply { mkdirs() }
         File(media, "original").writeBytes(bytes)
         database
             .memeDao()
             .insert(
-                MemeEntity(
+                imageEntity(
                     fileName = "meme.png",
-                    mediaType = "Image",
-                    mimeType = "image/png",
-                    addedAtMillis = 1,
                     contentHash = hash,
                     storedFileName = "original",
                 )
             )
-        val thumbnails =
-            object : MemeThumbnailRepository {
-                override suspend fun scheduleMissing() = Unit
-
-                override suspend fun scheduleAfterRestore() {
-                    scheduled++
-                    error("scheduler unavailable")
-                }
-
-                override suspend fun delete(storedFileName: String) = Unit
-            }
-        val repository =
-            LibraryBackupRepositoryImpl(
-                context,
-                database,
-                database.memeDao(),
-                database.tagDao(),
-                database.albumDao(),
-                thumbnails,
-            )
+        val repository = backupRepository { error("scheduler unavailable") }
         val archive = File(root, "backup.zip")
         repository.create(Uri.fromFile(archive))
 

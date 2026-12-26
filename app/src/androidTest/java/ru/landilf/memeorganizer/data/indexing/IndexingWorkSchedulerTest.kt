@@ -3,15 +3,9 @@ package ru.landilf.memeorganizer.data.indexing
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.work.Configuration
-import androidx.work.CoroutineWorker
-import androidx.work.ListenableWorker
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import androidx.work.WorkerFactory
-import androidx.work.WorkerParameters
 import androidx.work.impl.WorkManagerImpl
-import androidx.work.testing.WorkManagerTestInitHelper
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.awaitCancellation
@@ -31,34 +25,15 @@ class IndexingWorkSchedulerTest {
         val original = WorkManager.getInstance(context) as WorkManagerImpl
         val started = LinkedBlockingQueue<Pair<Long, Long>>()
         val stopped = LinkedBlockingQueue<Pair<Long, Long>>()
-        val factory =
-            object : WorkerFactory() {
-                override fun createWorker(
-                    appContext: Context,
-                    workerClassName: String,
-                    workerParameters: WorkerParameters,
-                ): ListenableWorker? {
-                    if (workerClassName != MediaIndexingWorker::class.java.name) return null
-                    return object : CoroutineWorker(appContext, workerParameters) {
-                        override suspend fun doWork(): Result {
-                            val identity =
-                                inputData.getLong(MediaIndexingWorker.MEME_ID_KEY, -1) to
-                                    inputData.getLong(MediaIndexingWorker.RUN_ID_KEY, -1)
-                            started.put(identity)
-                            try {
-                                awaitCancellation()
-                            } finally {
-                                stopped.put(identity)
-                            }
-                        }
-                    }
-                }
+        val manager = indexingTestManager(context) { memeId, runId ->
+            val identity = memeId to runId
+            started.put(identity)
+            try {
+                awaitCancellation()
+            } finally {
+                stopped.put(identity)
             }
-        WorkManagerTestInitHelper.initializeTestWorkManager(
-            context,
-            Configuration.Builder().setWorkerFactory(factory).build(),
-        )
-        val manager = WorkManager.getInstance(context)
+        }
         val scheduler = IndexingWorkScheduler(manager)
         try {
             scheduler.enqueue(41, 101).result.get(10, TimeUnit.SECONDS)

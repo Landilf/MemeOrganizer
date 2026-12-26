@@ -9,7 +9,7 @@ interface AlbumRepository {
 
     fun observeMemes(albumId: Long): Flow<List<Meme>>
 
-    suspend fun create(name: String): Boolean
+    suspend fun create(name: String, memeIds: Set<Long> = emptySet()): Boolean
 
     suspend fun rename(albumId: Long, name: String): Boolean
 

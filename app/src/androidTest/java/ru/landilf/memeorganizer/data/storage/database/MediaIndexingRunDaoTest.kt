@@ -15,34 +15,48 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.data.indexing.recoverInterruptedIndexing
-import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingRunEntity
+import ru.landilf.memeorganizer.fixtures.imageEntity
+import ru.landilf.memeorganizer.fixtures.withTestDatabase
 
 @RunWith(AndroidJUnit4::class)
 class MediaIndexingRunDaoTest {
+    private suspend fun AppDatabase.insertImage(name: String): Long =
+        memeDao().insert(imageEntity(fileName = name, contentHash = name, storedFileName = name))
+
+    @Test
+    fun searchHintRequiresUnfinishedFilesAndAnIdleQueue() = runBlocking {
+        withTestDatabase { database ->
+            val dao = database.mediaIndexingDao()
+            val hint = dao.observeNeedsProcessing()
+            assertFalse(hint.first())
+            val id = database.insertImage("first")
+            assertTrue(hint.first())
+            val item = MediaIndexingEntity(id, "pending", 0, null, 1)
+            dao.upsert(item)
+            assertTrue(hint.first())
+            dao.upsert(item.copy(status = "failed"))
+            assertTrue(hint.first())
+            dao.upsert(item.copy(status = "partial"))
+            assertFalse(hint.first())
+            dao.upsert(item.copy(status = "done"))
+            assertFalse(hint.first())
+
+            database.insertImage("second")
+            dao.upsert(item.copy(runId = 1))
+            assertFalse(hint.first())
+            dao.upsert(item.copy(status = "running", runId = 1))
+            assertFalse(hint.first())
+            dao.clearStatuses()
+            assertTrue(hint.first())
+        }
+    }
+
     @Test
     fun retryPreservesRunAndDoesNotCountUntilTerminalResult() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
-            val id =
-                database
-                    .memeDao()
-                    .insert(
-                        MemeEntity(
-                            fileName = "cat",
-                            mediaType = "Image",
-                            mimeType = "image/png",
-                            addedAtMillis = 1,
-                            contentHash = "hash",
-                            storedFileName = "cat",
-                        )
-                    )
+        withTestDatabase { database ->
+            val id = database.memeDao().insert(imageEntity())
             val runs = database.mediaIndexingRunDao()
             val dao = database.mediaIndexingDao()
             val run = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
@@ -63,8 +77,6 @@ class MediaIndexingRunDaoTest {
             assertEquals("failed", dao.getByMemeId(id)?.status)
             assertEquals(1, runs.getById(run)?.failedCount)
             assertEquals(6L, runs.getById(run)?.finishedAtMillis)
-        } finally {
-            database.close()
         }
     }
 
@@ -74,19 +86,7 @@ class MediaIndexingRunDaoTest {
         val name = "indexing-running-${UUID.randomUUID()}.db"
         var database = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
         try {
-            val id =
-                database
-                    .memeDao()
-                    .insert(
-                        MemeEntity(
-                            fileName = "cat",
-                            mediaType = "Image",
-                            mimeType = "image/png",
-                            addedAtMillis = 1,
-                            contentHash = "hash",
-                            storedFileName = "cat",
-                        )
-                    )
+            val id = database.memeDao().insert(imageEntity())
             val runId =
                 database
                     .mediaIndexingRunDao()
@@ -119,13 +119,7 @@ class MediaIndexingRunDaoTest {
 
     @Test
     fun cancelOnlyDetachesActiveItemsAndRejectsLateCallbacks() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
+        withTestDatabase { database ->
             val runs = database.mediaIndexingRunDao()
             val indexing = database.mediaIndexingDao()
             val active = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 3))
@@ -138,19 +132,7 @@ class MediaIndexingRunDaoTest {
                     )
                 )
             suspend fun add(name: String, status: String, run: Long): Long {
-                val id =
-                    database
-                        .memeDao()
-                        .insert(
-                            MemeEntity(
-                                fileName = name,
-                                mediaType = "Image",
-                                mimeType = "image/png",
-                                addedAtMillis = 1,
-                                contentHash = name,
-                                storedFileName = name,
-                            )
-                        )
+                val id = database.insertImage(name)
                 indexing.upsert(
                     MediaIndexingEntity(
                         id,
@@ -187,33 +169,13 @@ class MediaIndexingRunDaoTest {
             assertEquals("done", indexing.getByMemeId(done)?.status)
             assertEquals(finished, indexing.getByMemeId(historical)?.runId)
             assertNull(runs.getById(finished)?.cancelledAtMillis)
-        } finally {
-            database.close()
         }
     }
 
     @Test
     fun duplicateTerminalCallbackCannotCountSameAttemptTwice() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
-            val id =
-                database
-                    .memeDao()
-                    .insert(
-                        MemeEntity(
-                            fileName = "cat",
-                            mediaType = "Image",
-                            mimeType = "image/png",
-                            addedAtMillis = 1,
-                            contentHash = "hash",
-                            storedFileName = "cat",
-                        )
-                    )
+        withTestDatabase { database ->
+            val id = database.memeDao().insert(imageEntity())
             val runs = database.mediaIndexingRunDao()
             val indexing = database.mediaIndexingDao()
             val runId = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
@@ -239,33 +201,13 @@ class MediaIndexingRunDaoTest {
             assertEquals(1, runs.getById(runId)?.completedCount)
             assertEquals(10L, runs.getById(runId)?.totalDurationMillis)
             assertEquals("v1.0.1-mobile", indexing.getByMemeId(id)?.modelReleaseTag)
-        } finally {
-            database.close()
         }
     }
 
     @Test
     fun failedTerminalTransactionRollsBackItemAndRunTogether() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
-            val id =
-                database
-                    .memeDao()
-                    .insert(
-                        MemeEntity(
-                            fileName = "cat",
-                            mediaType = "Image",
-                            mimeType = "image/png",
-                            addedAtMillis = 1,
-                            contentHash = "hash",
-                            storedFileName = "cat",
-                        )
-                    )
+        withTestDatabase { database ->
+            val id = database.memeDao().insert(imageEntity())
             val runs = database.mediaIndexingRunDao()
             val indexing = database.mediaIndexingDao()
             val runId = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
@@ -283,8 +225,6 @@ class MediaIndexingRunDaoTest {
             assertEquals("running", indexing.getByMemeId(id)?.status)
             assertEquals(0, runs.getById(runId)?.completedCount)
             assertNull(runs.getById(runId)?.finishedAtMillis)
-        } finally {
-            database.close()
         }
     }
 
@@ -294,21 +234,8 @@ class MediaIndexingRunDaoTest {
         val name = "indexing-reopen-${UUID.randomUUID()}.db"
         var database = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
         try {
-            suspend fun meme(name: String): Long =
-                database
-                    .memeDao()
-                    .insert(
-                        MemeEntity(
-                            fileName = name,
-                            mediaType = "Image",
-                            mimeType = "image/png",
-                            addedAtMillis = 1,
-                            contentHash = name,
-                            storedFileName = name,
-                        )
-                    )
-            val pending = meme("pending")
-            val cancelled = meme("cancelled")
+            val pending = database.insertImage("pending")
+            val cancelled = database.insertImage("cancelled")
             val runId =
                 database
                     .mediaIndexingRunDao()
@@ -336,32 +263,14 @@ class MediaIndexingRunDaoTest {
 
     @Test
     fun pauseMovesOnlyRunningItemsAndClearsTheirStartTime() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
+        withTestDatabase { database ->
             val dao = database.mediaIndexingDao()
             val runId =
                 database
                     .mediaIndexingRunDao()
                     .insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 3))
             suspend fun item(name: String, status: String, started: Long?): Long {
-                val id =
-                    database
-                        .memeDao()
-                        .insert(
-                            MemeEntity(
-                                fileName = name,
-                                mediaType = "Image",
-                                mimeType = "image/png",
-                                addedAtMillis = 1,
-                                contentHash = name,
-                                storedFileName = name,
-                            )
-                        )
+                val id = database.insertImage(name)
                 dao.upsert(MediaIndexingEntity(id, status, 2, null, 5, runId, started))
                 return id
             }
@@ -380,20 +289,12 @@ class MediaIndexingRunDaoTest {
             assertEquals(0, dao.finishIfRunning(running, runId, "running", "done", 2, null, 11))
             assertEquals(1, dao.startIfPending(running, runId, "pending", "running", 12))
             assertNull(dao.getByMemeId(running)?.lastError)
-        } finally {
-            database.close()
         }
     }
 
     @Test
     fun completionOfParallelItemsFinishesRunOnlyAfterLastResult() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
+        withTestDatabase { database ->
             val dao = database.mediaIndexingRunDao()
             val id = dao.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 3))
             dao.recordTerminalResult(id, 1, 0, 100, 10)
@@ -405,33 +306,13 @@ class MediaIndexingRunDaoTest {
             assertEquals(1, run.failedCount)
             assertEquals(600L, run.totalDurationMillis)
             assertEquals(30L, run.finishedAtMillis)
-        } finally {
-            database.close()
         }
     }
 
     @Test
     fun cancelledRunCannotBeRevivedByAnOldWorker() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
-            val memeId =
-                database
-                    .memeDao()
-                    .insert(
-                        MemeEntity(
-                            fileName = "cat.png",
-                            mediaType = "Image",
-                            mimeType = "image/png",
-                            addedAtMillis = 1,
-                            contentHash = "hash",
-                            storedFileName = "cat",
-                        )
-                    )
+        withTestDatabase { database ->
+            val memeId = database.memeDao().insert(imageEntity(fileName = "cat.png"))
             val runs = database.mediaIndexingRunDao()
             val indexing = database.mediaIndexingDao()
             val runId = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
@@ -454,33 +335,13 @@ class MediaIndexingRunDaoTest {
             assertNull(item.runId)
             assertNull(item.processingStartedAtMillis)
             assertEquals(20L, runs.getById(runId)?.cancelledAtMillis)
-        } finally {
-            database.close()
         }
     }
 
     @Test
     fun recoveryDoesNotReviveAnAlreadyFinishedRun() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
-            val memeId =
-                database
-                    .memeDao()
-                    .insert(
-                        MemeEntity(
-                            fileName = "cat",
-                            mediaType = "Image",
-                            mimeType = "image/png",
-                            addedAtMillis = 1,
-                            contentHash = "hash",
-                            storedFileName = "cat",
-                        )
-                    )
+        withTestDatabase { database ->
+            val memeId = database.memeDao().insert(imageEntity())
             val runId =
                 database
                     .mediaIndexingRunDao()
@@ -498,33 +359,13 @@ class MediaIndexingRunDaoTest {
             )
             assertEquals("running", dao.getByMemeId(memeId)?.status)
             assertEquals(10L, database.mediaIndexingRunDao().getById(runId)?.finishedAtMillis)
-        } finally {
-            database.close()
         }
     }
 
     @Test
     fun recoveryIgnoresIncompleteAndReplacedAttempts() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
-            val id =
-                database
-                    .memeDao()
-                    .insert(
-                        MemeEntity(
-                            fileName = "cat",
-                            mediaType = "Image",
-                            mimeType = "image/png",
-                            addedAtMillis = 1,
-                            contentHash = "hash",
-                            storedFileName = "cat",
-                        )
-                    )
+        withTestDatabase { database ->
+            val id = database.memeDao().insert(imageEntity())
             val runs = database.mediaIndexingRunDao()
             val oldRun = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
             val newRun = runs.insert(MediaIndexingRunEntity(startedAtMillis = 2, totalCount = 1))
@@ -541,33 +382,13 @@ class MediaIndexingRunDaoTest {
             assertEquals(newRun, dao.getByMemeId(id)?.runId)
             assertEquals("running", dao.getByMemeId(id)?.status)
             assertEquals(15L, dao.getByMemeId(id)?.processingStartedAtMillis)
-        } finally {
-            database.close()
         }
     }
 
     @Test
     fun replacingRunPreventsOldWorkerFromStartingOrFinishingNewAttempt() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
-            val id =
-                database
-                    .memeDao()
-                    .insert(
-                        MemeEntity(
-                            fileName = "cat.png",
-                            mediaType = "Image",
-                            mimeType = "image/png",
-                            addedAtMillis = 1,
-                            contentHash = "hash",
-                            storedFileName = "cat",
-                        )
-                    )
+        withTestDatabase { database ->
+            val id = database.memeDao().insert(imageEntity(fileName = "cat.png"))
             val runs = database.mediaIndexingRunDao()
             val oldRun = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
             val newRun = runs.insert(MediaIndexingRunEntity(startedAtMillis = 2, totalCount = 1))
@@ -579,20 +400,12 @@ class MediaIndexingRunDaoTest {
             assertEquals(0, dao.resetInterruptedAttempt(id, oldRun, "running", "pending", 4, 5))
             assertEquals("running", dao.getByMemeId(id)?.status)
             assertEquals(newRun, dao.getByMemeId(id)?.runId)
-        } finally {
-            database.close()
         }
     }
 
     @Test
     fun pauseAndResumeOnlyAccountForEachPauseOnce() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
+        withTestDatabase { database ->
             val dao = database.mediaIndexingRunDao()
             val active = dao.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 2))
             val finished =
@@ -613,20 +426,12 @@ class MediaIndexingRunDaoTest {
             assertNull(run.pausedAtMillis)
             assertEquals(0L, dao.getById(finished)?.totalPausedDurationMillis)
             assertNull(dao.getById(finished)?.pausedAtMillis)
-        } finally {
-            database.close()
         }
     }
 
     @Test
     fun removingLastPendingItemFinishesPausedRunAndClosesPause() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
+        withTestDatabase { database ->
             val dao = database.mediaIndexingRunDao()
             val id =
                 dao.insert(
@@ -646,20 +451,12 @@ class MediaIndexingRunDaoTest {
             assertEquals(30L, run.finishedAtMillis)
             assertEquals(25L, run.totalPausedDurationMillis)
             assertNull(run.pausedAtMillis)
-        } finally {
-            database.close()
         }
     }
 
     @Test
     fun estimateQueueExcludesFinishedRunsAndTerminalItems() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
+        withTestDatabase { database ->
             val dao = database.mediaIndexingDao()
             val runs = database.mediaIndexingRunDao()
             val active = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 3))
@@ -672,19 +469,7 @@ class MediaIndexingRunDaoTest {
                     )
                 )
             suspend fun add(name: String, status: String, runId: Long, at: Long): Long {
-                val id =
-                    database
-                        .memeDao()
-                        .insert(
-                            MemeEntity(
-                                fileName = name,
-                                mediaType = "Image",
-                                mimeType = "image/png",
-                                addedAtMillis = 1,
-                                contentHash = name,
-                                storedFileName = name,
-                            )
-                        )
+                val id = database.insertImage(name)
                 dao.upsert(MediaIndexingEntity(id, status, 0, null, at, runId))
                 return id
             }
@@ -694,33 +479,13 @@ class MediaIndexingRunDaoTest {
             add("finished", "pending", finished, 1)
             assertEquals(listOf(earlier, later), dao.observeEstimateQueue().first().map { it.id })
             assertTrue(dao.getByStatus("pending").any { it.memeId == later })
-        } finally {
-            database.close()
         }
     }
 
     @Test
     fun interruptedAttemptReturnsToPendingWithoutOverwritingNewAttempt() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
-            val id =
-                database
-                    .memeDao()
-                    .insert(
-                        MemeEntity(
-                            fileName = "cat.png",
-                            mediaType = "Image",
-                            mimeType = "image/png",
-                            addedAtMillis = 1,
-                            contentHash = "hash",
-                            storedFileName = "cat",
-                        )
-                    )
+        withTestDatabase { database ->
+            val id = database.memeDao().insert(imageEntity(fileName = "cat.png"))
             val runId =
                 database
                     .mediaIndexingRunDao()
@@ -738,20 +503,12 @@ class MediaIndexingRunDaoTest {
             assertEquals(1, dao.startIfPending(id, runId, "pending", "running", 21))
             assertFalse(recoverInterruptedIndexing(dao, stale, 22))
             assertEquals(21L, dao.getByMemeId(id)?.processingStartedAtMillis)
-        } finally {
-            database.close()
         }
     }
 
     @Test
     fun historyLimitAndClearPreserveActiveRuns() = runBlocking {
-        val database =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    AppDatabase::class.java,
-                )
-                .build()
-        try {
+        withTestDatabase { database ->
             val dao = database.mediaIndexingRunDao()
             val activeId = dao.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 2))
             val completedIds =
@@ -775,8 +532,6 @@ class MediaIndexingRunDaoTest {
 
             dao.clearFinished()
             assertEquals(listOf(activeId), dao.observeRecent(100).first().map { it.id })
-        } finally {
-            database.close()
         }
     }
 }

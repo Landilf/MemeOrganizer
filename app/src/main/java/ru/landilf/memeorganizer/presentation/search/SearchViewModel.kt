@@ -23,6 +23,7 @@ data class SearchUiState(
     val preparing: Boolean = true,
     val results: List<MemeSearchResult> = emptyList(),
     val error: Boolean = false,
+    val showProcessingHint: Boolean = false,
 )
 
 @HiltViewModel
@@ -87,6 +88,7 @@ internal constructor(
                 results = emptyList(),
                 preparing = shouldSearch || (!it.modelAvailable && it.preparing),
                 error = false,
+                showProcessingHint = false,
             )
         }
         queryJob?.cancel()
@@ -100,6 +102,9 @@ internal constructor(
                         if (state.query == query) state.copy(results = results, preparing = false)
                         else state
                     }
+                    if (results.isEmpty() && _state.value.query == query) {
+                        observeProcessingHint(query)
+                    }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -110,6 +115,20 @@ internal constructor(
                     }
                 }
             }
+    }
+
+    private suspend fun observeProcessingHint(query: String) {
+        try {
+            searchMemes.observeNeedsProcessing().collect { needed ->
+                _state.update { state ->
+                    if (state.query == query) state.copy(showProcessingHint = needed) else state
+                }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            reportError(error) { "search.processing_hint.failed" }
+        }
     }
 
     fun open(result: MemeSearchResult) {

@@ -5,13 +5,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -30,6 +25,7 @@ import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
 import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
 import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
+import ru.landilf.memeorganizer.presentation.common.MenuItemPadding
 import ru.landilf.memeorganizer.presentation.common.StaggeredMenuItem
 
 @Composable
@@ -42,8 +38,6 @@ fun ImportSourceMenu(
     AnimatedDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(min = 240.dp),
-        showContainer = false,
     ) {
         StaggeredMenuItem(order = 1, itemCount = 2, fromBelow = true) {
             ImportSourceItem(
@@ -53,7 +47,6 @@ fun ImportSourceMenu(
                 onClick = onGallery,
             )
         }
-        if (!LocalAlternativeDropdownMenus.current) Spacer(Modifier.height(8.dp))
         StaggeredMenuItem(order = 0, itemCount = 2, fromBelow = true) {
             ImportSourceItem(
                 title = R.string.library_import_files,
@@ -79,7 +72,7 @@ private fun ImportSourceItem(
             Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
         } else {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
@@ -113,7 +106,7 @@ private fun ImportSourceItem(
             leadingIcon = if (alternative) null else menuIcon,
             trailingIcon = if (alternative) menuIcon else null,
             onClick = onClick,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = MenuItemPadding,
         )
     }
 }

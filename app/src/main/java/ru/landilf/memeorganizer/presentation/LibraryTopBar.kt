@@ -27,6 +27,7 @@ import ru.landilf.memeorganizer.presentation.common.CancelSelectionButton
 import ru.landilf.memeorganizer.presentation.common.FloatingMenuItemSurface
 import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
 import ru.landilf.memeorganizer.presentation.common.StaggeredMenuItem
+import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -50,11 +51,7 @@ internal fun LibraryTopBar(
     onSettingsClick: () -> Unit,
 ) {
     CenterAlignedTopAppBar(
-        colors =
-            TopAppBarDefaults.topAppBarColors(
-                navigationIconContentColor = MaterialTheme.colorScheme.primary,
-                actionIconContentColor = MaterialTheme.colorScheme.primary,
-            ),
+        colors = appTopBarColors(),
         title = {
             if (albumName != null) {
                 Text(albumName, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -84,20 +81,14 @@ internal fun LibraryTopBar(
                         if (!appSettings.expandableSortMenu)
                             AnimatedDropdownMenu(
                                 expanded = sortMenuExpanded,
-                                modifier = Modifier.widthIn(min = 240.dp),
-                                showContainer = false,
                                 onDismissRequest = { onSortMenuChange(false) },
                             ) {
                                 LibrarySort.entries.forEachIndexed { index, sort ->
-                                    if (index > 0 && !LocalAlternativeDropdownMenus.current)
-                                        Spacer(Modifier.height(8.dp))
                                     StaggeredMenuItem(
                                         order = index,
                                         itemCount = LibrarySort.entries.size,
                                     ) {
-                                        FloatingMenuItemSurface(
-                                            modifier = Modifier.heightIn(min = 56.dp)
-                                        ) {
+                                        FloatingMenuItemSurface {
                                             SortMenuOption(
                                                 sort = sort,
                                                 selected = appSettings.librarySort,
@@ -118,24 +109,27 @@ internal fun LibraryTopBar(
                         contentDescription = stringResource(R.string.indexing_history_open),
                     )
                 }
-                Box(contentAlignment = Alignment.Center) {
-                    IconButton(
-                        onClick = { onProcessAll() },
-                        enabled = hasItems && processingEnabled,
-                    ) {
+                val showProgress = indexingProgress != null
+                IconButton(
+                    onClick = if (showProgress) onIndexingHistoryClick else onProcessAll,
+                    enabled = showProgress || (hasItems && processingEnabled),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Default.Refresh,
-                            contentDescription = stringResource(R.string.library_reprocess),
+                            contentDescription =
+                                stringResource(
+                                    if (showProgress) R.string.indexing_history_open
+                                    else R.string.library_reprocess
+                                ),
                         )
-                    }
-                    indexingProgress?.let { progress ->
-                        CircularProgressIndicator(
-                            progress = { progress.fraction },
-                            modifier = Modifier.size(32.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.inversePrimary,
-                            strokeWidth = 2.dp,
-                        )
+                        indexingProgress?.let { progress ->
+                            CircularProgressIndicator(
+                                progress = { progress.fraction },
+                                modifier = Modifier.size(32.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        }
                     }
                 }
                 IconButton(onClick = onSearchClick) {

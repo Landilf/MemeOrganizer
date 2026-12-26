@@ -119,9 +119,42 @@ class ModelReleaseTest {
     }
 
     @Test
-    fun retriesTwiceWithIncreasingDelays() {
-        assertEquals(15000L, modelDownloadRetryDelay(0))
-        assertEquals(30000L, modelDownloadRetryDelay(1))
-        assertNull(modelDownloadRetryDelay(2))
+    fun retryCountdownRoundsUpAndStopsAtDeadline() {
+        val retry = ModelDownloadRetry(attempt = 3, retryAtElapsedMs = 35_000L)
+        assertEquals(3, retry.totalAttempts)
+        assertEquals(15, retry.secondsRemaining(20_000L))
+        assertEquals(14, retry.secondsRemaining(21_001L))
+        assertEquals(1, retry.secondsRemaining(34_999L))
+        assertEquals(0, retry.secondsRemaining(35_000L))
+        assertEquals(0, retry.secondsRemaining(36_000L))
+    }
+
+    @Test
+    fun retriesThreeTimesWithIncreasingDelays() {
+        val retries = ModelDownloadRetries(0)
+        assertEquals(3_000L, retries.nextDelayMs(0))
+        assertEquals(7_000L, retries.nextDelayMs(0))
+        assertEquals(15_000L, retries.nextDelayMs(0))
+        assertNull(retries.nextDelayMs(0))
+    }
+
+    @Test
+    fun newBytesOnLastRetryRestoreAllThreeAttempts() {
+        val retries = ModelDownloadRetries(100)
+        repeat(3) { retries.nextDelayMs(100) }
+        assertEquals(3_000L, retries.nextDelayMs(101))
+        assertEquals(1, retries.attempt)
+        assertEquals(7_000L, retries.nextDelayMs(101))
+        assertEquals(15_000L, retries.nextDelayMs(101))
+        assertNull(retries.nextDelayMs(101))
+    }
+
+    @Test
+    fun replayingAnAlreadyDownloadedPrefixDoesNotResetAttempts() {
+        val retries = ModelDownloadRetries(0)
+        assertEquals(3_000L, retries.nextDelayMs(100))
+        assertEquals(7_000L, retries.nextDelayMs(50))
+        assertEquals(15_000L, retries.nextDelayMs(100))
+        assertNull(retries.nextDelayMs(80))
     }
 }

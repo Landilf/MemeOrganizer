@@ -15,6 +15,7 @@
     <string name="dialog_restore">Восстановить</string>
     <string name="dialog_continue">Продолжить</string>
     <string name="dialog_cancel_processing">Отменить обработку</string>
+    <string name="dialog_cancel_model_update">Отменить обновление</string>
     <string name="dialog_cancel_import">Отменить добавление</string>
     <string name="dialog_remove">Убрать</string>
     <string name="dialog_open_settings">Открыть настройки</string>
@@ -101,6 +102,7 @@
     <string name="indexing_progress_estimate_unavailable">Пока не удалось оценить оставшееся время.</string>
     <string name="indexing_progress_failed">Ошибок: %1$d</string>
     <string name="indexing_progress_paused">Обработка приостановлена.</string>
+    <string name="indexing_paused_hint">Обработка приостановлена. Чтобы возобновить её, нажмите «%1$s» в истории операций.</string>
     <string name="indexing_active_files">Обрабатываемые файлы: %1$d</string>
     <string name="indexing_active_files_show">Показать файлы</string>
     <string name="indexing_active_files_hide">Скрыть файлы</string>
@@ -125,6 +127,7 @@
 
     <string name="albums_empty">Здесь будут ваши альбомы</string>
     <string name="albums_create">Создать альбом</string>
+    <string name="albums_create_and_add">Создать и добавить</string>
     <string name="albums_create_title">Новый альбом</string>
     <string name="albums_name">Название</string>
     <string name="albums_create_error_empty">Введите название альбома.</string>
@@ -133,6 +136,7 @@
     <string name="albums_add_memes">Добавить в альбом</string>
     <string name="albums_add_memes_title">Добавить в альбом</string>
     <string name="albums_contents_empty">В этом альбоме пока нет мемов</string>
+    <string name="albums_add_hint">Выделите мемы на вкладке «%1$s» и нажмите «%2$s».</string>
     <string name="albums_rename">Переименовать</string>
     <string name="albums_rename_title">Переименовать альбом</string>
     <string name="albums_rename_error_empty">Введите название альбома.</string>
@@ -148,6 +152,7 @@
     <string name="albums_recently_used">Недавно использованные</string>
 
     <string name="favorites_empty">Здесь будут избранные мемы</string>
+    <string name="favorites_add_hint">Чтобы добавить мем в избранное, нажмите на сердечко при просмотре.</string>
 
     <string name="import_cancel_confirmation_title">Отменить добавление?</string>
     <string name="import_cancel_confirmation_message">Выбранные файлы не будут добавлены в библиотеку.</string>
@@ -177,6 +182,12 @@
     <string name="theme_preview_dark_theme">Тёмная тема</string>
     <string name="theme_preview_title">Заголовок</string>
     <string name="theme_preview_body">Основной текст и описание элементов</string>
+    <string name="theme_preview_section">Пример настроек</string>
+    <string name="theme_preview_option_first">Первый вариант</string>
+    <string name="theme_preview_option_second">Второй вариант</string>
+    <string name="theme_preview_selection">Текущий выбор</string>
+    <string name="theme_preview_reset">Сбросить</string>
+    <string name="theme_preview_caption">Выбор действует только в этом примере.</string>
     <string name="theme_preview_primary_button">Основная кнопка</string>
     <string name="theme_preview_secondary_button">Дополнительная кнопка</string>
     <string name="theme_preview_text_button">Текстовая кнопка</string>
@@ -219,6 +230,7 @@
     <string name="settings_automatic_update_checks">Автоматическая проверка обновлений</string>
     <string name="settings_automatic_update_checks_description">При запуске проверять обновления приложения и модели.</string>
     <string name="settings_update_check_period">Частота проверки</string>
+    <string name="settings_update_period_hint">Чтобы выбрать периодичность, включите автоматическую проверку обновлений.</string>
     <string name="settings_app_check_update">Проверить обновления приложения</string>
     <string name="settings_app_update_up_to_date">Установлена актуальная версия приложения.</string>
     <string name="settings_app_update_incompatible">Обновление несовместимо с установленным приложением: не совпадает пакет, версия или подпись. Например, релизный APK нельзя установить поверх сборки с отладочной подписью.</string>
@@ -271,17 +283,25 @@
     <string name="settings_automatic_backup_period_week">Раз в неделю</string>
     <string name="settings_automatic_backup_period_2_weeks">Раз в 2 недели</string>
     <string name="settings_automatic_backup_run_now">Создать копию сейчас</string>
+    <string name="settings_automatic_backup_enable_hint">Чтобы создать копию сейчас, включите автоматическое копирование.</string>
     <string name="settings_automatic_backup_last_success">Последняя успешная копия: %1$s</string>
     <string name="settings_automatic_backup_last_error">Последняя ошибка: %1$s</string>
     <string name="settings_automatic_backup_directory_required">Сначала выберите папку для резервных копий.</string>
     <string name="settings_automatic_backup_directory_saved">Папка для резервных копий сохранена.</string>
     <string name="settings_automatic_backup_directory_error">Не удалось сохранить доступ к выбранной папке.</string>
-    <string name="settings_automatic_backup_queued">Создание резервной копии добавлено в очередь.</string>
+    <string name="settings_automatic_backup_queued">Ожидание запуска копирования…</string>
+    <string name="settings_automatic_backup_cancelled">Копирование отменено.</string>
+    <string name="settings_automatic_backup_skipped">Копирование не началось. Проверьте, что автоматическое копирование включено и выбрана папка.</string>
+    <string name="settings_automatic_backup_unconfirmed">Не удалось подтвердить создание копии. Проверьте архив в выбранной папке.</string>
+    <string name="operation_continue_in_background">Продолжить в фоне</string>
     <string name="model_update_available_title">Доступна новая модель</string>
     <string name="model_update_available_message">Доступна модель %1$s (%2$.1f МБ). Скачать и установить?</string>
     <string name="model_update_progress_title">Обновление модели</string>
     <string name="model_update_downloading">Скачивание модели…</string>
     <string name="model_update_installing">Проверка и установка модели…</string>
+    <string name="model_update_cancel_title">Отменить обновление модели?</string>
+    <string name="model_update_cancel_message">Чтобы продолжить позже, потребуется снова запустить обновление.</string>
+    <string name="model_update_retry_wait">Ошибка сети. Повторная попытка %1$d из %2$d через %3$d с.</string>
     <string name="model_update_progress_percent">%1$d%%</string>
     <string name="developer_title">Для разработчиков</string>
     <string name="developer_indexing_parallelism">Одновременная обработка: %1$d</string>
@@ -335,6 +355,7 @@
     <string name="developer_simulate_failure">Симулировать ошибку индексации</string>
     <string name="developer_simulate_failure_title">Выберите мем</string>
     <string name="developer_simulate_failure_empty">В библиотеке нет мемов</string>
+    <string name="developer_simulate_failure_hint">Чтобы создать тестовую ошибку, сначала добавьте мемы в библиотеку.</string>
     <string name="developer_simulate_failure_running">Создание тестовой ошибки…</string>
     <string name="developer_simulate_failure_success">Тестовая ошибка индексации создана.</string>
     <string name="developer_simulate_failure_error">Не удалось создать тестовую ошибку.</string>
@@ -356,6 +377,7 @@
     <string name="search_title">Поиск</string>
     <string name="search_query">Найдите мем по описанию или тегам</string>
     <string name="search_model_not_installed">Установите пакет моделей в настройках, чтобы пользоваться поиском.</string>
+    <string name="search_processing_hint">Не все файлы обработаны. На вкладке «%1$s» нажми кнопку с круговой стрелкой «%2$s». Когда обработка завершится, повтори поиск.</string>
     <string name="search_empty">Ничего не найдено</string>
     <string name="search_error">Не удалось подготовить поиск. Попробуйте открыть его снова.</string>
     <string name="settings_dropdown_menu_style">Вид выпадающих меню</string>

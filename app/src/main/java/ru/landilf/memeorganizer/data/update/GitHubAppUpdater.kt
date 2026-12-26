@@ -2,8 +2,6 @@ package ru.landilf.memeorganizer.data.update
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -12,11 +10,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.net.URL
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
-import javax.net.ssl.HttpsURLConnection
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -63,7 +59,7 @@ constructor(
 ) {
     suspend fun check(manual: Boolean, intervalMillis: Long): AppUpdateCheck =
         withContext(Dispatchers.IO) {
-            if (!isOnline()) {
+            if (!context.hasInternetCapability()) {
                 if (!manual) context.appUpdateDataStore.edit { it[PENDING_CHECK] = true }
                 return@withContext AppUpdateCheck.Offline
             }
@@ -76,7 +72,7 @@ constructor(
                     System.currentTimeMillis() - lastCheck in 0 until intervalMillis
             )
                 return@withContext AppUpdateCheck.UpToDate
-            val release = JSONObject(readHttpText(openConnection(LATEST_URL)))
+            val release = JSONObject(readHttpText(openGitHubConnection(LATEST_URL)))
             check(!release.optBoolean("draft") && !release.optBoolean("prerelease"))
             val tag = release.getString("tag_name")
             val versionCode = requireNotNull(releaseVersionCode(tag)) { "Invalid release tag" }
@@ -125,13 +121,13 @@ constructor(
     suspend fun download(release: AppRelease, progress: (Long, Long) -> Unit): File =
         withContext(Dispatchers.IO) {
             notifier.track(UpdateKind.App, release.tag) {
-                if (!isOnline()) throw AppUpdateOfflineException()
+                if (!context.hasInternetCapability()) throw AppUpdateOfflineException()
                 val directory =
                     File(context.cacheDir, "app_update").apply { check(mkdirs() || isDirectory) }
                 val temp = File(directory, "download.tmp")
                 val apk = File(directory, "MemeOrganizer.apk")
                 try {
-                    val connection = openConnection(release.url)
+                    val connection = openGitHubConnection(release.url)
                     try {
                         check(connection.responseCode in 200..299) { "Cannot download app release" }
                         val digest = MessageDigest.getInstance("SHA-256")
@@ -216,23 +212,6 @@ constructor(
             throw AppUpdateIncompatibleException()
     }
 
-    private fun isOnline(): Boolean {
-        val manager = context.getSystemService(ConnectivityManager::class.java)
-        val network = manager.activeNetwork ?: return false
-        return manager
-            .getNetworkCapabilities(network)
-            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-    }
-
-    private fun openConnection(url: String): HttpsURLConnection {
-        require(url.startsWith("https://"))
-        return (URL(url).openConnection() as HttpsURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
-            setRequestProperty("User-Agent", "MemeOrganizer-Android")
-            setRequestProperty("Accept", "application/vnd.github+json")
-        }
-    }
 
     private companion object {
         const val LATEST_URL = "https://api.github.com/repos/Landilf/MemeOrganizer/releases/latest"

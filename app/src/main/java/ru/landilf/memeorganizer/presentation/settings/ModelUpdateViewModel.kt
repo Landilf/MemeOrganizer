@@ -13,26 +13,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.ml.GitHubModelUpdater
-import ru.landilf.memeorganizer.data.ml.InsufficientModelStorageException
 import ru.landilf.memeorganizer.data.ml.ModelDownloadProgress
 import ru.landilf.memeorganizer.data.ml.ModelRelease
 import ru.landilf.memeorganizer.data.ml.ModelUpdateCheck
-import ru.landilf.memeorganizer.data.ml.ModelUpdateOfflineException
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
-
-enum class ModelUpdateNotice {
-    None,
-    UpToDate,
-    Offline,
-    RateLimited,
-    Installed,
-    InsufficientStorage,
-    Incompatible,
-    NetworkError,
-    HttpError,
-    Error,
-}
 
 data class ModelUpdateUiState(
     val checking: Boolean = false,
@@ -70,7 +55,13 @@ constructor(
 
     fun dismissResult() {
         _state.update {
-            it.copy(resultVisible = false, notice = ModelUpdateNotice.None, errorDetails = null)
+            it.copy(
+                available = null,
+                resultVisible = false,
+                notice = ModelUpdateNotice.None,
+                errorDetails = null,
+                httpStatus = null,
+            )
         }
     }
 
@@ -120,13 +111,7 @@ constructor(
                     throw error
                 } catch (error: Exception) {
                     AppLogger.mlError(error) { "update.check.failed" }
-                    val notice =
-                        if (
-                            error is ru.landilf.memeorganizer.data.update.GitHubHttpException &&
-                                error.rateLimited
-                        ) {
-                            ModelUpdateNotice.RateLimited
-                        } else ModelUpdateNotice.Error
+                    val notice = error.modelCheckNotice()
                     _state.update {
                         it.copy(
                             checking = false,
@@ -154,81 +139,30 @@ constructor(
         }
         installJob =
             viewModelScope.launch {
-                try {
-                    updater.downloadAndInstall(release) { progress ->
-                        _state.update { it.copy(progress = progress) }
-                    }
+                val result =
                     try {
-                        mediaIndexingRepository.resumePending()
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        AppLogger.mlError(error) { "media_indexing.resume.failed" }
-                    }
-                    _state.update {
-                        it.copy(
-                            available = null,
-                            progress = null,
-                            resultVisible = true,
-                            notice = ModelUpdateNotice.Installed,
-                        )
-                    }
-                } catch (error: CancellationException) {
-                    _state.update {
-                        it.copy(available = null, progress = null, notice = ModelUpdateNotice.None)
-                    }
-                    throw error
-                } catch (error: ModelUpdateOfflineException) {
-                    _state.update {
-                        it.copy(
-                            progress = null,
-                            resultVisible = true,
-                            notice = ModelUpdateNotice.Offline,
-                            errorDetails = error.stackTraceToString(),
-                        )
-                    }
-                } catch (error: InsufficientModelStorageException) {
-                    AppLogger.mlError(error) { "update.install.storage_insufficient" }
-                    _state.update {
-                        it.copy(
-                            progress = null,
-                            resultVisible = true,
-                            notice = ModelUpdateNotice.InsufficientStorage,
-                            errorDetails = error.stackTraceToString(),
-                        )
-                    }
-                } catch (error: ru.landilf.memeorganizer.data.ml.IncompatibleModelException) {
-                    AppLogger.mlError(error) { "update.install.incompatible" }
-                    _state.update {
-                        it.copy(
-                            progress = null,
-                            resultVisible = true,
-                            notice = ModelUpdateNotice.Incompatible,
-                            errorDetails = error.stackTraceToString(),
-                        )
-                    }
-                } catch (error: Exception) {
-                    AppLogger.mlError(error) { "update.install.failed" }
-                    val notice =
-                        when (error) {
-                            is ru.landilf.memeorganizer.data.ml.ModelDownloadNetworkException ->
-                                ModelUpdateNotice.NetworkError
-                            is ru.landilf.memeorganizer.data.update.GitHubHttpException ->
-                                if (error.rateLimited) ModelUpdateNotice.RateLimited
-                                else ModelUpdateNotice.HttpError
-                            else -> ModelUpdateNotice.Error
+                        updater.installModel(
+                            release,
+                            mediaIndexingRepository,
+                            InstallSource.Update,
+                        ) { progress ->
+                            _state.update { it.copy(progress = progress) }
                         }
-                    _state.update {
-                        it.copy(
-                            progress = null,
-                            resultVisible = true,
-                            notice = notice,
-                            httpStatus =
-                                (error as? ru.landilf.memeorganizer.data.update.GitHubHttpException)
-                                    ?.statusCode,
-                            errorDetails = error.stackTraceToString(),
-                        )
+                    } catch (error: CancellationException) {
+                        _state.update {
+                            it.copy(available = null, progress = null, notice = ModelUpdateNotice.None)
+                        }
+                        throw error
                     }
+                _state.update {
+                    it.copy(
+                        available = release.takeIf { result.notice.canRetry },
+                        progress = null,
+                        resultVisible = true,
+                        notice = result.notice,
+                        httpStatus = result.httpStatus,
+                        errorDetails = result.errorDetails,
+                    )
                 }
             }
     }

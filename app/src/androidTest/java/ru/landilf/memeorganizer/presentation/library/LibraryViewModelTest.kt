@@ -3,7 +3,6 @@ package ru.landilf.memeorganizer.presentation.library
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -40,6 +39,7 @@ import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 import ru.landilf.memeorganizer.domain.repository.*
 import ru.landilf.memeorganizer.domain.usecase.album.*
 import ru.landilf.memeorganizer.domain.usecase.meme.*
+import ru.landilf.memeorganizer.fixtures.testDatabase
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -119,7 +119,7 @@ class LibraryViewModelTest {
 
             override fun observeMemes(albumId: Long) = flowOf(emptyList<Meme>())
 
-            override suspend fun create(name: String) = true
+            override suspend fun create(name: String, memeIds: Set<Long>) = true
 
             override suspend fun rename(albumId: Long, name: String) = true
 
@@ -141,7 +141,7 @@ class LibraryViewModelTest {
 
                 override fun getDatabasePath(name: String) = File(root, name)
             }
-        db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
+        db = testDatabase(app)
         cache = QueryEmbeddingCache(context)
         history = UpdateHistoryStore(context)
         testContext = context

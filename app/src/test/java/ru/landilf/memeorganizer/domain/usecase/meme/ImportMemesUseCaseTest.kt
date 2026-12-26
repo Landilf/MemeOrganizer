@@ -1,8 +1,6 @@
 package ru.landilf.memeorganizer.domain.usecase.meme
 
-import java.time.Instant
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -12,15 +10,13 @@ import org.junit.Test
 import ru.landilf.memeorganizer.domain.model.importing.ImportFailure
 import ru.landilf.memeorganizer.domain.model.importing.ImportResult
 import ru.landilf.memeorganizer.domain.model.importing.ImportSource
-import ru.landilf.memeorganizer.domain.model.meme.Meme
-import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
-import ru.landilf.memeorganizer.domain.repository.MemeRepository
+import ru.landilf.memeorganizer.fixtures.FakeMemeRepository
+import ru.landilf.memeorganizer.fixtures.imageMeme
 
 class ImportMemesUseCaseTest {
     @Test
     fun `reports progress and continues after a duplicate and an expected failure`() = runTest {
-        val meme =
-            Meme(1L, "meme.png", MemeMediaType.Image, "image/png", Instant.EPOCH, "hash", "file")
+        val meme = imageMeme()
         val results =
             listOf(
                 ImportResult.Imported(meme),
@@ -30,13 +26,9 @@ class ImportMemesUseCaseTest {
         val sources = (1..3).map { ImportSource("source-$it") }
         val received = mutableListOf<ImportSource>()
         val repository =
-            object : MemeRepository {
-                override fun observeMemes() = flowOf(emptyList<Meme>())
-
-                override suspend fun importMeme(source: ImportSource): ImportResult {
-                    received.add(source)
-                    return results[received.lastIndex]
-                }
+            FakeMemeRepository { source ->
+                received.add(source)
+                results[received.lastIndex]
             }
 
         val progress = ImportMemesUseCase(repository)(sources).toList()
@@ -50,13 +42,7 @@ class ImportMemesUseCaseTest {
 
     @Test
     fun `empty batch reports zero progress without importing`() = runTest {
-        val repository =
-            object : MemeRepository {
-                override fun observeMemes() = flowOf(emptyList<Meme>())
-
-                override suspend fun importMeme(source: ImportSource): ImportResult =
-                    error("Unexpected import")
-            }
+        val repository = FakeMemeRepository()
 
         val progress = ImportMemesUseCase(repository)(emptyList()).toList()
 
@@ -70,13 +56,9 @@ class ImportMemesUseCaseTest {
         val sources = listOf(ImportSource("first"), ImportSource("second"))
         val received = mutableListOf<ImportSource>()
         val repository =
-            object : MemeRepository {
-                override fun observeMemes() = flowOf(emptyList<Meme>())
-
-                override suspend fun importMeme(source: ImportSource): ImportResult {
-                    received.add(source)
-                    throw CancellationException("Import cancelled")
-                }
+            FakeMemeRepository { source ->
+                received.add(source)
+                throw CancellationException("Import cancelled")
             }
 
         try {
@@ -96,13 +78,9 @@ class ImportMemesUseCaseTest {
             val selection = original.toMutableList()
             val received = mutableListOf<ImportSource>()
             val repository =
-                object : MemeRepository {
-                    override fun observeMemes() = flowOf(emptyList<Meme>())
-
-                    override suspend fun importMeme(source: ImportSource): ImportResult {
-                        received += source
-                        return ImportResult.Failed(ImportFailure.SourceUnavailable)
-                    }
+                FakeMemeRepository { source ->
+                    received += source
+                    ImportResult.Failed(ImportFailure.SourceUnavailable)
                 }
             val batch = ImportMemesUseCase(repository)(selection)
             selection.clear()

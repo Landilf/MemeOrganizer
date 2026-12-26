@@ -1,39 +1,31 @@
 package ru.landilf.memeorganizer.presentation.importing
 
 import androidx.lifecycle.SavedStateHandle
-import java.time.Instant
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import ru.landilf.memeorganizer.domain.model.importing.ImportFailure
 import ru.landilf.memeorganizer.domain.model.importing.ImportResult
-import ru.landilf.memeorganizer.domain.model.importing.ImportSource
-import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
-import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.domain.model.meme.TagSuggestion
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingRun
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
-import ru.landilf.memeorganizer.domain.repository.MemeRepository
 import ru.landilf.memeorganizer.domain.usecase.meme.ImportMemesUseCase
 import ru.landilf.memeorganizer.domain.usecase.meme.SaveMemeDetailsUseCase
+import ru.landilf.memeorganizer.fixtures.FakeMemeRepository
+import ru.landilf.memeorganizer.fixtures.MainDispatcherRule
+import ru.landilf.memeorganizer.fixtures.imageMeme
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ImportViewModelTest {
-    private val dispatcher = StandardTestDispatcher()
-    private val meme =
-        Meme(7, "cat.png", MemeMediaType.Image, "image/png", Instant.EPOCH, "hash", "file")
+    @get:Rule val mainDispatcher = MainDispatcherRule()
+    private val meme = imageMeme(id = 7, fileName = "cat.png")
     private val attempts = mutableListOf<String>()
     private val queued = mutableListOf<List<Long>>()
     private val saved = mutableMapOf<Long, MemeDetails>()
@@ -41,13 +33,9 @@ class ImportViewModelTest {
         ImportResult.Failed(ImportFailure.SourceUnavailable)
     }
     private val repository =
-        object : MemeRepository {
-            override fun observeMemes() = flowOf(emptyList<Meme>())
-
-            override suspend fun importMeme(source: ImportSource): ImportResult {
-                attempts.add(source.identifier)
-                return importFile(source.identifier)
-            }
+        FakeMemeRepository { source ->
+            attempts.add(source.identifier)
+            importFile(source.identifier)
         }
     private val detailsRepository =
         object : MemeDetailsRepository {
@@ -110,16 +98,6 @@ class ImportViewModelTest {
             savedStateHandle = savedState,
         )
 
-    @Before
-    fun setUp() {
-        Dispatchers.setMain(dispatcher)
-    }
-
-    @After
-    fun tearDown() {
-        Dispatchers.resetMain()
-    }
-
     @Test
     fun `selection and removal preserve remaining sources`() {
         val savedState = SavedStateHandle()
@@ -135,7 +113,7 @@ class ImportViewModelTest {
 
     @Test
     fun `failed files remain available for retry`() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             val viewModel = createViewModel(SavedStateHandle())
             viewModel.setSources(listOf("one", "two"))
             viewModel.startImport()
@@ -147,7 +125,7 @@ class ImportViewModelTest {
 
     @Test
     fun mixedBatchOnlyIndexesNewMediaAndRetainsFailedDrafts() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             importFile = {
                 when (it) {
                     "new" -> ImportResult.Imported(meme)
@@ -172,7 +150,7 @@ class ImportViewModelTest {
 
     @Test
     fun interruptionQueuesCompletedFilesAndRetrySkipsThem() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             val state = SavedStateHandle()
             val vm = createViewModel(state)
             vm.setSources(listOf("a", "b", "c"))
@@ -194,7 +172,7 @@ class ImportViewModelTest {
 
     @Test
     fun repeatedStartCannotLaunchTwoImportsAndEmptySelectionDoesNothing() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             val vm = createViewModel(SavedStateHandle())
             vm.startImport()
             assertEquals(ImportUiState(), vm.state.value)
@@ -220,7 +198,7 @@ class ImportViewModelTest {
     }
 
     @Test
-    fun incomingShareWaitsForNextBatch() = runTest(dispatcher) {
+    fun incomingShareWaitsForNextBatch() = runTest(mainDispatcher.dispatcher) {
         val handle = SavedStateHandle()
         val vm = createViewModel(handle)
         importFile = { ImportResult.Imported(meme) }

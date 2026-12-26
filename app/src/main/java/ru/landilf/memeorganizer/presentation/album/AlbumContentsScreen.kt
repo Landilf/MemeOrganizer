@@ -4,21 +4,17 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -31,26 +27,33 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import ru.landilf.memeorganizer.presentation.rememberMemeSelection
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import java.io.File
 import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
+import ru.landilf.memeorganizer.presentation.common.ActionMenuItem
+import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.CancelSelectionButton
 import ru.landilf.memeorganizer.presentation.common.EmptyState
+import ru.landilf.memeorganizer.presentation.common.MediaGrid
 import ru.landilf.memeorganizer.presentation.common.MediaIndexingBadge
 import ru.landilf.memeorganizer.presentation.common.MediaThumbnail
 import ru.landilf.memeorganizer.presentation.common.SelectionAction
+import ru.landilf.memeorganizer.presentation.rememberMemeSelection
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
+import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +70,9 @@ fun AlbumContentsScreen(
     onRemoveMemes: ((Set<Long>) -> Unit)? = null,
     onProcessAll: (() -> Unit)? = null,
     onProcessSelected: ((Set<Long>) -> Unit)? = null,
-    onManageAlbum: (() -> Unit)? = null,
+    album: Album?,
+    onRenameAlbum: (Album) -> Unit,
+    onDeleteAlbum: (Album) -> Unit,
     processingEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
@@ -79,12 +84,8 @@ fun AlbumContentsScreen(
         topBar = {
             if (selected.isNotEmpty()) {
                 CenterAlignedTopAppBar(
+                    colors = appTopBarColors(),
                     title = { Text(stringResource(R.string.import_selected_count, selected.size)) },
-                    colors =
-                        TopAppBarDefaults.topAppBarColors(
-                            navigationIconContentColor = MaterialTheme.colorScheme.primary,
-                            actionIconContentColor = MaterialTheme.colorScheme.primary,
-                        ),
                     navigationIcon = { CancelSelectionButton { selected = emptySet() } },
                     actions = {
                         if (onProcessSelected != null) {
@@ -102,25 +103,15 @@ fun AlbumContentsScreen(
                 )
             } else
                 TopAppBar(
+                    colors = appTopBarColors(),
                     title = { Text(title) },
-                    colors =
-                        TopAppBarDefaults.topAppBarColors(
-                            navigationIconContentColor = MaterialTheme.colorScheme.primary,
-                            actionIconContentColor = MaterialTheme.colorScheme.primary,
-                        ),
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back_button),
-                            )
-                        }
-                    },
+                    navigationIcon = { BackButton(onBack) },
                     actions = {
-                        if (onManageAlbum != null) {
-                            IconButton(onClick = onManageAlbum) {
-                                Icon(Icons.Default.MoreVert, stringResource(R.string.albums_manage))
-                            }
+                        if (album != null) {
+                            AlbumActionsMenu(
+                                onRename = { onRenameAlbum(album) },
+                                onDelete = { onDeleteAlbum(album) },
+                            )
                         }
                         if (onProcessAll != null) {
                             IconButton(
@@ -161,17 +152,21 @@ fun AlbumContentsScreen(
         } else if (memes.isEmpty()) {
             EmptyState(
                 message = stringResource(R.string.albums_contents_empty),
+                supportingText =
+                    if (album != null) {
+                        stringResource(
+                            R.string.albums_add_hint,
+                            stringResource(R.string.navigation_home),
+                            stringResource(R.string.albums_add_memes),
+                        )
+                    } else null,
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(padding),
             )
         } else {
-            LazyVerticalGrid(
+            MediaGrid(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 state = gridState,
-                columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(memes, key = Meme::id) { meme ->
                     Box(
@@ -204,7 +199,9 @@ fun AlbumContentsScreen(
                         )
                         MediaIndexingBadge(
                             status = indexingStatuses[meme.id],
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
+                            modifier =
+                                Modifier.align(Alignment.BottomEnd)
+                                    .padding(AppSpacing.mediaGrid),
                             onClick =
                                 if (indexingStatuses[meme.id] == MediaIndexingStatus.Failed) {
                                     { onIndexingFailure(meme.id) }
@@ -221,6 +218,41 @@ fun AlbumContentsScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumActionsMenu(onRename: () -> Unit, onDelete: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(Icons.Default.MoreVert, stringResource(R.string.albums_manage))
+        }
+        AnimatedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            ActionMenuItem(
+                0,
+                2,
+                stringResource(R.string.albums_rename),
+                Icons.Default.Edit,
+                fromBelow = false,
+            ) {
+                expanded = false
+                onRename()
+            }
+            ActionMenuItem(
+                1,
+                2,
+                stringResource(R.string.albums_delete),
+                Icons.Default.Delete,
+                fromBelow = false,
+            ) {
+                expanded = false
+                onDelete()
             }
         }
     }

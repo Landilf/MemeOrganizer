@@ -8,4 +8,5 @@ object AppSpacing {
     val subsection = 12.dp
     val element = 8.dp
     val caption = 4.dp
+    val mediaGrid = 4.dp
 }

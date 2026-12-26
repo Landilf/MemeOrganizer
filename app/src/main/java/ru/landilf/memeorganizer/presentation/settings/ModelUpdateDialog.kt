@@ -20,16 +20,8 @@ fun ModelUpdateDialog(
     onDismissResult: () -> Unit,
 ) {
     if (state.resultVisible) {
-        val message =
-            when (state.notice) {
-                ModelUpdateNotice.Installed -> R.string.settings_model_update_installed
-                ModelUpdateNotice.Offline -> R.string.settings_model_update_offline
-                ModelUpdateNotice.InsufficientStorage -> R.string.settings_model_storage_error
-                ModelUpdateNotice.Incompatible -> R.string.settings_model_incompatible
-                ModelUpdateNotice.NetworkError -> R.string.model_download_network_error
-                ModelUpdateNotice.RateLimited -> R.string.settings_update_rate_limited
-                else -> R.string.settings_model_update_error
-            }
+        val retryRelease = state.available?.takeIf { state.notice.canRetry }
+        val message = state.notice.message ?: R.string.settings_model_update_error
         AlertDialog(
             onDismissRequest = onDismissResult,
             title = { Text(stringResource(R.string.settings_model_package)) },
@@ -42,7 +34,22 @@ fun ModelUpdateDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDismissResult) { Text(stringResource(R.string.ok_button)) }
+                if (retryRelease != null) {
+                    TextButton(onClick = { onAccept(retryRelease) }) {
+                        Text(stringResource(R.string.developer_model_release_retry))
+                    }
+                } else {
+                    TextButton(onClick = onDismissResult) {
+                        Text(stringResource(R.string.ok_button))
+                    }
+                }
+            },
+            dismissButton = {
+                if (retryRelease != null) {
+                    TextButton(onClick = onDismissResult) {
+                        Text(stringResource(R.string.cancel_button))
+                    }
+                }
             },
         )
         return

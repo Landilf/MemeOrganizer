@@ -1,38 +1,40 @@
 package ru.landilf.memeorganizer.presentation.search
 
-import java.time.Instant
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.*
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.*
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
-import ru.landilf.memeorganizer.domain.model.meme.Meme
-import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.domain.model.ml.IndexingProfile
 import ru.landilf.memeorganizer.domain.model.search.MemeSearchResult
 import ru.landilf.memeorganizer.domain.model.search.SearchPreparation
 import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
 import ru.landilf.memeorganizer.domain.usecase.search.PrepareMemeSearchUseCase
 import ru.landilf.memeorganizer.domain.usecase.search.SearchMemesUseCase
+import ru.landilf.memeorganizer.fixtures.MainDispatcherRule
+import ru.landilf.memeorganizer.fixtures.imageMeme
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModelTest {
-    private val dispatcher = StandardTestDispatcher()
+    @get:Rule val mainDispatcher = MainDispatcherRule()
     private val queries = mutableListOf<String>()
     private val actions = mutableListOf<JSONObject>()
     private val failures = mutableListOf<Throwable>()
-    private val meme =
-        Meme(1, "cat.png", MemeMediaType.Image, "image/png", Instant.EPOCH, "hash", "file")
+    private val meme = imageMeme(fileName = "cat.png")
 
     private fun result(id: String) = MemeSearchResult(meme, id, 2, 1, 0.8f, 0.9f, 0.7f)
 
     private var prepareModel: suspend () -> SearchPreparation = { SearchPreparation(true, 1) }
     private var respond: suspend (String) -> List<MemeSearchResult> = { listOf(result(it)) }
+    private val needsProcessing = MutableStateFlow(false)
     private val repository =
         object : MemeSearchRepository {
+            override fun observeNeedsProcessing() = needsProcessing
+
             override suspend fun prepare() = prepareModel()
 
             override suspend fun search(query: String): List<MemeSearchResult> {
@@ -60,13 +62,9 @@ class SearchViewModelTest {
             failures.add(error)
         }
 
-    @Before fun setUp() = Dispatchers.setMain(dispatcher)
-
-    @After fun tearDown() = Dispatchers.resetMain()
-
     @Test
     fun onlyLatestInputDuringPreparationIsSearched() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             val vm = create()
             vm.updateQuery("ко")
             vm.updateQuery("кот")
@@ -78,29 +76,31 @@ class SearchViewModelTest {
 
     @Test
     fun missingModelPreservesInputWithoutSearching() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             prepareModel = { SearchPreparation(false, 0) }
             val vm = create()
             vm.updateQuery("кот")
             advanceUntilIdle()
             assertEquals(SearchUiState(query = "кот", preparing = false), vm.state.value)
+            assertEquals(R.string.search_model_not_installed, vm.state.value.preparationMessage)
             assertTrue(queries.isEmpty())
         }
 
     @Test
     fun preparationFailureIsVisible() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             prepareModel = { error("Unavailable") }
             val vm = create()
             advanceUntilIdle()
             assertTrue(vm.state.value.error)
+            assertEquals(R.string.search_error, vm.state.value.preparationMessage)
             assertFalse(vm.state.value.preparing)
             assertEquals(1, failures.size)
         }
 
     @Test
     fun typingRestartsDebounce() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             val vm = create()
             runCurrent()
             vm.updateQuery("ко")
@@ -116,7 +116,7 @@ class SearchViewModelTest {
 
     @Test
     fun whitespaceCancelsPendingQuery() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             val vm = create()
             runCurrent()
             vm.updateQuery("кот")
@@ -128,7 +128,7 @@ class SearchViewModelTest {
 
     @Test
     fun replacingRunningQueryCancelsWorkWithoutReportingError() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             var cancelled = false
             respond = {
                 if (it == "old")
@@ -151,7 +151,7 @@ class SearchViewModelTest {
 
     @Test
     fun lateResponseCannotReplaceNewerResults() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             val gate = CompletableDeferred<Unit>()
             respond = {
                 if (it == "old") withContext(NonCancellable) { gate.await() }
@@ -169,7 +169,7 @@ class SearchViewModelTest {
 
     @Test
     fun sameQueryCanBeRetriedAfterFailure() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             respond = { error("Failed") }
             val vm = create()
             vm.updateQuery("кот")
@@ -185,8 +185,50 @@ class SearchViewModelTest {
         }
 
     @Test
+    fun processingHintTracksUnfinishedFilesOnlyForEmptyResults() =
+        runTest(mainDispatcher.dispatcher) {
+            respond = { if (it == "нет") emptyList() else listOf(result(it)) }
+            needsProcessing.value = true
+            val vm = create()
+            vm.updateQuery("нет")
+            runCurrent()
+            assertFalse(vm.state.value.showProcessingHint)
+            advanceUntilIdle()
+            assertTrue(vm.state.value.showProcessingHint)
+
+            needsProcessing.value = false
+            runCurrent()
+            assertFalse(vm.state.value.showProcessingHint)
+            needsProcessing.value = true
+            runCurrent()
+            assertTrue(vm.state.value.showProcessingHint)
+
+            vm.updateQuery("кот")
+            assertFalse(vm.state.value.showProcessingHint)
+            advanceUntilIdle()
+            assertFalse(vm.state.value.showProcessingHint)
+            assertEquals(0, needsProcessing.subscriptionCount.value)
+        }
+
+    @Test
+    fun errorsAndBlankQueriesNeverSuggestProcessing() =
+        runTest(mainDispatcher.dispatcher) {
+            respond = { error("Failed") }
+            needsProcessing.value = true
+            val vm = create()
+            vm.updateQuery("кот")
+            advanceUntilIdle()
+            assertTrue(vm.state.value.error)
+            assertFalse(vm.state.value.showProcessingHint)
+            vm.updateQuery(" ")
+            advanceUntilIdle()
+            assertFalse(vm.state.value.showProcessingHint)
+            assertEquals(0, needsProcessing.subscriptionCount.value)
+        }
+
+    @Test
     fun emptyResultsAreNotAnErrorOrAnAbandonedImpression() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             respond = { emptyList() }
             val vm = create()
             vm.updateQuery("xyz")
@@ -200,7 +242,7 @@ class SearchViewModelTest {
 
     @Test
     fun abandoningTwiceRecordsOneEventWithoutFileData() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             val vm = create()
             vm.updateQuery("cat")
             advanceUntilIdle()
@@ -214,7 +256,7 @@ class SearchViewModelTest {
 
     @Test
     fun openingResultSuppressesAbandonAndReformulate() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             val vm = create()
             vm.updateQuery("cat")
             advanceUntilIdle()
@@ -230,7 +272,7 @@ class SearchViewModelTest {
 
     @Test
     fun editingClearsOldResultsAndRecordsOneReformulation() =
-        runTest(dispatcher) {
+        runTest(mainDispatcher.dispatcher) {
             val vm = create()
             vm.updateQuery("cat")
             advanceUntilIdle()

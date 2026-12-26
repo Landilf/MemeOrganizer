@@ -4,7 +4,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.map
 import ru.landilf.memeorganizer.data.storage.dao.AlbumDao
 import ru.landilf.memeorganizer.data.storage.entities.album.AlbumEntity
-import ru.landilf.memeorganizer.data.storage.entities.album.AlbumMemeEntity
 import ru.landilf.memeorganizer.data.storage.mappers.album.AlbumStorageMapper
 import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
 import ru.landilf.memeorganizer.domain.model.album.AlbumNameRules
@@ -24,14 +23,15 @@ constructor(
             }
         }
 
-    override suspend fun create(name: String): Boolean =
-        albumDao.insert(
+    override suspend fun create(name: String, memeIds: Set<Long>): Boolean =
+        albumDao.insertWithMemes(
             AlbumEntity(
                 name = name,
                 normalizedName = AlbumNameRules.normalize(name),
                 createdAtMillis = System.currentTimeMillis(),
-            )
-        ) != -1L
+            ),
+            memeIds,
+        )
 
     override fun observeMemes(albumId: Long) =
         albumDao.observeMemes(albumId).map { memes -> memes.map(memeMapper::toDomain) }
@@ -48,8 +48,7 @@ constructor(
     }
 
     override suspend fun addMemes(albumId: Long, memeIds: Set<Long>) {
-        if (memeIds.isEmpty()) return
-        albumDao.insertMemeLinks(memeIds.map { memeId -> AlbumMemeEntity(albumId, memeId) })
+        albumDao.addMemes(albumId, memeIds)
     }
 
     override suspend fun removeMemes(albumId: Long, memeIds: Set<Long>) {

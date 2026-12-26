@@ -60,16 +60,19 @@ internal class LibraryAlbums(
                 }
             }
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), AlbumMemesState())
+    private val _creatingAlbum = MutableStateFlow(false)
+    val creatingAlbum = _creatingAlbum.asStateFlow()
     private val _albumCreationError = MutableStateFlow<AlbumNameError?>(null)
     val albumCreationError = _albumCreationError.asStateFlow()
     private val _albumRenameError = MutableStateFlow<AlbumNameError?>(null)
     val albumRenameError = _albumRenameError.asStateFlow()
 
-    fun createAlbum(name: String, onCreated: () -> Unit) {
+    fun createAlbum(name: String, memeIds: Set<Long>, onCreated: () -> Unit) {
+        if (!_creatingAlbum.compareAndSet(false, true)) return
         _albumCreationError.value = null
         scope.launch {
             try {
-                if (createNewAlbum(name)) onCreated()
+                if (createNewAlbum(name, memeIds)) onCreated()
                 else _albumCreationError.value = AlbumNameError.Duplicate
             } catch (e: IllegalArgumentException) {
                 _albumCreationError.value = AlbumNameError.EmptyName
@@ -78,6 +81,8 @@ internal class LibraryAlbums(
             } catch (error: Exception) {
                 AppLogger.app { "album.create.failed type=${error.javaClass.simpleName}" }
                 _albumCreationError.value = AlbumNameError.Failed
+            } finally {
+                _creatingAlbum.value = false
             }
         }
     }

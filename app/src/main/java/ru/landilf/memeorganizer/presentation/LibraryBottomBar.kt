@@ -31,7 +31,6 @@ internal fun LibraryBottomBar(
     onRename: (Album) -> Unit,
     onDeleteAlbum: (Album) -> Unit,
     hasSelection: Boolean,
-    hasAlbums: Boolean,
     onSelectAll: () -> Unit,
     onAddToAlbum: () -> Unit,
     onDeleteSelection: () -> Unit,
@@ -60,7 +59,6 @@ internal fun LibraryBottomBar(
                 stringResource(R.string.albums_add_memes),
                 Icons.Default.Collections,
                 onClick = onAddToAlbum,
-                enabled = hasAlbums,
             )
             SelectionAction(
                 stringResource(R.string.import_delete),

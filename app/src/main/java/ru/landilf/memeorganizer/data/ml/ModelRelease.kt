@@ -88,12 +88,32 @@ internal fun compareVersions(left: String, right: String): Int {
         ?: 0
 }
 
-internal fun modelDownloadRetryDelay(retries: Int): Long? =
-    when (retries) {
-        0 -> 15_000L
-        1 -> 30_000L
-        else -> null
+private val retryDelaysMs = listOf(3_000L, 7_000L, 15_000L)
+
+internal class ModelDownloadRetries(initialBytes: Long) {
+    private var furthestBytes = initialBytes
+    var attempt = 0
+        private set
+
+    fun nextDelayMs(savedBytes: Long): Long? {
+        // A server ignoring Range may send the same prefix on every reconnect.
+        if (savedBytes > furthestBytes) {
+            furthestBytes = savedBytes
+            attempt = 0
+        }
+        val delayMs = retryDelaysMs.getOrNull(attempt) ?: return null
+        attempt++
+        return delayMs
     }
+}
+
+data class ModelDownloadRetry(val attempt: Int, val retryAtElapsedMs: Long) {
+    val totalAttempts: Int
+        get() = retryDelaysMs.size
+
+    fun secondsRemaining(nowElapsedMs: Long): Int =
+        (((retryAtElapsedMs - nowElapsedMs).coerceAtLeast(0L) + 999L) / 1000L).toInt()
+}
 
 internal fun canSkipModelCheck(
     manual: Boolean,

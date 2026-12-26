@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -18,10 +19,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import ru.landilf.memeorganizer.presentation.common.AppSwitch
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
-import ru.landilf.memeorganizer.presentation.theme.RadioOutline
 
 @Composable
 fun SettingsButtonLabel(text: String) {
@@ -39,13 +44,69 @@ fun SettingsSubsectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SettingsDescription(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier = modifier, style = MaterialTheme.typography.bodyMedium)
+fun SettingsDescription(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+) {
+    Text(text, modifier = modifier, style = MaterialTheme.typography.bodyMedium, color = color)
 }
 
 @Composable
 fun SettingsCaption(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier = modifier, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+internal fun SettingsSectionDivider() {
+    HorizontalDivider(Modifier.padding(vertical = AppSpacing.section))
+}
+
+@Composable
+internal fun SettingsSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.element),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f).clearAndSetSemantics {},
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        AppSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = label },
+        )
+    }
+}
+
+@Composable
+internal fun SettingsInfoRow(
+    title: String,
+    value: String,
+    caption: String? = null,
+    action: @Composable () -> Unit = {},
+) {
+    HorizontalDivider(Modifier.padding(vertical = AppSpacing.element))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.element),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            SettingsSubsectionTitle(title)
+            SettingsDescription(value)
+        }
+        action()
+    }
+    if (caption != null) SettingsCaption(caption, Modifier.padding(top = AppSpacing.caption))
 }
 
 @Composable
@@ -88,7 +149,10 @@ fun <T> SettingsRadioGroup(
                         selected = selected == option,
                         onClick = null,
                         enabled = enabled,
-                        colors = RadioButtonDefaults.colors(unselectedColor = RadioOutline),
+                        colors =
+                            RadioButtonDefaults.colors(
+                                unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
                     )
                 }
                 Text(

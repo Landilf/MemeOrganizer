@@ -6,6 +6,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ru.landilf.memeorganizer.core.logging.AppLogger
@@ -41,7 +42,7 @@ constructor(
     private val lightLog: LightLogStore,
     indexingEventLogger: IndexingEventLogger,
     private val queryCache: QueryEmbeddingCache,
-    database: AppDatabase,
+    private val database: AppDatabase,
 ) : MemeSearchRepository {
     internal val corpusCache = SearchCorpusCache(database)
     private val diagnostics = SearchDiagnostics(memeDao, lightLog)
@@ -106,6 +107,9 @@ constructor(
                 profile = profile,
             )
         }
+
+    override fun observeNeedsProcessing() =
+        database.mediaIndexingDao().observeNeedsProcessing().distinctUntilChanged()
 
     override suspend fun search(query: String): List<MemeSearchResult> =
         installer.withModelFiles {

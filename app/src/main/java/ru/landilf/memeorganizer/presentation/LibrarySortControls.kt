@@ -31,6 +31,7 @@ import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
 import ru.landilf.memeorganizer.presentation.common.DROPDOWN_MENU_ANIMATION_DURATION_MILLIS
+import ru.landilf.memeorganizer.presentation.common.MenuItemPadding
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 @Composable
@@ -96,7 +97,7 @@ internal fun SortMenuOption(
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.element),
             ) {
                 if (!iconOnRight) directionIcon()
                 Text(
@@ -115,7 +116,7 @@ internal fun SortMenuOption(
         onClick = {
             if (sort == selected) onDirectionSelected(direction.next()) else onSortSelected(sort)
         },
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding = MenuItemPadding,
     )
 }
 

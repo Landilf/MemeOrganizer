@@ -12,12 +12,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.presentation.common.EmptyState
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 internal enum class SystemAlbum(@param:StringRes val title: Int) {
     RecentlyAdded(R.string.albums_recently_added),
@@ -56,9 +56,9 @@ internal fun LibraryAlbumsGrid(
         columns = GridCells.Fixed(2),
         state = albumsGridState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(AppSpacing.subsection),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.subsection),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.subsection),
     ) {
         items(visibleSystemAlbums, key = { "system_${it.name}" }) { album ->
             val cover =

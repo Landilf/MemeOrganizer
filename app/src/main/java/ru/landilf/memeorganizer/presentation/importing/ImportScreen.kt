@@ -4,13 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -38,14 +35,17 @@ import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.CancelSelectionButton
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.FullMedia
+import ru.landilf.memeorganizer.presentation.common.MediaGrid
 import ru.landilf.memeorganizer.presentation.common.MediaThumbnail
 import ru.landilf.memeorganizer.presentation.common.SelectionAction
 import ru.landilf.memeorganizer.presentation.common.observeViewerInteractions
 import ru.landilf.memeorganizer.presentation.library.MemeDetailsEditorDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
+import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -176,6 +176,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                 }
                 if (viewerControlsVisible) {
                     TopAppBar(
+                        colors = appTopBarColors(),
                         modifier = Modifier.align(Alignment.TopCenter),
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         title = {},
@@ -189,14 +190,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                                 Modifier.padding(end = 20.dp),
                             )
                         },
-                        navigationIcon = {
-                            IconButton(onClick = { fullScreenSource = null }) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
-                                    stringResource(R.string.back_button),
-                                )
-                            }
-                        },
+                        navigationIcon = { BackButton { fullScreenSource = null } },
                     )
                     BottomAppBar(
                         modifier = Modifier.align(Alignment.BottomCenter),
@@ -230,6 +224,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = appTopBarColors(),
                 title = {},
                 navigationIcon = {
                     if (state.selected.isNotEmpty() && !state.importing) {
@@ -286,12 +281,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                     modifier = Modifier.padding(AppSpacing.subsection),
                 )
             }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            MediaGrid {
                 items(state.sources, key = { it }) { source ->
                     val uri = remember(source) { source.toUri() }
                     val mime by

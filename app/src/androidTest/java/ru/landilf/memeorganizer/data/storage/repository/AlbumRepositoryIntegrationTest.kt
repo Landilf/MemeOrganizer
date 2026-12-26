@@ -1,8 +1,5 @@
 package ru.landilf.memeorganizer.data.storage.repository
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -12,9 +9,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
-import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.mappers.album.AlbumStorageMapper
 import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
+import ru.landilf.memeorganizer.fixtures.imageEntity
+import ru.landilf.memeorganizer.fixtures.testDatabase
 
 @RunWith(AndroidJUnit4::class)
 class AlbumRepositoryIntegrationTest {
@@ -23,12 +21,7 @@ class AlbumRepositoryIntegrationTest {
 
     @Before
     fun setUp() {
-        db =
-            Room.inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext<Context>(),
-                    AppDatabase::class.java,
-                )
-                .build()
+        db = testDatabase()
         repository = AlbumRepositoryImpl(db.albumDao(), AlbumStorageMapper(), MemeStorageMapper())
     }
 
@@ -37,15 +30,38 @@ class AlbumRepositoryIntegrationTest {
     private suspend fun meme(name: String, added: Long): Long =
         db.memeDao()
             .insert(
-                MemeEntity(
+                imageEntity(
                     fileName = "$name.png",
-                    mediaType = "Image",
-                    mimeType = "image/png",
                     addedAtMillis = added,
                     contentHash = name,
                     storedFileName = name,
                 )
             )
+
+    @Test
+    fun creationLinksSelectionAndDuplicateDoesNotChangeExistingAlbum() = runBlocking {
+        val first = meme("first", 10)
+        val second = meme("second", 20)
+        val other = meme("other", 30)
+        assertTrue(repository.create("Коты", setOf(first, second)))
+        assertFalse(repository.create(" коты ", setOf(other)))
+        val album = repository.observeAlbums().first().single()
+        assertEquals(second, album.coverMemeId)
+        assertEquals(listOf(second, first), repository.observeMemes(album.id).first().map { it.id })
+    }
+
+    @Test
+    fun missingMemeRollsBackAlbumAndAllLinks() = runBlocking {
+        val existing = meme("first", 1)
+        try {
+            repository.create("Коты", setOf(existing, existing + 1))
+            fail("Expected a foreign key violation")
+        } catch (_: android.database.sqlite.SQLiteConstraintException) {
+            assertTrue(db.albumDao().getAll().isEmpty())
+            assertTrue(db.albumDao().getAllMemeLinks().isEmpty())
+            assertNotNull(db.memeDao().getById(existing))
+        }
+    }
 
     @Test
     fun duplicateNamesAreRejectedAfterNormalization() = runBlocking {

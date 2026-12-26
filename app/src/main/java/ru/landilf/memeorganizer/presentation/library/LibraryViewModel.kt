@@ -95,10 +95,12 @@ constructor(
         )
     val albums = albumManager.albums
     val albumMemes = albumManager.albumMemes
+    val creatingAlbum = albumManager.creatingAlbum
     val albumCreationError = albumManager.albumCreationError
     val albumRenameError = albumManager.albumRenameError
 
-    fun createAlbum(name: String, onCreated: () -> Unit) = albumManager.createAlbum(name, onCreated)
+    fun createAlbum(name: String, memeIds: Set<Long> = emptySet(), onCreated: () -> Unit) =
+        albumManager.createAlbum(name, memeIds, onCreated)
 
     fun clearAlbumCreationError() = albumManager.clearAlbumCreationError()
 

@@ -2,8 +2,10 @@ package ru.landilf.memeorganizer.presentation.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -15,7 +17,6 @@ private val FrameGray = Color(0xFFC1C1C1)
 private val LightBlue = Color(0xFF9FC5EC)
 private val BlueContainer = Color(0xFFDCEAF8)
 private val DeepBlue = Color(0xFF10265B)
-val RadioOutline = Color(0xFFCACACA)
 
 private val LightColors =
     lightColorScheme(
@@ -85,7 +86,7 @@ private val DarkColors =
         surface = Color(0xFF121212),
         onSurface = Color.White,
         surfaceVariant = Color(0xFF404145),
-        onSurfaceVariant = RadioOutline,
+        onSurfaceVariant = Color(0xFFCACACA),
         surfaceTint = LightBlue,
         inverseSurface = Color(0xFFE8E8E8),
         inverseOnSurface = Color(0xFF202124),
@@ -131,3 +132,11 @@ fun MemeOrganizerTheme(
         content = content,
     )
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun appTopBarColors() =
+    TopAppBarDefaults.topAppBarColors(
+        navigationIconContentColor = MaterialTheme.colorScheme.primary,
+        actionIconContentColor = MaterialTheme.colorScheme.primary,
+    )

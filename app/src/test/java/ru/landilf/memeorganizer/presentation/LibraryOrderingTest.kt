@@ -67,6 +67,21 @@ class LibraryOrderingTest {
     }
 
     @Test
+    fun favoritesFollowReversedMediaOrderWithoutChangingTheSource() {
+        val mixed =
+            listOf(
+                item(1, 60).copy(mediaType = MemeMediaType.Video, isFavorite = true),
+                item(2, 20).copy(isFavorite = true),
+                item(3, 50).copy(mediaType = MemeMediaType.Gif),
+                item(4, 40).copy(isFavorite = true),
+            )
+        val ordered = OrderedLibrary(mixed, LibrarySort.MediaType, SortDirection.Ascending)
+        assertEquals(listOf(1L, 3L, 2L, 4L), ordered.all.ids())
+        assertEquals(listOf(1L, 2L, 4L), ordered.favorites.ids())
+        assertEquals(listOf(1L, 2L, 3L, 4L), mixed.ids())
+    }
+
+    @Test
     fun recentlyAddedIncludesBoundaryAndIgnoresLastUse() {
         assertEquals(listOf(2L, 3L), library.recentlyAdded(20).ids())
     }

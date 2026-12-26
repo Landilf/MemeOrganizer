@@ -3,7 +3,6 @@ package ru.landilf.memeorganizer.data.storage.repository
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -22,15 +21,16 @@ import ru.landilf.memeorganizer.data.storage.IndexingInProgress
 import ru.landilf.memeorganizer.data.storage.clearSearchData
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
-import ru.landilf.memeorganizer.data.storage.entities.search.TextEmbeddingEntity
-import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingRunEntity
+import ru.landilf.memeorganizer.data.storage.entities.search.TextEmbeddingEntity
 import ru.landilf.memeorganizer.data.thumbnail.ThumbnailCache
 import ru.landilf.memeorganizer.di.recoverDeletions
 import ru.landilf.memeorganizer.di.repairIndexingRuns
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
+import ru.landilf.memeorganizer.fixtures.imageEntity
+import ru.landilf.memeorganizer.fixtures.testDatabase
 
 @RunWith(AndroidJUnit4::class)
 class MemeDetailsRepositoryIntegrationTest {
@@ -47,7 +47,7 @@ class MemeDetailsRepositoryIntegrationTest {
             object : ContextWrapper(app) {
                 override fun getFilesDir() = root
             }
-        db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
+        db = testDatabase(app)
         val thumbnails =
             object : MemeThumbnailRepository {
                 override suspend fun scheduleMissing() = Unit
@@ -157,11 +157,8 @@ class MemeDetailsRepositoryIntegrationTest {
         File(root, "memes/$name").writeText(name)
         return db.memeDao()
             .insert(
-                MemeEntity(
+                imageEntity(
                     fileName = "$name.png",
-                    mediaType = "Image",
-                    mimeType = "image/png",
-                    addedAtMillis = 1,
                     contentHash = name,
                     storedFileName = name,
                 )

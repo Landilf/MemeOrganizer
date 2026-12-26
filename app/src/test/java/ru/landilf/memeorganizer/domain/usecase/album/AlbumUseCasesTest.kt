@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Test
 import ru.landilf.memeorganizer.domain.model.album.Album
@@ -11,6 +12,32 @@ import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.repository.AlbumRepository
 
 class AlbumUseCasesTest {
+    @Test
+    fun `create trims the name and forwards the selected memes together`() = runTest {
+        val repository = FakeAlbumRepository()
+        val ids = setOf(3L, 8L)
+        CreateAlbumUseCase(repository)("  Реакции  ", ids)
+        assertEquals("Реакции" to ids, repository.created)
+    }
+
+    @Test
+    fun `create without selection still creates an empty album`() = runTest {
+        val repository = FakeAlbumRepository()
+        CreateAlbumUseCase(repository)("Коты")
+        assertEquals("Коты" to emptySet<Long>(), repository.created)
+    }
+
+    @Test
+    fun `blank album name leaves the selection unsaved`() = runTest {
+        val repository = FakeAlbumRepository()
+        try {
+            CreateAlbumUseCase(repository)("  ", setOf(3L))
+            fail("Expected blank album name to be rejected")
+        } catch (_: IllegalArgumentException) {
+            assertNull(repository.created)
+        }
+    }
+
     @Test
     fun `rename trims a valid album name`() = runTest {
         val repository = FakeAlbumRepository()
@@ -50,6 +77,7 @@ class AlbumUseCasesTest {
     }
 
     private class FakeAlbumRepository : AlbumRepository {
+        var created: Pair<String, Set<Long>>? = null
         var renamed: Pair<Long, String>? = null
         var removed: Pair<Long, Set<Long>>? = null
         var deletedAlbumId: Long? = null
@@ -58,7 +86,10 @@ class AlbumUseCasesTest {
 
         override fun observeMemes(albumId: Long): Flow<List<Meme>> = emptyFlow()
 
-        override suspend fun create(name: String): Boolean = true
+        override suspend fun create(name: String, memeIds: Set<Long>): Boolean {
+            created = name to memeIds
+            return true
+        }
 
         override suspend fun rename(albumId: Long, name: String): Boolean {
             renamed = albumId to name

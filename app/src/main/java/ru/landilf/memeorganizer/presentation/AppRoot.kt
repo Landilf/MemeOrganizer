@@ -267,9 +267,7 @@ fun AppRoot(
                         val libraryViewModel: LibraryViewModel = hiltViewModel()
                         LibraryActionErrors(libraryViewModel)
                         val loadedMemes by libraryViewModel.memes.collectAsStateWithLifecycle()
-                        val loadedAlbums by libraryViewModel.albums.collectAsStateWithLifecycle()
                         val memes = loadedMemes.orEmpty()
-                        val albums = loadedAlbums.orEmpty()
                         val memeId = entry.arguments?.getString("memeId")?.toLongOrNull()
                         val searchId = entry.arguments?.getString("searchId")
                         val rank = entry.arguments?.getInt("rank") ?: -1
@@ -291,7 +289,6 @@ fun AppRoot(
                         if (memeId != null)
                             LibraryViewer(
                                 memes = if (searchId != null) candidateMemes.orEmpty() else memes,
-                                albums = albums,
                                 initialId = memeId,
                                 viewModel = libraryViewModel,
                                 onBack = { backFrom(entry) },

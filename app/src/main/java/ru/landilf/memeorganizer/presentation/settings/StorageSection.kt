@@ -51,7 +51,7 @@ internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = 
     Row(verticalAlignment = Alignment.CenterVertically) {
         SettingsSectionTitle(stringResource(R.string.settings_storage), Modifier.weight(1f))
         TextButton(onClick = { viewModel.refresh() }, enabled = !state.busy) {
-            Text(stringResource(R.string.storage_refresh))
+            SettingsButtonLabel(stringResource(R.string.storage_refresh))
         }
     }
     if (state.busy) AppLinearProgressIndicator(Modifier.fillMaxWidth())
@@ -71,21 +71,23 @@ internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = 
     SettingsCaption(stringResource(R.string.storage_scope), Modifier.padding(top = AppSpacing.element))
     for (group in StorageGroup.entries) {
         val bytes = report.bytes.getValue(group)
-        HorizontalDivider(Modifier.padding(vertical = AppSpacing.element))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = AppSpacing.element)) {
-                SettingsSubsectionTitle(stringResource(group.label))
-                SettingsDescription(size(bytes))
-            }
+        SettingsInfoRow(
+            title = stringResource(group.label),
+            value = size(bytes),
+            caption =
+                if (group == StorageGroup.Database) stringResource(R.string.storage_db_note)
+                else null,
+        ) {
             if (group.warning != null) {
                 TextButton(onClick = { pending = group }, enabled = !state.busy && bytes > 0) {
-                    Text(stringResource(R.string.storage_clear))
+                    SettingsButtonLabel(stringResource(R.string.storage_clear))
                 }
             } else if (group == StorageGroup.Models) {
-                TextButton(onClick = onModels) { Text(stringResource(R.string.settings_tab_updates)) }
+                TextButton(onClick = onModels) {
+                    SettingsButtonLabel(stringResource(R.string.settings_tab_updates))
+                }
             }
         }
-        if (group == StorageGroup.Database) SettingsCaption(stringResource(R.string.storage_db_note))
     }
     pending?.let { group ->
         ConfirmationDialog(

@@ -4,13 +4,13 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
-import java.security.MessageDigest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ru.landilf.memeorganizer.fixtures.sha256Hex
 
 @RunWith(AndroidJUnit4::class)
 class TextModelPackageTest {
@@ -40,10 +40,7 @@ class TextModelPackageTest {
         File(directory, "preset_manifest.json").writeText(modelTestManifest(hash, modelPath))
     }
 
-    private fun sha256(): String =
-        MessageDigest.getInstance("SHA-256").digest("model".toByteArray()).joinToString("") {
-            "%02x".format(it)
-        }
+    private fun sha256(): String = "model".toByteArray().sha256Hex()
 
     @Test
     fun readsValidManifest() {

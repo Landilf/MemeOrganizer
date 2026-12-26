@@ -23,7 +23,6 @@ import ru.landilf.memeorganizer.data.ml.AsrSmokeTestRunner
 import ru.landilf.memeorganizer.data.ml.FusionSmokeTestResult
 import ru.landilf.memeorganizer.data.ml.FusionSmokeTestRunner
 import ru.landilf.memeorganizer.data.ml.GitHubModelUpdater
-import ru.landilf.memeorganizer.data.ml.InsufficientModelStorageException
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.ml.ModelDownloadProgress
 import ru.landilf.memeorganizer.data.ml.ModelRelease
@@ -63,19 +62,6 @@ enum class DebugExportStatus {
     SimulatedIndexingFailureError,
 }
 
-enum class DeveloperModelReleaseNotice {
-    None,
-    Installed,
-    Offline,
-    RateLimited,
-    InsufficientStorage,
-    Incompatible,
-    CompatibilityUnknown,
-    NetworkError,
-    HttpError,
-    Error,
-}
-
 data class DeveloperModelReleaseUiState(
     val visible: Boolean = false,
     val loading: Boolean = false,
@@ -83,10 +69,11 @@ data class DeveloperModelReleaseUiState(
     val releases: List<ModelRelease> = emptyList(),
     val installedTag: String? = null,
     val selectedRelease: ModelRelease? = null,
+    val retryRelease: ModelRelease? = null,
     val progress: ModelDownloadProgress? = null,
     val httpStatus: Int? = null,
     val errorDetails: String? = null,
-    val notice: DeveloperModelReleaseNotice = DeveloperModelReleaseNotice.None,
+    val notice: ModelUpdateNotice = ModelUpdateNotice.None,
 )
 
 @HiltViewModel
@@ -328,21 +315,14 @@ constructor(
                     _modelReleaseState.value =
                         DeveloperModelReleaseUiState(
                             visible = true,
-                            notice = DeveloperModelReleaseNotice.Offline,
+                            notice = ModelUpdateNotice.Offline,
                         )
                 } catch (error: Exception) {
                     AppLogger.mlError(error) { "developer.model_releases.load.failed" }
                     _modelReleaseState.value =
                         DeveloperModelReleaseUiState(
                             visible = true,
-                            notice =
-                                if (
-                                    error is
-                                        ru.landilf.memeorganizer.data.update.GitHubHttpException &&
-                                        error.rateLimited
-                                ) {
-                                    DeveloperModelReleaseNotice.RateLimited
-                                } else DeveloperModelReleaseNotice.Error,
+                            notice = error.modelCheckNotice(),
                         )
                 }
             }
@@ -354,7 +334,7 @@ constructor(
             it.copy(
                 loading = true,
                 checkingCompatibility = true,
-                notice = DeveloperModelReleaseNotice.None,
+                notice = ModelUpdateNotice.None,
                 errorDetails = null,
             )
         }
@@ -376,7 +356,7 @@ constructor(
                         it.copy(
                             loading = false,
                             checkingCompatibility = false,
-                            notice = DeveloperModelReleaseNotice.Offline,
+                            notice = ModelUpdateNotice.Offline,
                         )
                     }
                 } catch (_: ru.landilf.memeorganizer.data.ml.IncompatibleModelException) {
@@ -384,7 +364,7 @@ constructor(
                         it.copy(
                             loading = false,
                             checkingCompatibility = false,
-                            notice = DeveloperModelReleaseNotice.Incompatible,
+                            notice = ModelUpdateNotice.Incompatible,
                         )
                     }
                 } catch (_: ru.landilf.memeorganizer.data.ml.MissingModelCompatibilityException) {
@@ -392,7 +372,7 @@ constructor(
                         it.copy(
                             loading = false,
                             checkingCompatibility = false,
-                            notice = DeveloperModelReleaseNotice.CompatibilityUnknown,
+                            notice = ModelUpdateNotice.CompatibilityUnknown,
                         )
                     }
                 } catch (error: Exception) {
@@ -401,14 +381,7 @@ constructor(
                         it.copy(
                             loading = false,
                             checkingCompatibility = false,
-                            notice =
-                                if (
-                                    error is
-                                        ru.landilf.memeorganizer.data.update.GitHubHttpException &&
-                                        error.rateLimited
-                                ) {
-                                    DeveloperModelReleaseNotice.RateLimited
-                                } else DeveloperModelReleaseNotice.Error,
+                            notice = error.modelCheckNotice(),
                         )
                     }
                 }
@@ -428,98 +401,53 @@ constructor(
                 loading = false,
                 checkingCompatibility = false,
                 selectedRelease = null,
+                retryRelease = null,
                 releases = emptyList(),
-                notice = DeveloperModelReleaseNotice.None,
+                notice = ModelUpdateNotice.None,
                 errorDetails = null,
             )
         }
     }
 
     fun installSelectedModelRelease() {
-        val release = _modelReleaseState.value.selectedRelease ?: return
+        val state = _modelReleaseState.value
+        val release = state.selectedRelease ?: state.retryRelease ?: return
         if (_modelReleaseState.value.progress != null) return
         _modelReleaseState.update {
             it.copy(
                 selectedRelease = null,
+                retryRelease = null,
                 progress = ModelDownloadProgress.Downloading(0, release.archiveSizeBytes),
                 errorDetails = null,
-                notice = DeveloperModelReleaseNotice.None,
+                notice = ModelUpdateNotice.None,
             )
         }
         modelInstallJob =
             viewModelScope.launch {
-                try {
-                    modelUpdater.downloadAndInstall(release) { progress ->
-                        _modelReleaseState.update { it.copy(progress = progress) }
-                    }
+                val result =
                     try {
-                        mediaIndexingRepository.resumePending()
+                        modelUpdater.installModel(
+                            release,
+                            mediaIndexingRepository,
+                            InstallSource.Developer,
+                        ) { progress ->
+                            _modelReleaseState.update { it.copy(progress = progress) }
+                        }
                     } catch (error: CancellationException) {
+                        _modelReleaseState.value = DeveloperModelReleaseUiState()
                         throw error
-                    } catch (error: Exception) {
-                        AppLogger.mlError(error) {
-                            "developer.model_releases.install.resume_indexing.failed"
-                        }
                     }
-                    _modelReleaseState.value =
-                        DeveloperModelReleaseUiState(
-                            installedTag = release.tag,
-                            notice = DeveloperModelReleaseNotice.Installed,
-                        )
-                } catch (error: CancellationException) {
-                    _modelReleaseState.value = DeveloperModelReleaseUiState()
-                    throw error
-                } catch (error: ModelUpdateOfflineException) {
-                    _modelReleaseState.update {
+                _modelReleaseState.update {
+                    if (result.notice == ModelUpdateNotice.Installed) {
+                        DeveloperModelReleaseUiState(installedTag = release.tag, notice = result.notice)
+                    } else {
                         it.copy(
                             visible = true,
                             progress = null,
-                            notice = DeveloperModelReleaseNotice.Offline,
-                            errorDetails = error.stackTraceToString(),
-                        )
-                    }
-                } catch (error: InsufficientModelStorageException) {
-                    AppLogger.mlError(error) {
-                        "developer.model_releases.install.storage_insufficient"
-                    }
-                    _modelReleaseState.update {
-                        it.copy(
-                            visible = true,
-                            progress = null,
-                            notice = DeveloperModelReleaseNotice.InsufficientStorage,
-                            errorDetails = error.stackTraceToString(),
-                        )
-                    }
-                } catch (error: ru.landilf.memeorganizer.data.ml.IncompatibleModelException) {
-                    AppLogger.mlError(error) { "developer.model_releases.install.incompatible" }
-                    _modelReleaseState.update {
-                        it.copy(
-                            visible = true,
-                            progress = null,
-                            notice = DeveloperModelReleaseNotice.Incompatible,
-                            errorDetails = error.stackTraceToString(),
-                        )
-                    }
-                } catch (error: Exception) {
-                    AppLogger.mlError(error) { "developer.model_releases.install.failed" }
-                    val notice =
-                        when (error) {
-                            is ru.landilf.memeorganizer.data.ml.ModelDownloadNetworkException ->
-                                DeveloperModelReleaseNotice.NetworkError
-                            is ru.landilf.memeorganizer.data.update.GitHubHttpException ->
-                                if (error.rateLimited) DeveloperModelReleaseNotice.RateLimited
-                                else DeveloperModelReleaseNotice.HttpError
-                            else -> DeveloperModelReleaseNotice.Error
-                        }
-                    _modelReleaseState.update {
-                        it.copy(
-                            visible = true,
-                            progress = null,
-                            notice = notice,
-                            httpStatus =
-                                (error as? ru.landilf.memeorganizer.data.update.GitHubHttpException)
-                                    ?.statusCode,
-                            errorDetails = error.stackTraceToString(),
+                            retryRelease = release.takeIf { result.notice.canRetry },
+                            notice = result.notice,
+                            httpStatus = result.httpStatus,
+                            errorDetails = result.errorDetails,
                         )
                     }
                 }

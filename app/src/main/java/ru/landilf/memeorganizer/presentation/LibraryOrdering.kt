@@ -5,6 +5,15 @@ import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 
+internal class OrderedLibrary(
+    memes: List<Meme>,
+    val sort: LibrarySort,
+    val direction: SortDirection,
+) {
+    val all = memes.sortedByPreference(sort, direction)
+    val favorites = all.filter { it.isFavorite }
+}
+
 internal fun List<Meme>.sortedByPreference(
     sort: LibrarySort,
     direction: SortDirection,

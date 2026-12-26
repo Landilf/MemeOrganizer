@@ -6,7 +6,6 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
-import java.security.MessageDigest
 import java.util.UUID
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNull
@@ -15,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.data.search.ExpandedSearchQuery
 import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
+import ru.landilf.memeorganizer.fixtures.sha256Hex
 
 @RunWith(AndroidJUnit4::class)
 class QueryEmbeddingCacheTest {
@@ -43,12 +43,7 @@ class QueryEmbeddingCacheTest {
         val root = File(base.cacheDir, prefix).apply { mkdirs() }
         val cache = QueryEmbeddingCache(context)
         try {
-            val hash =
-                MessageDigest.getInstance("SHA-256").digest("model".toByteArray()).joinToString(
-                    ""
-                ) {
-                    "%02x".format(it)
-                }
+            val hash = "model".toByteArray().sha256Hex()
             File(root, "model.onnx").writeText("model")
             File(root, "tokenizer").mkdirs()
             File(root, "tokenizer/tokenizer.json").writeText("{}")
