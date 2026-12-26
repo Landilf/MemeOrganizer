@@ -20,7 +20,7 @@ data class MemeTagSnapshot(val memeId: Long, val name: String)
 @Dao
 interface TagDao {
     @Query(
-        "SELECT tags.id, tags.name, tags.normalizedName, COUNT(meme_tags.memeId) AS usageCount FROM tags LEFT JOIN meme_tags ON tags.id = meme_tags.tagId GROUP BY tags.id"
+        "SELECT tags.id, tags.name, tags.normalizedName, COUNT(meme_tags.memeId) AS usageCount FROM tags LEFT JOIN meme_tags ON tags.id = meme_tags.tagId AND meme_tags.memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL) GROUP BY tags.id"
     )
     fun observeTags(): Flow<List<TagUsage>>
 

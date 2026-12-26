@@ -158,7 +158,6 @@ fun SearchScreen(
                     label = {
                         Text(
                             stringResource(R.string.search_query),
-                            style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

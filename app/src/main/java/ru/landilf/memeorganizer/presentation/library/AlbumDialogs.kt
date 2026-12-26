@@ -183,11 +183,15 @@ internal fun AlbumPickerDialog(
 }
 
 @Composable
-fun DeleteMemesConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) =
+fun DeleteMemesConfirmationDialog(onConfirm: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    val trash = LocalUseTrash.current
     ConfirmationDialog(
         title = R.string.library_delete_title,
-        message = R.string.library_delete_message,
-        confirmLabel = R.string.dialog_delete,
-        onConfirm = onConfirm,
+        message = if (trash) R.string.trash_move_message else R.string.library_delete_message,
+        confirmLabel = if (trash) R.string.trash_move else R.string.dialog_delete,
+        onConfirm = { onConfirm(trash) },
         onDismiss = onDismiss,
     )
+}
+
+internal val LocalUseTrash = androidx.compose.runtime.staticCompositionLocalOf { true }

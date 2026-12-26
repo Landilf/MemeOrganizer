@@ -51,7 +51,7 @@ class ImportViewModelTest {
 
             override suspend fun markUsed(memeId: Long) = Unit
 
-            override suspend fun delete(memeIds: Set<Long>) = Unit
+            override suspend fun delete(memeIds: Set<Long>, toTrash: Boolean) = Unit
         }
     private val mediaIndexingRepository =
         object : MediaIndexingRepository {
@@ -91,7 +91,7 @@ class ImportViewModelTest {
 
     private fun createViewModel(savedState: SavedStateHandle) =
         ImportViewModel(
-            importMemes = ImportMemesUseCase(repository),
+            importMemes = ImportMemesUseCase(repository, {}),
             detailsRepository = detailsRepository,
             saveMemeDetails = SaveMemeDetailsUseCase(detailsRepository),
             mediaIndexingRepository = mediaIndexingRepository,
@@ -122,6 +122,42 @@ class ImportViewModelTest {
             assertEquals(listOf("one", "two"), viewModel.state.value.sources)
             assertEquals(ImportSummary.Completed(0, 0, 2), viewModel.state.value.summary)
         }
+
+    @Test
+    fun removalOnlyOfferedForSuccessfulExplicitPicks() = runTest(mainDispatcher.dispatcher) {
+        importFile = {
+            when (it) {
+                "ok" -> ImportResult.Imported(meme)
+                "trash" -> ImportResult.Duplicate(meme, inTrash = true)
+                "duplicate" -> ImportResult.Duplicate(meme)
+                else -> ImportResult.Failed(ImportFailure.SourceUnavailable)
+            }
+        }
+        val vm = createViewModel(SavedStateHandle())
+        vm.setSources(listOf("trash", "duplicate", "bad", "ok"), explicitPick = true)
+        vm.startImport(deleteOriginals = true)
+        testScheduler.advanceUntilIdle()
+        val summary = vm.state.value.summary as ImportSummary.Completed
+        assertEquals(1, summary.trashed)
+        assertEquals("ok", summary.originals.single().source)
+        assertEquals(meme.contentHash, summary.originals.single().hash)
+    }
+
+    @Test
+    fun sharesAndRestoredDraftsCannotAuthorizeRemoval() = runTest(mainDispatcher.dispatcher) {
+        importFile = { ImportResult.Imported(meme) }
+        val state = SavedStateHandle()
+        val picked = createViewModel(state)
+        picked.setSources(listOf("picked"), explicitPick = true)
+        val restored = createViewModel(state)
+        val shared = createViewModel(SavedStateHandle())
+        shared.setSources(listOf("shared"))
+        for (vm in listOf(restored, shared, picked)) {
+            vm.startImport(deleteOriginals = vm !== picked)
+            testScheduler.advanceUntilIdle()
+            assertTrue((vm.state.value.summary as ImportSummary.Completed).originals.isEmpty())
+        }
+    }
 
     @Test
     fun mixedBatchOnlyIndexesNewMediaAndRetainsFailedDrafts() =

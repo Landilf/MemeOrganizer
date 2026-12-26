@@ -63,6 +63,20 @@ class SearchViewModelTest {
         }
 
     @Test
+    fun deletingFromViewerRemovesOnlyThatResultWithoutRepeatingQuery() =
+        runTest(mainDispatcher.dispatcher) {
+            val kept = result("first").copy(meme = meme.copy(id = meme.id + 1))
+            respond = { listOf(result("first"), kept) }
+            val vm = create()
+            vm.updateQuery("кот")
+            vm.submitQuery()
+            advanceUntilIdle()
+            vm.removeResults(setOf(meme.id))
+            assertEquals(listOf(kept), vm.state.value.results)
+            assertEquals(listOf("кот"), queries)
+        }
+
+    @Test
     fun confirmedInputDuringPreparationIsSearched() =
         runTest(mainDispatcher.dispatcher) {
             val vm = create()

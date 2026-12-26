@@ -5,12 +5,18 @@ import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
+import kotlinx.coroutines.sync.withLock
+import ru.landilf.memeorganizer.data.backup.libraryFiles
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.landilf.memeorganizer.core.logging.LightLogStore
+import ru.landilf.memeorganizer.core.media.playbackCopyFile
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeTagEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.TagEntity
@@ -85,37 +91,77 @@ constructor(
             check(memes.markUsed(memeId, System.currentTimeMillis()) == 1)
         }
 
-    override suspend fun delete(memeIds: Set<Long>) =
-        withContext(Dispatchers.IO) {
+    private suspend fun detachPending(id: Long) {
+        val indexing = database.mediaIndexingDao().getByMemeId(id)
+        if (
+            indexing?.status == MediaIndexingStatus.Pending.storageValue ||
+                indexing?.status == MediaIndexingStatus.Running.storageValue
+        ) {
+            indexing.runId?.let { runId ->
+                database
+                    .mediaIndexingRunDao()
+                    .removePendingItem(runId, System.currentTimeMillis())
+            }
+            database.mediaIndexingDao().deleteByMemeId(id)
+        }
+    }
+
+    override suspend fun delete(memeIds: Set<Long>, toTrash: Boolean) {
+        if (!toTrash) return removeFiles(memeIds, fromTrash = false)
+        val now = System.currentTimeMillis()
+        database.withTransaction {
             for (id in memeIds) {
-                val meme = memes.getById(id) ?: continue
-                val file = File(File(context.filesDir, "memes"), meme.storedFileName)
-                val pending = File(file.parentFile, ".delete-id-$id")
-                val moved = file.exists()
-                if (moved && (pending.exists() || !file.renameTo(pending)))
-                    throw java.io.IOException("Cannot remove file")
-                try {
-                    database.withTransaction {
-                        val indexing = database.mediaIndexingDao().getByMemeId(id)
-                        if (
-                            indexing?.status == MediaIndexingStatus.Pending.storageValue ||
-                                indexing?.status == MediaIndexingStatus.Running.storageValue
-                        ) {
-                            indexing.runId?.let { runId ->
-                                database
-                                    .mediaIndexingRunDao()
-                                    .removePendingItem(runId, System.currentTimeMillis())
-                            }
-                        }
-                        check(memes.deleteById(id) == 1)
-                    }
-                } catch (error: Exception) {
-                    if (moved && !pending.renameTo(file))
-                        error.addSuppressed(java.io.IOException("Cannot restore file"))
-                    throw error
-                }
-                if (moved && !pending.delete()) throw java.io.IOException("Cannot remove file copy")
-                thumbnailRepository.delete(meme.storedFileName)
+                if (memes.moveToTrash(id, now) == 1) detachPending(id)
             }
         }
+    }
+
+    suspend fun restore(ids: Set<Long>) = database.withTransaction {
+        ids.chunked(500).forEach { memes.restore(it) }
+    }
+
+    suspend fun purge(ids: Set<Long>, cutoff: Long = Long.MAX_VALUE) =
+        removeFiles(ids, fromTrash = true, cutoff = cutoff)
+
+    private suspend fun removeFiles(ids: Set<Long>, fromTrash: Boolean, cutoff: Long = Long.MAX_VALUE) =
+        withContext(Dispatchers.IO) {
+            for (id in ids) {
+                currentCoroutineContext().ensureActive()
+                // Complete or roll back each staged file even if the screen or worker stops.
+                withContext(NonCancellable) {
+                    libraryFiles.withLock { removeOne(id, fromTrash, cutoff) }
+                }
+            }
+        }
+
+    private suspend fun removeOne(id: Long, fromTrash: Boolean, cutoff: Long) {
+        val pending = File(context.filesDir, "memes/.delete-id-$id")
+        var staged: File? = null
+        val removed = try {
+            database.withTransaction {
+                val meme = (if (fromTrash) memes.trashed(id) else memes.getById(id))
+                    ?: return@withTransaction null
+                if (fromTrash && requireNotNull(meme.trashedAtMillis) > cutoff)
+                    return@withTransaction null
+                val file = File(context.filesDir, "memes/${meme.storedFileName}")
+                if (file.exists()) {
+                    if (pending.exists() || !file.renameTo(pending))
+                        throw java.io.IOException("Cannot remove file")
+                    staged = file
+                }
+                detachPending(id)
+                check(memes.deleteById(id) == 1)
+                file
+            }
+        } catch (error: Exception) {
+            staged?.let { file ->
+                if (!pending.renameTo(file))
+                    error.addSuppressed(java.io.IOException("Cannot restore file"))
+            }
+            throw error
+        } ?: return
+        if (staged != null && !pending.delete()) throw java.io.IOException("Cannot remove file copy")
+        playbackCopyFile(context, removed).delete()
+        thumbnailRepository.delete(removed.name)
+    }
 }

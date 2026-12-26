@@ -51,6 +51,8 @@ internal fun SettingsScreen(
     onBack: () -> Unit,
     onDeveloper: () -> Unit,
     onComponents: () -> Unit,
+    onTrash: () -> Unit,
+    onOriginals: () -> Unit,
 ) {
     val modelViewModel: ModelSettingsViewModel = hiltViewModel()
     val appSettingsViewModel: AppSettingsViewModel = hiltViewModel()
@@ -195,6 +197,8 @@ internal fun SettingsScreen(
                             modifier = Modifier.padding(top = AppSpacing.caption),
                         )
                         SettingsSectionDivider()
+                        ImportSettings(appSettings, appSettingsViewModel)
+                        SettingsSectionDivider()
                         SettingsSectionTitle(stringResource(R.string.settings_system_albums))
                         SettingsSwitchRow(
                             label = stringResource(R.string.albums_recently_added),
@@ -328,11 +332,12 @@ internal fun SettingsScreen(
                         SettingsSectionDivider()
                         AutomaticBackupSection(automaticBackupViewModel)
                     }
-                    SettingsTab.Storage -> StorageSection(
-                        onModels = {
+                    SettingsTab.Storage -> {
+                        MediaStorageSettings(appSettings, appSettingsViewModel, onTrash, onOriginals)
+                        StorageSection(onModels = {
                             settingsScope.launch { settingsPager.animateScrollToPage(SettingsTab.Updates.ordinal) }
-                        },
-                    )
+                        })
+                    }
                     SettingsTab.Other -> {
                         if (appSettings.developerModeEnabled) {
                             OutlinedButton(

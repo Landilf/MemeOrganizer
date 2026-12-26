@@ -19,17 +19,52 @@ private val FILE_NAME_REGEX = Regex("[A-Za-z0-9-]{1,64}")
 
 internal fun mediaEntryName(contentHash: String): String = "media/$contentHash"
 
-internal fun stageBackup(zip: ZipFile, candidateDirectory: File): LibraryBackupSnapshot {
-    val backup = readSnapshot(zip)
-    val snapshot =
-        backup.copy(
-            memes = backup.memes.map { it.copy(storedFileName = UUID.randomUUID().toString()) }
-        )
-    extractMedia(zip, snapshot, candidateDirectory)
+internal fun stageBackup(
+    zip: ZipFile,
+    candidateDirectory: File,
+    backup: LibraryBackupSnapshot = readSnapshot(zip),
+    known: Set<String> = emptySet(),
+    checkActive: () -> Unit = {},
+): LibraryBackupSnapshot {
+    val snapshot = backup.onlyMissing(known).let { selected ->
+        selected.copy(memes = selected.memes.map { it.copy(storedFileName = UUID.randomUUID().toString()) })
+    }
+    for (meme in backup.memes) {
+        if (meme.contentHash !in known) continue
+        val entry = requireNotNull(zip.getEntry(mediaEntryName(meme.contentHash)))
+        val digest = MessageDigest.getInstance("SHA-256")
+        zip.getInputStream(entry).use { input ->
+            val sink = object : java.io.OutputStream() {
+                override fun write(b: Int) = digest.update(b.toByte())
+                override fun write(b: ByteArray, off: Int, len: Int) = digest.update(b, off, len)
+            }
+            input.copyBounded(sink, entry.size, checkActive)
+        }
+        check(digest.digest().hex() == meme.contentHash) { "Media hash mismatch" }
+    }
+    val parent = requireNotNull(candidateDirectory.absoluteFile.parentFile)
+    check(parent.isDirectory || parent.mkdirs())
+    var available = parent.usableSpace
+    for (meme in snapshot.memes) {
+        val size = requireNotNull(zip.getEntry(mediaEntryName(meme.contentHash))).size
+        require(size in 0..available) { "Insufficient space for restore" }
+        available -= size
+    }
+    extractMedia(zip, snapshot, candidateDirectory, checkActive)
     return snapshot
 }
 
-private fun readSnapshot(zip: ZipFile): LibraryBackupSnapshot {
+internal fun LibraryBackupSnapshot.onlyMissing(known: Set<String>): LibraryBackupSnapshot {
+    if (known.isEmpty()) return this
+    val missing = memes.filterNot { it.contentHash in known }
+    val albumsWithNewMedia = albums.mapNotNull { album ->
+        val links = album.memeHashes.filterNot(known::contains)
+        if (links.isEmpty()) null else album.copy(memeHashes = links)
+    }
+    return LibraryBackupSnapshot(missing, albumsWithNewMedia)
+}
+
+internal fun readSnapshot(zip: ZipFile, onDate: (Long) -> Unit = {}): LibraryBackupSnapshot {
     val entries = buildList {
         val enumeration = zip.entries()
         while (enumeration.hasMoreElements()) add(enumeration.nextElement())
@@ -37,10 +72,30 @@ private fun readSnapshot(zip: ZipFile): LibraryBackupSnapshot {
     val manifest =
         entries.singleOrNull { it.name == MANIFEST_ENTRY } ?: error("Backup manifest is missing")
     require(!manifest.isDirectory) { "Backup manifest is invalid" }
-    val root = zip.getInputStream(manifest).bufferedReader().use { JSONObject(it.readText()) }
+    require(manifest.size in 1..MAX_MANIFEST_BYTES)
+    val bytes = zip.getInputStream(manifest).use { input ->
+        val out = java.io.ByteArrayOutputStream()
+        input.copyBounded(out, manifest.size)
+        out.toByteArray()
+    }
+    val root = JSONObject(String(bytes, Charsets.UTF_8))
+    onDate(root.optLong("created_at_ms", 0L))
+    require(entries.distinctBy { it.name }.size == entries.size)
     return LibraryBackupSnapshot.fromJson(root).also { snapshot ->
         snapshot.validate(entries.map(ZipEntry::getName).toSet())
     }
+}
+
+// Usage changes are included on the next save but never trigger a full archive on their own.
+internal fun LibraryBackupSnapshot.revision(): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    fun include(value: JSONObject) {
+        digest.update(value.toString().toByteArray())
+        digest.update(0.toByte())
+    }
+    memes.forEach { include(it.copy(lastUsedAtMillis = null, usageCount = 0).toJson()) }
+    albums.forEach { include(it.toJson()) }
+    return digest.digest().hex()
 }
 
 internal fun LibraryBackupSnapshot.toJson(): JSONObject =
@@ -63,6 +118,8 @@ internal data class LibraryBackupSnapshot(
             "Backup contains duplicate media filenames"
         }
         val hashes = memes.map(BackupMeme::contentHash).toSet()
+        require(entryNames.filter { it.startsWith("media/") && it != "media/" }.toSet() ==
+            hashes.mapTo(hashSetOf(), ::mediaEntryName)) { "Unexpected media entries" }
         memes.forEach { meme ->
             require(HASH_REGEX.matches(meme.contentHash)) { "Invalid media hash" }
             require(meme.storedFileName.matches(FILE_NAME_REGEX)) { "Invalid media filename" }
@@ -171,7 +228,7 @@ private fun JSONArray.stringValues(): List<String> = List(length()) { index -> g
 
 private fun JSONObject.optLongOrNull(key: String): Long? = if (isNull(key)) null else getLong(key)
 
-private fun extractMedia(zip: ZipFile, snapshot: LibraryBackupSnapshot, candidateDirectory: File) {
+private fun extractMedia(zip: ZipFile, snapshot: LibraryBackupSnapshot, candidateDirectory: File, checkActive: () -> Unit) {
     check(candidateDirectory.mkdirs() || candidateDirectory.isDirectory) {
         "Cannot prepare media directory"
     }
@@ -181,7 +238,7 @@ private fun extractMedia(zip: ZipFile, snapshot: LibraryBackupSnapshot, candidat
                 ?: error("Media entry is missing: ${meme.contentHash}")
         val target = File(candidateDirectory, meme.storedFileName)
         zip.getInputStream(entry).use { input ->
-            target.outputStream().buffered().use { output -> input.copyTo(output) }
+            target.outputStream().buffered().use { output -> input.copyBounded(output, entry.size, checkActive) }
         }
         check(target.sha256() == meme.contentHash) { "Media hash mismatch: ${meme.contentHash}" }
     }
@@ -208,4 +265,20 @@ internal fun java.io.InputStream.digestBytes(): ByteArray {
         digest.update(buffer, 0, count)
     }
     return digest.digest()
+}
+
+internal const val MAX_MANIFEST_BYTES = 32L * 1024 * 1024
+
+private fun java.io.InputStream.copyBounded(out: java.io.OutputStream, size: Long, checkActive: () -> Unit = {}) {
+    val buffer = ByteArray(65536)
+    var remaining = size
+    while (true) {
+        checkActive()
+        val n = read(buffer)
+        if (n < 0) break
+        require(n <= remaining)
+        out.write(buffer, 0, n)
+        remaining -= n
+    }
+    require(remaining == 0L)
 }

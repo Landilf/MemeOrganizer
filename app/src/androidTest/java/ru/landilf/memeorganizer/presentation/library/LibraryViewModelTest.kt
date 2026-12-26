@@ -77,7 +77,7 @@ class LibraryViewModelTest {
 
             override suspend fun markUsed(memeId: Long) = Unit
 
-            override suspend fun delete(memeIds: Set<Long>) = deleteDetails(memeIds)
+            override suspend fun delete(memeIds: Set<Long>, toTrash: Boolean) = deleteDetails(memeIds)
         }
     private val indexing =
         object : MediaIndexingRepository {

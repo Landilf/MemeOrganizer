@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.domain.model.importing.ImportResult
 import ru.landilf.memeorganizer.domain.model.importing.ImportSource
+import ru.landilf.memeorganizer.domain.model.importing.Original
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
@@ -30,7 +31,14 @@ data class ImportUiState(
 )
 
 sealed interface ImportSummary {
-    data class Completed(val imported: Int, val duplicates: Int, val failed: Int) : ImportSummary
+    data class Completed(
+        val imported: Int,
+        val duplicates: Int,
+        val failed: Int,
+        val trashed: Int = 0,
+        val originals: List<Original> = emptyList(),
+        val unsupported: Int = 0,
+    ) : ImportSummary
 
     data class Interrupted(val imported: Int) : ImportSummary
 }
@@ -62,7 +70,11 @@ constructor(
             .observeTags()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun setSources(sources: List<String>) {
+    // Only explicit picks in this session qualify. Shares and restored drafts are read-only.
+    private var picked = emptySet<String>()
+
+    fun setSources(sources: List<String>, explicitPick: Boolean = false) {
+        picked = if (explicitPick) sources.toSet() else emptySet()
         if (_state.value.importing) {
             val combined = (_state.value.sources + sources).distinct()
             persistSources(combined)
@@ -118,13 +130,16 @@ constructor(
 
     fun clearSummary() = _state.update { it.copy(summary = null) }
 
-    fun startImport() {
+    fun startImport(deleteOriginals: Boolean = false) {
         if (_state.value.importing || _state.value.sources.isEmpty()) return
         val sources = _state.value.sources.map(::ImportSource)
+        val eligible = picked
         _state.update { it.copy(importing = true, completed = 0, total = sources.size) }
         viewModelScope.launch {
             var imported = 0
             var duplicates = 0
+            var trashed = 0
+            val originals = mutableListOf<Original>()
             var failed = 0
             val importedMemeIds = mutableListOf<Long>()
             var indexingQueued = false
@@ -151,12 +166,15 @@ constructor(
                                     saveMemeDetails(result.meme.id, details)
                                 }
                                 importedMemeIds += result.meme.id
+                                if (deleteOriginals && source in eligible)
+                                    originals.add(Original(source, result.meme.contentHash))
                                 remaining.remove(source)
                             }
                         }
 
                         is ImportResult.Duplicate -> {
                             duplicates++
+                            if (result.inTrash) trashed++
                             remaining.remove(progress.latestSource?.identifier)
                         }
 
@@ -174,7 +192,10 @@ constructor(
                         sources = remaining.toList(),
                         detailsBySource =
                             it.detailsBySource.filterKeys { source -> source in remaining },
-                        summary = ImportSummary.Completed(imported, duplicates, failed),
+                        summary = ImportSummary.Completed(
+                            imported, duplicates, failed, trashed, originals,
+                            if (deleteOriginals) imported - originals.size else 0,
+                        ),
                     )
                 }
             } catch (exception: kotlinx.coroutines.CancellationException) {

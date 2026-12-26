@@ -16,11 +16,14 @@ data class AlbumWithCover(@Embedded val album: AlbumEntity, val coverMemeId: Lon
 
 @Dao
 interface AlbumDao {
+    @Query("SELECT albumId, memeId FROM album_memes ORDER BY albumId, rowid")
+    suspend fun allLinksIncludingTrash(): List<AlbumMemeSnapshot>
+
     @Query(
         """
         SELECT albums.*, (
             SELECT memeId FROM album_memes
-            WHERE albumId = albums.id
+            WHERE albumId = albums.id AND memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL)
             ORDER BY rowid DESC LIMIT 1
         ) AS coverMemeId
         FROM albums ORDER BY createdAtMillis DESC, id DESC
@@ -30,7 +33,7 @@ interface AlbumDao {
 
     @Query("SELECT * FROM albums ORDER BY id") suspend fun getAll(): List<AlbumEntity>
 
-    @Query("SELECT albumId, memeId FROM album_memes ORDER BY albumId, rowid")
+    @Query("SELECT albumId, memeId FROM album_memes WHERE memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL) ORDER BY albumId, rowid")
     suspend fun getAllMemeLinks(): List<AlbumMemeSnapshot>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(album: AlbumEntity): Long
@@ -71,7 +74,7 @@ interface AlbumDao {
         SELECT memes.*
         FROM memes
         INNER JOIN album_memes ON memes.id = album_memes.memeId
-        WHERE album_memes.albumId = :albumId
+        WHERE memes.trashedAtMillis IS NULL AND album_memes.albumId = :albumId
         ORDER BY memes.addedAtMillis DESC, memes.id DESC
         """
     )

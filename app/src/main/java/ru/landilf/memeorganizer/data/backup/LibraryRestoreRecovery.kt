@@ -14,21 +14,29 @@ internal class LibraryRestoreRecovery(context: Context) {
     private val previous = File(files, ".memes-before-restore")
     private val journal = AtomicFile(File(files, ".library-restore.json"))
 
+    private val mirror = AtomicFile(File(files, ".library-restore-mirror.json"))
+
     fun begin(hadPrevious: Boolean): String {
-        check(!journal.baseFile.exists() && !previous.exists()) {
+        check(!journal.baseFile.exists() && !mirror.baseFile.exists() && !previous.exists()) {
             "A previous restore needs recovery"
         }
         val id = UUID.randomUUID().toString()
         val data = JSONObject().put("id", id).put("had_previous", hadPrevious).toString()
-        val output = journal.startWrite()
+        write(journal, data)
+        write(mirror, data)
+        return id
+    }
+
+    private fun write(file: AtomicFile, data: String) {
+        val output = file.startWrite()
         try {
             output.write(data.toByteArray(Charsets.UTF_8))
-            journal.finishWrite(output)
+            file.finishWrite(output)
         } catch (error: Exception) {
-            journal.failWrite(output)
+            file.failWrite(output)
             throw error
         }
-        return id
+        check(file.openRead().bufferedReader().use { it.readText() } == data)
     }
 
     fun movePrevious() {
@@ -46,10 +54,16 @@ internal class LibraryRestoreRecovery(context: Context) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS library_restore_marker (id INTEGER PRIMARY KEY NOT NULL, token TEXT NOT NULL)"
         )
-        if (!journal.baseFile.exists() && !File(journal.baseFile.path + ".bak").exists()) return
-        val record = journal.openRead().bufferedReader().use { JSONObject(it.readText()) }
-        val id = record.getString("id")
-        val hadPrevious = record.getBoolean("had_previous")
+        fun exists(file: AtomicFile) = file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()
+        if (!exists(journal) && !exists(mirror)) return
+        fun read(file: AtomicFile): Pair<String, Boolean> {
+            val record = file.openRead().bufferedReader().use { JSONObject(it.readText()) }
+            return UUID.fromString(record.getString("id")).toString() to record.getBoolean("had_previous")
+        }
+        val primary = runCatching { read(journal) }
+        val fallback = runCatching { read(mirror) }.getOrNull()
+        val (id, hadPrevious) = primary.getOrNull() ?: fallback ?: primary.getOrThrow()
+        check(fallback == null || fallback == (id to hadPrevious)) { "Restore records disagree" }
         val committed =
             db.query("SELECT token FROM library_restore_marker WHERE id = 1").use {
                 it.moveToFirst() && it.getString(0) == id
@@ -69,6 +83,7 @@ internal class LibraryRestoreRecovery(context: Context) {
                 "Cannot remove interrupted restore"
             }
         }
+        mirror.delete()
         journal.delete()
     }
 }

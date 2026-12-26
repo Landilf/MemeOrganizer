@@ -49,7 +49,7 @@ import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -> Unit) {
+fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, deleteOriginals: Boolean, onClose: () -> Unit) {
     var confirmCancel by rememberSaveable { mutableStateOf(false) }
     var fullScreenSource by rememberSaveable { mutableStateOf<String?>(null) }
     var viewerControlsVisible by rememberSaveable { mutableStateOf(true) }
@@ -262,7 +262,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
         },
         floatingActionButton = {
             if (state.selected.isEmpty() && !state.importing && state.sources.isNotEmpty()) {
-                FloatingActionButton(onClick = viewModel::startImport) {
+                FloatingActionButton(onClick = { viewModel.startImport(deleteOriginals) }) {
                     Icon(Icons.Default.Check, stringResource(R.string.import_confirm))
                 }
             }

@@ -4,6 +4,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 object DatabaseMigrations {
+    val MIGRATION_15_16 =
+        object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE memes ADD COLUMN trashedAtMillis INTEGER")
+            }
+        }
+
     val MIGRATION_14_15 =
         object : Migration(14, 15) {
             override fun migrate(db: SupportSQLiteDatabase) {

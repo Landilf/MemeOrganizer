@@ -73,6 +73,10 @@ internal constructor(
 
     suspend fun keepEncoderReady() = prepareSearch.keepEncoderReady()
 
+    fun removeResults(ids: Set<Long>) {
+        _state.update { state -> state.copy(results = state.results.filterNot { it.meme.id in ids }) }
+    }
+
     fun updateQuery(query: String) {
         if (query == state.value.query) return
         _state.value.results

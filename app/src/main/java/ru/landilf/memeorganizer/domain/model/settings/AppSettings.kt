@@ -17,6 +17,11 @@ enum class ThemeMode {
     Dark,
 }
 
+enum class BackupMode { Manual, Changes, Scheduled }
+
+const val DEFAULT_BACKUP_LOCATION = "app-backup://documents"
+const val DEFAULT_BACKUP_PATH = "Documents/MemeOrganizer/Backups"
+
 enum class AutomaticBackupPeriod(val days: Long) {
     Every3Days(3),
     Weekly(7),
@@ -42,10 +47,15 @@ data class AppSettings(
     val developerModeEnabled: Boolean = false,
     val indexingParallelism: Int = 3,
     val videoOcrFpsQuarters: Int = 4,
-    val automaticBackupEnabled: Boolean = false,
+    val backupCopies: Int = 1,
+    val backupMode: BackupMode = BackupMode.Manual,
+    val offerBackupSetup: Boolean = false,
     val automaticBackupPeriod: AutomaticBackupPeriod = AutomaticBackupPeriod.Weekly,
     val automaticBackupDirectoryUri: String? = null,
     val automaticBackupDirectoryName: String? = null,
     val automaticBackupLastSuccessAtMillis: Long? = null,
     val automaticBackupLastError: String? = null,
+    val useTrash: Boolean = true,
+    val trashDays: Int = 30,
+    val deleteOriginals: Boolean = false,
 )

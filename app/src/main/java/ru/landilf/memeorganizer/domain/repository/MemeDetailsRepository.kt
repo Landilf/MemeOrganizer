@@ -15,5 +15,5 @@ interface MemeDetailsRepository {
 
     suspend fun markUsed(memeId: Long)
 
-    suspend fun delete(memeIds: Set<Long>)
+    suspend fun delete(memeIds: Set<Long>, toTrash: Boolean = false)
 }

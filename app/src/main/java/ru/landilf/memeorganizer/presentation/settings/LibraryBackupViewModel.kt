@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.presentation.settings
 
 import android.net.Uri
+import ru.landilf.memeorganizer.domain.model.backup.RestorePreview
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,13 +26,19 @@ sealed interface LibraryBackupStatus {
 
     data object Restoring : LibraryBackupStatus
 
-    data class RestoreSuccess(val summary: LibraryRestoreSummary) : LibraryBackupStatus
+    data object Inspecting : LibraryBackupStatus
+    data class Preview(val source: Uri, val info: RestorePreview) : LibraryBackupStatus
+    data class RestoreSuccess(val summary: LibraryRestoreSummary, val merge: Boolean) : LibraryBackupStatus
 
     data object RestoreError : LibraryBackupStatus
 }
 
 @HiltViewModel
-class LibraryBackupViewModel @Inject constructor(private val repository: LibraryBackupRepository) :
+class LibraryBackupViewModel @Inject constructor(
+    private val repository: LibraryBackupRepository,
+    private val changes: ru.landilf.memeorganizer.domain.repository.ChangeBackupScheduler,
+    private val imports: ru.landilf.memeorganizer.domain.usecase.meme.ImportMemesUseCase,
+) :
     ViewModel() {
     private val _status = MutableStateFlow<LibraryBackupStatus>(LibraryBackupStatus.Idle)
     val status = _status.asStateFlow()
@@ -45,6 +52,7 @@ class LibraryBackupViewModel @Inject constructor(private val repository: Library
         _status.value = LibraryBackupStatus.Creating
         viewModelScope.launch {
             try {
+                imports.awaitIdle()
                 _status.value = LibraryBackupStatus.CreateSuccess(repository.create(destination))
             } catch (error: CancellationException) {
                 throw error
@@ -55,21 +63,46 @@ class LibraryBackupViewModel @Inject constructor(private val repository: Library
         }
     }
 
-    fun restore(source: Uri) {
+    private val _safety = MutableStateFlow<Uri?>(null)
+    val safety = _safety.asStateFlow()
+
+    init { viewModelScope.launch { _safety.value = repository.safetyCopy() } }
+
+    fun preview(source: Uri) {
+        if (status.value.isBusy()) return
+        _status.value = LibraryBackupStatus.Inspecting
+        viewModelScope.launch {
+            try {
+                imports.awaitIdle()
+                _status.value = LibraryBackupStatus.Preview(source, repository.preview(source))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _status.value = LibraryBackupStatus.RestoreError
+            }
+        }
+    }
+
+    fun restore(selected: LibraryBackupStatus.Preview, merge: Boolean) {
         if (status.value.isBusy()) return
         _status.value = LibraryBackupStatus.Restoring
         viewModelScope.launch {
             try {
-                _status.value = LibraryBackupStatus.RestoreSuccess(repository.restore(source))
+                imports.awaitIdle()
+                val result = repository.restore(selected.source, merge, selected.info)
+                if (result.memeCount > 0) changes.afterChanges()
+                _status.value = LibraryBackupStatus.RestoreSuccess(result, merge)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 AppLogger.app { "backup.restore.failed type=${error.javaClass.simpleName}" }
                 _status.value = LibraryBackupStatus.RestoreError
+            } finally {
+                _safety.value = repository.safetyCopy()
             }
         }
     }
 }
 
 fun LibraryBackupStatus.isBusy(): Boolean =
-    this is LibraryBackupStatus.Creating || this is LibraryBackupStatus.Restoring
+    this is LibraryBackupStatus.Inspecting || this is LibraryBackupStatus.Creating || this is LibraryBackupStatus.Restoring

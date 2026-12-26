@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -74,6 +73,7 @@ internal fun MainTabsScreen(
     onIndexingHistoryClick: () -> Unit,
     onOpenModelSettings: () -> Unit,
     onFilesSelected: (List<String>) -> Unit,
+    onGallery: () -> Unit,
     memes: List<Meme>,
     albums: List<Album>,
     memesLoading: Boolean,
@@ -301,7 +301,7 @@ internal fun MainTabsScreen(
     if (confirmDelete) {
         DeleteMemesConfirmationDialog(
             onConfirm = {
-                libraryViewModel.delete(selected)
+                libraryViewModel.delete(selected, it)
                 selected = emptySet()
                 confirmDelete = false
             },
@@ -321,10 +321,6 @@ internal fun MainTabsScreen(
         onFilesSelected(uris.map(Uri::toString))
     }
 
-    val galleryPicker =
-        rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) {
-            acceptUris(it)
-        }
     val filePicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
             acceptUris(it)
@@ -426,11 +422,7 @@ internal fun MainTabsScreen(
                             menuExpanded = false
                             scope.launch {
                                 delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.toLong())
-                                galleryPicker.launch(
-                                    PickVisualMediaRequest(
-                                        ActivityResultContracts.PickVisualMedia.ImageAndVideo
-                                    )
-                                )
+                                onGallery()
                             }
                         },
                         onFiles = {

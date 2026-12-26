@@ -1,6 +1,10 @@
 package ru.landilf.memeorganizer.presentation.settings
 
-import android.net.Uri
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -25,7 +29,7 @@ import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 @Composable
 fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
     val status by viewModel.status.collectAsStateWithLifecycle()
-    var restoreSource by remember { mutableStateOf<Uri?>(null) }
+    val safety by viewModel.safety.collectAsStateWithLifecycle()
     val createLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/zip")
@@ -34,21 +38,43 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
         }
     val restoreLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { source ->
-            if (source != null) restoreSource = source
+            if (source != null) viewModel.preview(source)
         }
 
-    if (restoreSource != null) {
-        ConfirmationDialog(
+    val selected = status as? LibraryBackupStatus.Preview
+    if (selected != null) {
+        var replace by remember(selected) { mutableStateOf(false) }
+        val info = selected.info
+        if (replace) ConfirmationDialog(
             title = R.string.settings_restore_library_title,
             message = R.string.settings_restore_library_confirmation,
-            confirmLabel = R.string.dialog_restore,
-            onConfirm = {
-                restoreSource?.let { source ->
-                    restoreSource = null
-                    viewModel.restore(source)
+            confirmLabel = R.string.backup_replace,
+            onConfirm = { viewModel.restore(selected, false) },
+            onDismiss = { replace = false },
+        ) else AlertDialog(
+            onDismissRequest = viewModel::clearStatus,
+            title = { Text(stringResource(R.string.restore_preview_title)) },
+            text = {
+                val date = if (info.createdAt > 0) {
+                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(info.createdAt)) + "\n"
+                } else ""
+                Text(date + stringResource(R.string.restore_preview, info.archive.memeCount,
+                    info.archive.albumCount, info.current.memeCount, info.current.albumCount,
+                    info.trash, info.missing), Modifier.verticalScroll(rememberScrollState()))
+            },
+            confirmButton = {
+                TextButton(enabled = info.missing > 0, onClick = { viewModel.restore(selected, true) }) {
+                    Text(stringResource(R.string.backup_merge))
                 }
             },
-            onDismiss = { restoreSource = null },
+            dismissButton = {
+                TextButton(onClick = viewModel::clearStatus) { Text(stringResource(android.R.string.cancel)) }
+                if (info.archive.memeCount > 0 && selected.source != safety) {
+                    TextButton(onClick = { replace = true }) {
+                        Text(stringResource(R.string.backup_replace), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
         )
     }
 
@@ -78,7 +104,15 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
         ) {
             SettingsButtonLabel(stringResource(R.string.settings_restore_library))
         }
+        safety?.let { uri ->
+            OutlinedButton(onClick = { viewModel.preview(uri) }, enabled = !status.isBusy(),
+                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element)) {
+                Text(stringResource(R.string.backup_safety))
+            }
+        }
         when (val current = status) {
+            is LibraryBackupStatus.Preview -> Unit
+            LibraryBackupStatus.Inspecting -> BackupProgress(R.string.backup_inspecting)
             LibraryBackupStatus.Creating ->
                 BackupProgress(R.string.settings_library_backup_creating)
             LibraryBackupStatus.Restoring ->
@@ -96,7 +130,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
             is LibraryBackupStatus.RestoreSuccess ->
                 SettingsDescription(
                     stringResource(
-                        R.string.settings_library_backup_restored,
+                        if (current.merge) R.string.backup_merged else R.string.settings_library_backup_restored,
                         current.summary.memeCount,
                         current.summary.albumCount,
                     ),

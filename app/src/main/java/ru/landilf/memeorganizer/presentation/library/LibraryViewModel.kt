@@ -177,10 +177,11 @@ constructor(
 
     fun saveEditor() = editor.saveEditor()
 
-    fun delete(ids: Set<Long>) {
+    fun delete(ids: Set<Long>, toTrash: Boolean = false, onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
             try {
-                detailsRepository.delete(ids)
+                detailsRepository.delete(ids, toTrash)
+                onSuccess()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

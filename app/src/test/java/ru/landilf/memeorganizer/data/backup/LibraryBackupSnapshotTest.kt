@@ -33,6 +33,19 @@ class LibraryBackupSnapshotTest {
         )
     private val album = BackupAlbum("Мемы", 200, listOf(hash))
     private val snapshot = LibraryBackupSnapshot(listOf(meme), listOf(album))
+    @Test
+    fun revisionTracksLibraryButIgnoresUsageAndTimestamp() {
+        val saved = snapshot.revision()
+        fun revision(row: BackupMeme) = snapshot.copy(memes = listOf(row)).revision()
+        assertEquals(saved, revision(meme.copy(lastUsedAtMillis = 42, usageCount = 3)))
+        assertNotEquals(saved, revision(meme.copy(isFavorite = false)))
+        assertNotEquals(saved, revision(meme.copy(description = "changed")))
+        assertNotEquals(saved, revision(meme.copy(tags = emptyList())))
+        assertNotEquals(saved, snapshot.copy(albums = listOf(album.copy(name = "new"))).revision())
+        assertNotEquals(saved, snapshot.copy(albums = listOf(album.copy(memeHashes = emptyList()))).revision())
+        assertNotEquals(saved, snapshot.copy(memes = listOf(meme, meme.copy(contentHash = "another"))).revision())
+    }
+
     private val candidate
         get() = folder.root.resolve("candidate")
 
@@ -87,6 +100,53 @@ class LibraryBackupSnapshotTest {
     fun emptyLibraryNeedsNoMediaEntries() {
         val empty = LibraryBackupSnapshot(emptyList(), emptyList())
         assertEquals(empty, stage(empty.toJson(), null))
+    }
+
+    @Test
+    fun rejectsUnlistedMediaEvenWithAnEmptyManifest() {
+        val empty = LibraryBackupSnapshot(emptyList(), emptyList())
+        assertThrows(IllegalArgumentException::class.java) { stage(empty.toJson(), "abc") }
+        assertThrows(IllegalArgumentException::class.java) {
+            snapshot.validate(setOf("media/$hash", "media/other"))
+        }
+        assertFalse(candidate.exists())
+    }
+
+    @Test
+    fun duplicateIsVerifiedButNeverExtracted() {
+        archive(snapshot.toJson(), "abc").use { zip ->
+            val result = stageBackup(zip, candidate, known = setOf(hash))
+            assertEquals(emptyList<BackupMeme>(), result.memes)
+            assertEquals(emptyList<BackupAlbum>(), result.albums)
+            assertEquals(0, candidate.listFiles()!!.size)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            archive(snapshot.toJson(), "bad").use { stageBackup(it, candidate, known = setOf(hash)) }
+        }
+    }
+
+    @Test
+    fun mergeKeepsOnlyLinksForNewFiles() {
+        val other = meme.copy(contentHash = "b".repeat(64), storedFileName = "other")
+        val incoming = LibraryBackupSnapshot(listOf(meme, other),
+            listOf(album.copy(memeHashes = listOf(hash, other.contentHash))))
+        val additions = incoming.onlyMissing(setOf(hash))
+        assertEquals(listOf(other), additions.memes)
+        assertEquals(listOf(other.contentHash), additions.albums.single().memeHashes)
+    }
+
+    @Test
+    fun stagingCreatesMissingParentBeforeEstimatingSpace() {
+        val dir = folder.root.resolve("fresh/memes")
+        archive(snapshot.toJson(), "abc").use { stageBackup(it, dir) }
+        assertEquals("abc", dir.listFiles()!!.single().readText())
+    }
+
+    @Test
+    fun largeDeletionPreservesOneExtraGeneration() {
+        assertEquals(2, retention(1, 100, 50))
+        assertEquals(1, retention(1, 100, 51))
+        assertEquals(3, retention(3, 100, 1))
     }
 
     @Test

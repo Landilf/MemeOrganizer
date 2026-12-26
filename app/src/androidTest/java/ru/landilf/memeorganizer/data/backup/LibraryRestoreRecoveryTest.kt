@@ -176,6 +176,18 @@ class LibraryRestoreRecoveryTest {
     }
 
     @Test
+    fun mirrorRecoversDamagedPrimaryJournal() {
+        val media = File(root, "memes").apply { mkdirs() }
+        File(media, "old").writeText("old")
+        recovery.begin(true)
+        recovery.movePrevious()
+        media.mkdirs()
+        File(root, ".library-restore.json").writeText("{")
+        recovery.recover(helper.writableDatabase)
+        assertEquals("old", File(media, "old").readText())
+    }
+
+    @Test
     fun damagedJournalLeavesBothMediaCopiesUntouched() {
         val media = File(root, "memes").apply { mkdirs() }
         File(media, "old").writeText("old")
@@ -185,6 +197,7 @@ class LibraryRestoreRecoveryTest {
         File(media, "new").writeText("new")
         File(root, ".library-restore.json").writeText("{")
 
+        File(root, ".library-restore-mirror.json").writeText("{")
         assertThrows(org.json.JSONException::class.java) {
             recovery.recover(helper.writableDatabase)
         }

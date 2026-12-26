@@ -79,7 +79,7 @@ internal fun searchRevision(db: SupportSQLiteDatabase): Long {
         db.execSQL("INSERT INTO search_revision VALUES (random())")
         for (table in listOf("memes", "meme_tags", "tags", "extracted_text_chunks", "text_embeddings")) {
             for (event in listOf("INSERT", "DELETE", "UPDATE")) {
-                val change = if (table == "memes" && event == "UPDATE") "UPDATE OF description" else event
+                val change = if (table == "memes" && event == "UPDATE") "UPDATE OF description, trashedAtMillis" else event
                 db.execSQL(
                     "CREATE TEMP TRIGGER search_${table}_$event AFTER $change ON main.$table " +
                         "BEGIN UPDATE search_revision SET revision = revision + 1; END"

@@ -58,6 +58,7 @@ fun LibraryViewer(
     onCopy: (Meme) -> Unit = {},
     onShare: (Meme) -> Unit = {},
     onFavorite: (Meme, Boolean) -> Unit = { _, _ -> },
+    onDeleted: (Long) -> Unit = {},
 ) {
     val edit by viewModel.edit.collectAsStateWithLifecycle()
     val suggestions by viewModel.tags.collectAsStateWithLifecycle()
@@ -115,8 +116,8 @@ fun LibraryViewer(
     }
     if (pendingDelete != null) {
         DeleteMemesConfirmationDialog(
-            onConfirm = {
-                viewModel.delete(setOfNotNull(pendingDelete))
+            onConfirm = { toTrash ->
+                pendingDelete?.let { id -> viewModel.delete(setOf(id), toTrash) { onDeleted(id) } }
                 pendingDelete = null
             },
             onDismiss = { pendingDelete = null },

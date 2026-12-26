@@ -39,6 +39,23 @@ class DatabaseMigrationsTest {
     }
 
     @Test
+    fun migration16KeepsExistingMediaActive() {
+        helper.createDatabase(databaseName, 15).use { db ->
+            db.execSQL(
+                "INSERT INTO memes (fileName, mediaType, mimeType, addedAtMillis, contentHash, storedFileName) VALUES ('a', 'Image', 'image/png', 1, 'hash', 'file')"
+            )
+        }
+        helper.runMigrationsAndValidate(databaseName, 16, true, DatabaseMigrations.MIGRATION_15_16)
+            .use { db ->
+                db.query("SELECT storedFileName, trashedAtMillis FROM memes").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals("file", it.getString(0))
+                    assertTrue(it.isNull(1))
+                }
+            }
+    }
+
+    @Test
     fun migratesExistingMemesAndPreservesFileReferences() = runBlocking {
         val fileName = "migration-${UUID.randomUUID()}"
         val directory = File(context.filesDir, "memes").apply { mkdirs() }
@@ -91,6 +108,7 @@ class DatabaseMigrationsTest {
                         DatabaseMigrations.MIGRATION_12_13,
                         DatabaseMigrations.MIGRATION_13_14,
                         DatabaseMigrations.MIGRATION_14_15,
+                        DatabaseMigrations.MIGRATION_15_16,
                     )
                     .build()
             try {

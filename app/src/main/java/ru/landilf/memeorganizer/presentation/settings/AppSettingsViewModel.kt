@@ -27,6 +27,18 @@ class AppSettingsViewModel @Inject constructor(private val repository: AppSettin
             .observeSettings()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    fun setUseTrash(value: Boolean) {
+        viewModelScope.launch { repository.setUseTrash(value) }
+    }
+
+    fun setTrashDays(value: Int) {
+        viewModelScope.launch { repository.setTrashDays(value) }
+    }
+
+    fun setDeleteOriginals(value: Boolean) {
+        viewModelScope.launch { repository.setDeleteOriginals(value) }
+    }
+
     fun setExpandableSortMenu(enabled: Boolean) {
         viewModelScope.launch { repository.setExpandableSortMenu(enabled) }
     }

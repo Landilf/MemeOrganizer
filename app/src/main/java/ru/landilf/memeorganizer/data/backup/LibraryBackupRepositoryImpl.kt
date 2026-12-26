@@ -2,11 +2,12 @@ package ru.landilf.memeorganizer.data.backup
 
 import android.content.Context
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import ru.landilf.memeorganizer.domain.model.backup.RestorePreview
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipEntry
@@ -29,12 +30,17 @@ import ru.landilf.memeorganizer.data.storage.entities.album.AlbumMemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeTagEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.TagEntity
+import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_LOCATION
+import android.os.Build
 import ru.landilf.memeorganizer.domain.model.album.AlbumNameRules
 import ru.landilf.memeorganizer.domain.model.backup.LibraryBackupSummary
 import ru.landilf.memeorganizer.domain.model.backup.LibraryRestoreSummary
 import ru.landilf.memeorganizer.domain.model.meme.MemeTextRules
 import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
+
+// Imports and permanent deletions must never write through a directory swap.
+internal val libraryFiles = Mutex()
 
 @Singleton
 class LibraryBackupRepositoryImpl
@@ -48,155 +54,161 @@ constructor(
     private val thumbnailRepository: MemeThumbnailRepository,
 ) : LibraryBackupRepository {
     private val automaticBackupMutex = Mutex()
-    private val restoreMutex = Mutex()
+    private val published by lazy { context.getSharedPreferences("published_backup", Context.MODE_PRIVATE) }
 
     override suspend fun create(destination: Uri): LibraryBackupSummary =
-        withContext(Dispatchers.IO) {
-            val snapshot = database.withTransaction { createSnapshot() }
-            context.contentResolver.openOutputStream(destination)?.buffered()?.use { output ->
-                writeArchive(output, snapshot)
-            } ?: error("Cannot open backup destination")
-            LibraryBackupSummary(snapshot.memes.size, snapshot.albums.size)
-        }
-
-    override suspend fun createInDirectory(directory: Uri): LibraryBackupSummary =
         automaticBackupMutex.withLock {
             withContext(Dispatchers.IO) {
                 val snapshot = database.withTransaction { createSnapshot() }
-                val parent =
-                    requireNotNull(DocumentFile.fromTreeUri(context, directory)) {
-                        "Cannot open backup directory"
-                    }
-                check(parent.exists() && parent.canWrite()) { "Backup directory is unavailable" }
-                recoverAutomaticBackup(parent)
-                val destination =
-                    requireNotNull(
-                        parent.createFile("application/zip", AUTOMATIC_BACKUP_TEMP_FILE_NAME)
-                    ) {
-                        "Cannot create automatic backup"
-                    }
-                check(destination.name == AUTOMATIC_BACKUP_TEMP_FILE_NAME)
-                val digest = MessageDigest.getInstance("SHA-256")
-                context.contentResolver.openOutputStream(destination.uri)?.use { output ->
-                    writeArchive(DigestOutputStream(output, digest).buffered(), snapshot)
-                } ?: error("Cannot open automatic backup destination")
-                val expected = digest.digest()
-                verifyCopy(destination, expected)
-                replaceAutomaticBackup(parent, destination, expected)
+                require(snapshot.memes.isNotEmpty())
+                context.contentResolver.writeVerifiedBackup(destination) { writeArchive(it, snapshot) }
                 LibraryBackupSummary(snapshot.memes.size, snapshot.albums.size)
             }
         }
 
-    /** Finalizes a completed staged archive after an interrupted replacement. */
-    private fun recoverAutomaticBackup(parent: DocumentFile) {
-        val current = parent.findFile(AUTOMATIC_BACKUP_FILE_NAME)
-        val staged = parent.findFile(AUTOMATIC_BACKUP_TEMP_FILE_NAME)
-        val legacyPrevious = parent.findFile(LEGACY_AUTOMATIC_BACKUP_PREVIOUS_FILE_NAME)
-        if (staged == null && legacyPrevious == null) return
-        // Either file may be truncated after process death. Never discard the only valid one.
-        if (current != null && verifiedArchive(current) != null) {
-            staged?.let { check(it.delete()) }
-            legacyPrevious?.let { check(it.delete()) }
-            return
-        }
-        for (candidate in listOfNotNull(staged, legacyPrevious)) {
-            val digest = verifiedArchive(candidate) ?: continue
-            replaceAutomaticBackup(parent, candidate, digest)
-            if (candidate != staged) staged?.let { check(it.delete()) }
-            if (candidate != legacyPrevious) legacyPrevious?.let { check(it.delete()) }
-            return
-        }
-        // A failed first write has no primary to recover. Allow a fresh attempt.
-        if (current == null && legacyPrevious == null && staged != null) {
-            check(staged.delete())
-            return
-        }
-        error("No verified automatic backup available")
+    private val safety get() = File(context.filesDir, "before-restore.zip")
+
+    override suspend fun safetyCopy(): Uri? = withContext(Dispatchers.IO) {
+        safety.takeIf { it.isFile }?.let(Uri::fromFile)
     }
 
-    private fun verifiedArchive(document: DocumentFile): ByteArray? {
-        val archive = copyArchiveToCache(document.uri)
-        return try {
-            ZipFile(archive).use { verifyBackup(it) }
-            archive.inputStream().buffered().use { it.digestBytes() }
-        } catch (_: java.util.zip.ZipException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        } catch (_: IllegalStateException) {
-            null
-        } catch (_: org.json.JSONException) {
-            null
+    private fun saveSafety(snapshot: LibraryBackupSnapshot) {
+        if (snapshot.memes.isEmpty() && snapshot.albums.isEmpty()) return
+        val pending = File(context.filesDir, "before-restore.tmp")
+        check(context.filesDir.usableSpace > snapshot.memes.sumOf { File(mediaDirectory, it.storedFileName).length() })
+        try {
+            pending.outputStream().buffered().use { writeArchive(it, snapshot) }
+            ZipFile(pending).use { verifyBackup(it) }
+            check(pending.renameTo(safety))
+        } finally {
+            pending.delete()
+        }
+    }
+
+    private suspend fun describe(snapshot: LibraryBackupSnapshot, createdAt: Long = 0): RestorePreview {
+        val active = createSnapshot()
+        val all = createSnapshot(true)
+        val hashes = all.memes.mapTo(hashSetOf()) { it.contentHash }
+        return RestorePreview(
+            LibraryBackupSummary(snapshot.memes.size, snapshot.albums.size),
+            LibraryBackupSummary(active.memes.size, active.albums.size),
+            hashes.size - active.memes.size,
+            snapshot.memes.count { it.contentHash !in hashes },
+            createdAt, snapshot.revision(), active.revision() + all.revision(),
+        )
+    }
+
+    override suspend fun preview(source: Uri): RestorePreview = withContext(Dispatchers.IO) {
+        val archive = copyArchiveToCache(source)
+        try {
+            var date = 0L
+            val snapshot = ZipFile(archive).use { zip -> readSnapshot(zip) { date = it } }
+            database.withTransaction { describe(snapshot, date) }
         } finally {
             archive.delete()
         }
     }
 
-    private fun verifyCopy(document: DocumentFile, expected: ByteArray) {
-        val actual = requireNotNull(context.contentResolver.openInputStream(document.uri))
-            .buffered().use { it.digestBytes() }
-        check(actual.contentEquals(expected)) { "Automatic backup verification failed" }
+    private val saved by lazy { context.getSharedPreferences("backup_revision", Context.MODE_PRIVATE) }
+
+    override suspend fun needsBackup(directory: Uri): Boolean = withContext(Dispatchers.IO) {
+        val snapshot = database.withTransaction { createSnapshot() }
+        snapshot.memes.isNotEmpty() && !isCurrent(directory, snapshot.revision())
     }
 
-    /**
-     * Some SAF providers do not implement document renaming. A completed staged archive therefore
-     * remains available until its bytes have been copied into a newly created primary document.
-     */
-    private fun replaceAutomaticBackup(parent: DocumentFile, destination: DocumentFile, expected: ByteArray) {
-        parent.findFile(AUTOMATIC_BACKUP_FILE_NAME)?.let { current ->
-            check(current.delete()) { "Cannot replace automatic backup" }
-        }
-        copyStagedBackupToPrimary(parent, destination, expected)
-        check(destination.delete()) { "Cannot remove temporary automatic backup" }
+    private fun isCurrent(directory: Uri, revision: String, verify: Boolean = false): Boolean {
+        if (saved.getString("revision", null) != revision ||
+            saved.getString("directory", null) != directory.toString()) return false
+        return runCatching {
+            if (directory.toString() == DEFAULT_BACKUP_LOCATION && Build.VERSION.SDK_INT >= 29)
+                PublishedBackup(context, published).exists(verify)
+            else TreeBackup(context, directory, published).exists(verify)
+        }.getOrDefault(false)
     }
 
-    private fun copyStagedBackupToPrimary(parent: DocumentFile, staged: DocumentFile, expected: ByteArray) {
-        val primary =
-            requireNotNull(parent.createFile("application/zip", AUTOMATIC_BACKUP_FILE_NAME)) {
-                "Cannot create automatic backup destination"
-            }
-        try {
-            check(primary.name == AUTOMATIC_BACKUP_FILE_NAME) {
-                "Cannot create automatic backup with the expected name"
-            }
-            val input =
-                requireNotNull(context.contentResolver.openInputStream(staged.uri)) {
-                    "Cannot open temporary automatic backup"
-                }
-            input.buffered().use { source ->
-                context.contentResolver
-                    .openOutputStream(primary.uri)
-                    ?.buffered()
-                    ?.use(source::copyTo) ?: error("Cannot open automatic backup destination")
-            }
-            verifyCopy(primary, expected)
-        } catch (error: Exception) {
-            primary.delete()
-            throw error
-        }
-    }
-
-    override suspend fun restore(source: Uri): LibraryRestoreSummary =
-        restoreMutex.withLock {
+    override suspend fun saveArchive(
+        directory: Uri,
+        onlyChanged: Boolean,
+        keep: Int,
+        required: Set<String>,
+        onBytes: (Long, Long) -> Unit,
+        progress: suspend (Long) -> Unit,
+    ): LibraryBackupSummary? =
+        automaticBackupMutex.withLock {
             withContext(Dispatchers.IO) {
+                val snapshot = database.withTransaction { createSnapshot() }
+                if (snapshot.memes.isEmpty()) return@withContext null
+                require(snapshot.memes.mapTo(hashSetOf()) { it.contentHash }.containsAll(required))
+                val revision = snapshot.revision()
+                val bytes = snapshot.memes.sumOf { File(mediaDirectory, it.storedFileName).length() }
+                progress(bytes)
+                val job = currentCoroutineContext()
+                var done = 0L
+                val write: (java.io.OutputStream) -> Unit = { out ->
+                    writeArchive(out, snapshot) { n ->
+                        job.ensureActive()
+                        done += n
+                        onBytes(done, bytes)
+                    }
+                }
+                if (onlyChanged && isCurrent(directory, revision, verify = true)) return@withContext null
+                if (directory.toString() == DEFAULT_BACKUP_LOCATION) {
+                    if (android.os.Environment.getExternalStorageDirectory().usableSpace in 1..bytes)
+                        throw java.io.IOException("Insufficient space")
+                    check(Build.VERSION.SDK_INT >= 29)
+                    PublishedBackup(context, published).publish(keep, snapshot.memes.size, write)
+                } else {
+                    TreeBackup(context, directory, published).publish(keep, snapshot.memes.size, write)
+                }
+                check(saved.edit().putString("revision", revision)
+                    .putString("directory", directory.toString()).commit())
+                LibraryBackupSummary(snapshot.memes.size, snapshot.albums.size)
+            }
+        }
+
+    override suspend fun restore(source: Uri, merge: Boolean, preview: RestorePreview?): LibraryRestoreSummary =
+        automaticBackupMutex.withLock {
+            withContext(Dispatchers.IO) {
+                context.filesDir.listFiles()?.filter { it.name.matches(Regex("""[.]restore-[0-9a-f-]{36}""")) }
+                    ?.forEach { it.deleteRecursively() }
                 val archive = copyArchiveToCache(source)
                 val stagingRoot = File(context.filesDir, ".restore-${UUID.randomUUID()}")
                 try {
-                    ZipFile(archive).use { zip ->
-                        val candidateMediaDirectory = File(stagingRoot, "memes")
-                        val snapshot = stageBackup(zip, candidateMediaDirectory)
-                        withContext(NonCancellable) {
-                            replaceLibrary(snapshot, candidateMediaDirectory)
-                            try {
-                                thumbnailRepository.scheduleAfterRestore()
-                            } catch (error: Exception) {
-                                AppLogger.app {
-                                    "backup.restore.thumbnail_schedule_failed type=${error.javaClass.simpleName}"
-                                }
-                            }
-                        }
-                        LibraryRestoreSummary(snapshot.memes.size, snapshot.albums.size)
+                    val candidate = File(stagingRoot, "memes")
+                    val job = currentCoroutineContext()
+                    val snapshot = ZipFile(archive).use { zip ->
+                        val original = readSnapshot(zip)
+                        if (preview != null) require(original.revision() == preview.archiveRevision)
+                        val known = if (merge) memeDao.includingTrash().mapTo(hashSetOf()) { it.contentHash }
+                            else emptySet()
+                        stageBackup(zip, candidate, original, known) { job.ensureActive() }
                     }
+                    val result = libraryFiles.withLock {
+                        currentCoroutineContext().ensureActive()
+                        if (merge) {
+                            mergeLibrary(snapshot, candidate)
+                        } else {
+                            require(snapshot.memes.isNotEmpty())
+                            val before = database.withTransaction {
+                                if (preview != null) check(describe(snapshot).currentRevision == preview.currentRevision)
+                                createSnapshot(true)
+                            }
+                            saveSafety(before)
+                            currentCoroutineContext().ensureActive()
+                            withContext(NonCancellable) {
+                                check(published.edit().clear().commit())
+                                check(saved.edit().clear().commit())
+                                replaceLibrary(snapshot, candidate, before)
+                            }
+                            LibraryRestoreSummary(snapshot.memes.size, snapshot.albums.size)
+                        }
+                    }
+                    try {
+                        thumbnailRepository.scheduleAfterRestore()
+                    } catch (error: Exception) {
+                        AppLogger.app { "backup.restore.thumbnail_schedule_failed type=${error.javaClass.simpleName}" }
+                    }
+                    result
                 } finally {
                     archive.delete()
                     stagingRoot.deleteRecursively()
@@ -204,14 +216,37 @@ constructor(
             }
         }
 
-    private suspend fun createSnapshot(): LibraryBackupSnapshot {
-        val memes = memeDao.getAll()
+    private suspend fun mergeLibrary(snapshot: LibraryBackupSnapshot, candidate: File): LibraryRestoreSummary =
+        withContext(NonCancellable) {
+            val moved = mutableListOf<File>()
+            try {
+                database.withTransaction {
+                    val existing = memeDao.includingTrash().mapTo(hashSetOf()) { it.contentHash }
+                    val additions = snapshot.onlyMissing(existing)
+                    check(mediaDirectory.isDirectory || mediaDirectory.mkdirs())
+                    for (meme in additions.memes) {
+                        val target = File(mediaDirectory, meme.storedFileName)
+                        check(!target.exists() && File(candidate, meme.storedFileName).renameTo(target))
+                        moved.add(target)
+                    }
+                    insertSnapshot(additions)
+                    LibraryRestoreSummary(additions.memes.size, additions.albums.size)
+                }
+            } catch (error: Exception) {
+                // Never delete files if the transaction outcome cannot be established.
+                val referenced = memeDao.includingTrash().mapTo(hashSetOf()) { it.storedFileName }
+                moved.filterNot { it.name in referenced }.forEach { it.delete() }
+                throw error
+            }
+        }
+
+    private suspend fun createSnapshot(includeTrash: Boolean = false): LibraryBackupSnapshot {
+        val memes = if (includeTrash) memeDao.includingTrash() else memeDao.getAll()
         val tagsByMemeId = tagDao.getAllMemeTags().groupBy({ it.memeId }, { it.name })
         val albums = albumDao.getAll()
         val memeHashById = memes.associate { it.id to it.contentHash }
         val albumMemeHashes =
-            albumDao
-                .getAllMemeLinks()
+            (if (includeTrash) albumDao.allLinksIncludingTrash() else albumDao.getAllMemeLinks())
                 .groupBy({ it.albumId }, { link -> requireNotNull(memeHashById[link.memeId]) })
         return LibraryBackupSnapshot(
             memes =
@@ -241,22 +276,32 @@ constructor(
         )
     }
 
-    private fun writeArchive(output: java.io.OutputStream, snapshot: LibraryBackupSnapshot) {
+    private fun writeArchive(output: java.io.OutputStream, snapshot: LibraryBackupSnapshot, advance: (Int) -> Unit = {}) {
         ZipOutputStream(output).use { zip ->
+            zip.setLevel(java.util.zip.Deflater.BEST_SPEED)
             zip.writeTextEntry(MANIFEST_ENTRY, snapshot.toJson().toString())
             snapshot.memes.forEach { meme ->
                 val media = File(mediaDirectory, meme.storedFileName)
                 check(media.isFile) { "Media file is missing: ${meme.contentHash}" }
-                zip.writeFileEntry(mediaEntryName(meme.contentHash), media)
+                zip.writeFileEntry(mediaEntryName(meme.contentHash), media, advance)
             }
         }
     }
 
-    private fun copyArchiveToCache(source: Uri): File {
+    private suspend fun copyArchiveToCache(source: Uri): File {
         val target = File.createTempFile("library-backup-", ".zip", context.cacheDir)
         try {
             context.contentResolver.openInputStream(source)?.use { input ->
-                target.outputStream().buffered().use(input::copyTo)
+                val job = currentCoroutineContext()
+                target.outputStream().buffered().use { out ->
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        job.ensureActive()
+                        val size = input.read(buffer)
+                        if (size < 0) break
+                        out.write(buffer, 0, size)
+                    }
+                }
             } ?: error("Cannot open backup archive")
         } catch (error: Exception) {
             target.delete()
@@ -268,6 +313,7 @@ constructor(
     private suspend fun replaceLibrary(
         snapshot: LibraryBackupSnapshot,
         candidateMediaDirectory: File,
+        before: LibraryBackupSnapshot,
     ) {
         val recovery = LibraryRestoreRecovery(context)
         val sqlite = database.openHelper.writableDatabase
@@ -280,58 +326,13 @@ constructor(
                 "Cannot activate restored media"
             }
             database.withTransaction {
+                check(createSnapshot(true) == before) { "Library changed during restore" }
                 database.mediaIndexingRunDao().cancelActive(System.currentTimeMillis())
                 albumDao.deleteAll()
                 memeDao.deleteAll()
                 tagDao.deleteAll()
 
-                val restoredMemes =
-                    snapshot.memes.map { meme ->
-                        MemeEntity(
-                            fileName = meme.fileName,
-                            mediaType = meme.mediaType,
-                            mimeType = meme.mimeType,
-                            addedAtMillis = meme.addedAtMillis,
-                            contentHash = meme.contentHash,
-                            storedFileName = meme.storedFileName,
-                            description = meme.description,
-                            isFavorite = meme.isFavorite,
-                            lastUsedAtMillis = meme.lastUsedAtMillis,
-                            usageCount = meme.usageCount,
-                        )
-                    }
-                val restoredIds = memeDao.insertAll(restoredMemes)
-                val memeIdByHash = snapshot.memes.map { it.contentHash }.zip(restoredIds).toMap()
-                val tagIdByNormalizedName = mutableMapOf<String, Long>()
-                snapshot.memes.forEach { meme ->
-                    val memeId = requireNotNull(memeIdByHash[meme.contentHash])
-                    meme.tags.forEach { name ->
-                        val normalized = MemeTextRules.normalizeTag(name)
-                        val tagId =
-                            tagIdByNormalizedName.getOrPut(normalized) {
-                                tagDao.insertTag(
-                                    TagEntity(name = name, normalizedName = normalized)
-                                )
-                            }
-                        tagDao.insertLink(MemeTagEntity(memeId, tagId))
-                    }
-                }
-                snapshot.albums.forEach { album ->
-                    val albumId =
-                        albumDao.insert(
-                            AlbumEntity(
-                                name = album.name,
-                                normalizedName = AlbumNameRules.normalize(album.name),
-                                createdAtMillis = album.createdAtMillis,
-                            )
-                        )
-                    check(albumId != -1L) { "Cannot restore album: ${album.name}" }
-                    albumDao.insertMemeLinks(
-                        album.memeHashes.map { hash ->
-                            AlbumMemeEntity(albumId, requireNotNull(memeIdByHash[hash]))
-                        }
-                    )
-                }
+                insertSnapshot(snapshot)
                 recovery.markCommitted(sqlite, restoreId)
             }
         } catch (error: Exception) {
@@ -345,18 +346,78 @@ constructor(
         recovery.recover(sqlite)
     }
 
+    private suspend fun insertSnapshot(snapshot: LibraryBackupSnapshot) {
+        val restoredMemes =
+            snapshot.memes.map { meme ->
+                MemeEntity(
+                    fileName = meme.fileName,
+                    mediaType = meme.mediaType,
+                    mimeType = meme.mimeType,
+                    addedAtMillis = meme.addedAtMillis,
+                    contentHash = meme.contentHash,
+                    storedFileName = meme.storedFileName,
+                    description = meme.description,
+                    isFavorite = meme.isFavorite,
+                    lastUsedAtMillis = meme.lastUsedAtMillis,
+                    usageCount = meme.usageCount,
+                )
+            }
+        val restoredIds = memeDao.insertAll(restoredMemes)
+        val memeIdByHash = snapshot.memes.map { it.contentHash }.zip(restoredIds).toMap()
+        val tagIdByNormalizedName = mutableMapOf<String, Long>()
+        snapshot.memes.forEach { meme ->
+            val memeId = requireNotNull(memeIdByHash[meme.contentHash])
+            meme.tags.forEach { name ->
+                val normalized = MemeTextRules.normalizeTag(name)
+                val tagId =
+                    tagIdByNormalizedName.getOrPut(normalized) {
+                        tagDao.findByName(normalized)?.id ?: tagDao.insertTag(
+                            TagEntity(name = name, normalizedName = normalized)
+                        )
+                    }
+                tagDao.insertLink(MemeTagEntity(memeId, tagId))
+            }
+        }
+        val albums = albumDao.getAll().associateBy { it.normalizedName }
+        snapshot.albums.forEach { album ->
+            val albumId =
+                albums[AlbumNameRules.normalize(album.name)]?.id ?: albumDao.insert(
+                    AlbumEntity(
+                        name = album.name,
+                        normalizedName = AlbumNameRules.normalize(album.name),
+                        createdAtMillis = album.createdAtMillis,
+                    )
+                )
+            check(albumId != -1L) { "Cannot restore album: ${album.name}" }
+            albumDao.insertMemeLinks(
+                album.memeHashes.map { hash ->
+                    AlbumMemeEntity(albumId, requireNotNull(memeIdByHash[hash]))
+                }
+            )
+        }
+    }
+
     private fun ZipOutputStream.writeTextEntry(name: String, value: String) {
         putNextEntry(ZipEntry(name))
-        write(value.toByteArray(Charsets.UTF_8))
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= MAX_MANIFEST_BYTES)
+        write(bytes)
         closeEntry()
     }
 
-    private fun ZipOutputStream.writeFileEntry(name: String, file: File) {
+    private fun ZipOutputStream.writeFileEntry(name: String, file: File, advance: (Int) -> Unit) {
         putNextEntry(ZipEntry(name))
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             file.inputStream().buffered().use { input ->
-                java.security.DigestInputStream(input, digest).copyTo(this)
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                    write(buffer, 0, n)
+                    advance(n)
+                }
             }
             check(mediaEntryName(digest.digest().hex()) == name) { "Media hash mismatch" }
         } finally {
@@ -366,11 +427,4 @@ constructor(
 
     private val mediaDirectory: File
         get() = File(context.filesDir, "memes")
-
-    private companion object {
-        const val AUTOMATIC_BACKUP_FILE_NAME = "meme-organizer-library-backup.zip"
-        const val AUTOMATIC_BACKUP_TEMP_FILE_NAME = ".meme-organizer-library-backup.new.zip"
-        const val LEGACY_AUTOMATIC_BACKUP_PREVIOUS_FILE_NAME =
-            ".meme-organizer-library-backup.previous.zip"
-    }
 }

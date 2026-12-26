@@ -11,13 +11,21 @@ import ru.landilf.memeorganizer.R
 fun ImportSummary.asText(): String =
     when (this) {
         is ImportSummary.Completed ->
-            stringResource(R.string.import_summary, imported, duplicates, failed)
+            buildString {
+                append(stringResource(R.string.import_summary, imported, duplicates, failed))
+                if (trashed > 0) append(stringResource(R.string.import_trashed, trashed))
+                if (unsupported > 0) append(stringResource(R.string.import_unsupported_delete, unsupported))
+            }
 
         is ImportSummary.Interrupted -> stringResource(R.string.import_interrupted, imported)
     }
 
 @Composable
 fun ImportSummaryDialog(summary: ImportSummary, onDismiss: () -> Unit) {
+    if (summary is ImportSummary.Completed && summary.originals.isNotEmpty()) {
+        OriginalRemovalDialog(summary.originals, summary.asText() + "\n\n") { onDismiss() }
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {

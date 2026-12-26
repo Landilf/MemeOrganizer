@@ -35,7 +35,7 @@ import ru.landilf.memeorganizer.data.storage.entities.search.TextEmbeddingEntity
             AlbumEntity::class,
             AlbumMemeEntity::class,
         ],
-    version = 15,
+    version = 16,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

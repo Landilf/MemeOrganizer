@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.domain.repository
 
 import kotlinx.coroutines.flow.Flow
+import ru.landilf.memeorganizer.domain.model.settings.BackupMode
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
@@ -9,6 +10,12 @@ import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 import ru.landilf.memeorganizer.domain.model.settings.UpdateCheckPeriod
 
 interface AppSettingsRepository {
+    suspend fun setDeleteOriginals(value: Boolean)
+
+    suspend fun setTrashDays(value: Int)
+
+    suspend fun setUseTrash(value: Boolean)
+
     fun observeSettings(): Flow<AppSettings>
 
     suspend fun setExpandableSortMenu(enabled: Boolean)
@@ -35,15 +42,16 @@ interface AppSettingsRepository {
 
     suspend fun setVideoOcrFpsQuarters(value: Int)
 
-    suspend fun setAutomaticBackupEnabled(enabled: Boolean)
+    suspend fun setBackupCopies(count: Int)
+
+    suspend fun setBackupMode(mode: BackupMode)
 
     suspend fun setAutomaticBackupPeriod(period: AutomaticBackupPeriod)
 
-    suspend fun setAutomaticBackupDirectory(uri: String, name: String?)
+    suspend fun setAutomaticBackupDirectory(uri: String, name: String?, enable: Boolean = false)
 
-    suspend fun recordAutomaticBackupSuccess(atMillis: Long)
+    suspend fun recordAutomaticBackupSuccess(directory: String, atMillis: Long)
 
-    suspend fun recordAutomaticBackupError(error: String)
+    suspend fun recordAutomaticBackupError(directory: String, error: String)
 
-    suspend fun clearAutomaticBackupStatus()
 }

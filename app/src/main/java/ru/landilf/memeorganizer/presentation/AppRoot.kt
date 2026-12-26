@@ -18,6 +18,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,8 @@ import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
 import ru.landilf.memeorganizer.presentation.importing.ImportScreen
+import ru.landilf.memeorganizer.presentation.media.MediaBrowser
+import ru.landilf.memeorganizer.presentation.media.BrowserMode
 import ru.landilf.memeorganizer.presentation.importing.ImportViewModel
 import ru.landilf.memeorganizer.presentation.indexing.IndexingHistoryScreen
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
@@ -45,6 +48,7 @@ import ru.landilf.memeorganizer.presentation.theme.ThemeTransition
 import ru.landilf.memeorganizer.presentation.theme.rememberThemeTransitionState
 
 private const val SEARCH_CANDIDATE_IDS_KEY = "search_candidate_ids"
+private const val REMOVED_IDS_KEY = "removed_result_ids"
 
 @Composable
 fun AppRoot(
@@ -106,7 +110,11 @@ fun AppRoot(
         }
     }
     MemeOrganizerTheme(darkTheme = darkTheme) {
-        if (
+        if (rootSettings.offerBackupSetup && !importState.importing && importState.sources.isEmpty() &&
+            importState.summary == null && navController.currentBackStackEntryAsState().value?.destination?.route == "library"
+        ) {
+            ru.landilf.memeorganizer.presentation.settings.FirstBackupSetup()
+        } else if (
             appUpdateState.downloadProgress != null ||
                 appUpdateState.downloadedApk != null ||
                 appUpdateState.failureVisible ||
@@ -126,7 +134,8 @@ fun AppRoot(
             )
         }
         CompositionLocalProvider(
-            LocalAlternativeDropdownMenus provides rootSettings.alternativeDropdownMenus
+            LocalAlternativeDropdownMenus provides rootSettings.alternativeDropdownMenus,
+            ru.landilf.memeorganizer.presentation.library.LocalUseTrash provides rootSettings.useTrash,
         ) {
             ThemeTransition(themeTransition, darkTheme) {
                 NavHost(navController = navController, startDestination = "library") {
@@ -149,8 +158,9 @@ fun AppRoot(
                             onOpenModelSettings = {
                                 navController.navigate("settings?tab=updates")
                             },
+                            onGallery = { navController.navigate("gallery") },
                             onFilesSelected = { sources ->
-                                importViewModel.setSources(sources)
+                                importViewModel.setSources(sources, explicitPick = true)
                                 navController.navigate("import")
                             },
                             memes = loadedMemes.orEmpty(),
@@ -212,6 +222,15 @@ fun AppRoot(
                     }
                     composable("search") { entry ->
                         val searchViewModel: SearchViewModel = hiltViewModel()
+                        LaunchedEffect(entry) {
+                            entry.savedStateHandle.getStateFlow(REMOVED_IDS_KEY, arrayListOf<Long>())
+                                .collect { removed ->
+                                    if (removed.isNotEmpty()) {
+                                        searchViewModel.removeResults(removed.toSet())
+                                        entry.savedStateHandle[REMOVED_IDS_KEY] = arrayListOf<Long>()
+                                    }
+                                }
+                        }
                         LaunchedEffect(entry) {
                             entry.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                                 searchViewModel.keepEncoderReady()
@@ -300,6 +319,12 @@ fun AppRoot(
                             LibraryViewer(
                                 memes = if (searchId != null) candidateMemes.orEmpty() else memes,
                                 initialId = memeId,
+                                onDeleted = { id ->
+                                    navController.previousBackStackEntry?.savedStateHandle?.let { state ->
+                                        val old = state.get<ArrayList<Long>>(REMOVED_IDS_KEY).orEmpty()
+                                        state[REMOVED_IDS_KEY] = ArrayList(old + id)
+                                    }
+                                },
                                 viewModel = libraryViewModel,
                                 onBack = { backFrom(entry) },
                                 onCopy = { meme ->
@@ -363,6 +388,8 @@ fun AppRoot(
                             onBack = { backFrom(entry) },
                             onDeveloper = { navController.navigate("developer") },
                             onComponents = { navController.navigate("components") },
+                            onTrash = { navController.navigate("trash") },
+                            onOriginals = { navController.navigate("originals") },
                         )
                     }
                     composable("components") { entry ->
@@ -389,10 +416,25 @@ fun AppRoot(
                             onBack = { backFrom(entry) },
                         )
                     }
+                    for (mode in BrowserMode.entries) {
+                        composable(mode.route) { entry ->
+                            MediaBrowser(
+                                mode = mode,
+                                onBack = { backFrom(entry) },
+                                onPick = { sources, explicit ->
+                                    if (backFrom(entry)) {
+                                        importViewModel.setSources(sources, explicit)
+                                        navController.navigate("import")
+                                    }
+                                },
+                            )
+                        }
+                    }
                     composable("import") {
                         ImportScreen(
                             importState,
                             importViewModel,
+                            deleteOriginals = rootSettings.deleteOriginals,
                             onClose = {
                                 if (navController.currentDestination?.route == "import") {
                                     navController.popBackStack("library", inclusive = false)

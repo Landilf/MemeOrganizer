@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.core.logging.LightLogStore
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
+import ru.landilf.memeorganizer.data.storage.entities.album.AlbumEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingRunEntity
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
@@ -76,6 +77,47 @@ class MemeDetailsRepositoryImplTest {
 
         repository.setFavorite(id, false)
         assertFalse(requireNotNull(database.memeDao().getById(id)).isFavorite)
+    }
+
+    @Test
+    fun trashHidesMediaAndRestoresMetadataAndLinks() = runBlocking {
+        val details = MemeDetails("Описание", listOf("Кот"))
+        repository.save(id, details)
+        repository.setFavorite(id, true)
+        val album = database.albumDao().insert(AlbumEntity(name = "A", normalizedName = "a", createdAtMillis = 1))
+        database.albumDao().addMemes(album, setOf(id))
+        database.mediaIndexingDao().upsert(MediaIndexingEntity(id, "done", 0, null, 1))
+        repository.delete(setOf(id), toTrash = true)
+        assertTrue(file.exists())
+        assertTrue(database.memeDao().getAll().isEmpty())
+        assertTrue(database.memeDao().observeMemes().first().isEmpty())
+        assertTrue(database.textEmbeddingDao().searchDocuments().isEmpty())
+        assertTrue(database.albumDao().getAllMemeLinks().isEmpty())
+        assertNull(database.albumDao().observeAlbums().first().single().coverMemeId)
+        assertEquals(0, repository.observeTags().first().single().usageCount)
+        assertEquals(id, database.memeDao().observeTrash().first().single().id)
+
+        repository.restore(setOf(id))
+        repository.purge(setOf(id))
+        assertEquals("media", file.readText())
+        assertEquals(details, repository.load(id))
+        assertTrue(database.memeDao().getAll().single().isFavorite)
+        assertEquals(id, database.albumDao().observeMemes(album).first().single().id)
+        assertEquals("done", database.mediaIndexingDao().observeAll().first().single().status)
+    }
+
+    @Test
+    fun purgeHonorsCutoffAndRemovesPendingWork() = runBlocking {
+        database.mediaIndexingDao().upsert(MediaIndexingEntity(id, "pending", 0, null, 1))
+        repository.delete(setOf(id), toTrash = true)
+        assertNull(database.mediaIndexingDao().getByMemeId(id))
+        val at = requireNotNull(database.memeDao().trashed(id)?.trashedAtMillis)
+        assertTrue(database.memeDao().expired(at - 1).isEmpty())
+        repository.purge(setOf(id), at - 1)
+        assertTrue(file.exists())
+        repository.purge(setOf(id), at)
+        assertFalse(file.exists())
+        assertNull(database.memeDao().trashed(id))
     }
 
     @Test
