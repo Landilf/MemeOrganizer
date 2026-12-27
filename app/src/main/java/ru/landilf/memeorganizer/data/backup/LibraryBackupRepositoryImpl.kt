@@ -155,7 +155,7 @@ constructor(
                 if (directory.toString() == DEFAULT_BACKUP_LOCATION) {
                     if (android.os.Environment.getExternalStorageDirectory().usableSpace in 1..bytes)
                         throw java.io.IOException("Insufficient space")
-                    check(Build.VERSION.SDK_INT >= 29)
+                    if (Build.VERSION.SDK_INT < 29) throw IllegalStateException("Default backup location requires Android 10")
                     PublishedBackup(context, published).publish(keep, snapshot.memes.size, write)
                 } else {
                     TreeBackup(context, directory, published).publish(keep, snapshot.memes.size, write)
