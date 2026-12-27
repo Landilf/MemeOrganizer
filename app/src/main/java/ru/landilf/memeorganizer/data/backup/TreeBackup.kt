@@ -19,6 +19,32 @@ internal class TreeBackup(
     private val uriKey = "uri:$directory"
     private val nameKey = "name:$directory"
 
+    private val pendingUri = "pendingUri:$directory"
+    private val pendingName = "pendingName:$directory"
+
+    private fun clearPending() {
+        check(state.edit().remove(pendingUri).remove(pendingName).commit())
+    }
+
+    private fun recoverEmptyDocument() {
+        val uri = state.getString(pendingUri, null) ?: return
+        val name = state.getString(pendingName, null) ?: return
+        // A provider can report zero length for unknown sizes. Confirm EOF before deleting.
+        try {
+            val file = parent.findFile(name)
+            if (file != null && file.uri.toString() == uri && file.isFile &&
+                file.length() == 0L && resolver.openInputStream(file.uri)?.use { it.read() } == -1
+            ) {
+                check(file.delete())
+            }
+        } catch (error: Exception) {
+            ru.landilf.memeorganizer.core.logging.AppLogger.app {
+                "backup.cleanup.failed type=${error.javaClass.simpleName}"
+            }
+        }
+        clearPending()
+    }
+
     private fun previous(): DocumentFile? {
         val name = state.getString(nameKey, null) ?: return null
         val uri = state.getString(uriKey, null) ?: return null
@@ -30,7 +56,8 @@ internal class TreeBackup(
         return !verify || resolver.matchesBackup(document.uri, state.getString("hash:$directory", null))
     }
 
-    fun publish(keep: Int = 1, count: Int = 0, write: (OutputStream) -> Unit) {
+    fun publish(keep: Int = 1, count: Int = 0, revision: String? = null, write: (OutputStream) -> Unit) {
+        recoverEmptyDocument()
         val old = previous()
         val base = "MemeOrganizer-${UUID.randomUUID()}"
         val document = parent.createFile("application/zip", "$base.zip")
@@ -40,12 +67,14 @@ internal class TreeBackup(
         check(name != null && name.startsWith(base) && name.endsWith(".zip", ignoreCase = true))
         val digest: String
         try {
+            check(state.edit().putString(pendingUri, document.uri.toString()).putString(pendingName, name).commit())
             digest = resolver.writeVerifiedBackup(document.uri, write)
         } catch (error: Exception) {
-            runCatching { document.delete() }
+            if (runCatching { document.delete() }.getOrDefault(false)) clearPending()
             throw error
         }
-        rememberArchive(state, ":$directory", document.uri, name, digest, keep, count) { uri, title, hash ->
+        clearPending()
+        rememberArchive(state, ":$directory", document.uri, name, digest, keep, count, revision) { uri, title, hash ->
             val file = parent.findFile(title)
             if (file != null && file.uri == uri && file.isFile && resolver.matchesBackup(uri, hash)) {
                 check(file.delete())

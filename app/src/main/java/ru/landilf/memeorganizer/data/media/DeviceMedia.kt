@@ -18,19 +18,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
+import ru.landilf.memeorganizer.domain.model.importing.MediaItem
 import ru.landilf.memeorganizer.domain.model.importing.Original
-
-internal data class MediaItem(
-    val uri: Uri,
-    val name: String,
-    val type: String,
-    val bytes: Long,
-    val time: Long,
-    val album: String = "",
-    val folder: String = "",
-    val hash: String? = null,
-    val trashId: Long? = null,
-)
+import ru.landilf.memeorganizer.domain.repository.DeviceMediaRepository
 
 internal suspend fun InputStream.mediaHash(): String {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -47,21 +37,15 @@ internal suspend fun InputStream.mediaHash(): String {
 internal class DeviceMedia @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val memes: MemeDao,
-) {
+) : DeviceMediaRepository {
     private val resolver = context.contentResolver
     private fun local(row: MemeEntity) = File(context.filesDir, "memes/${row.storedFileName}")
 
-    fun trash(row: MemeEntity): MediaItem {
-        val file = local(row)
-        return MediaItem(file.toUri(), row.fileName, row.mimeType, file.length(),
-            requireNotNull(row.trashedAtMillis), trashId = row.id)
-    }
-
     // One cursor per browsing session. Only the next page is materialized on scroll.
-    suspend fun browse(
-        album: String? = null,
-        albumsOnly: Boolean = false,
-        scan: Boolean = false,
+    override suspend fun browse(
+        album: String?,
+        albumsOnly: Boolean,
+        scan: Boolean,
         page: suspend (List<MediaItem>, Boolean, Int) -> Unit,
     ) {
         val library = if (scan) memes.getAll() else emptyList()
@@ -105,7 +89,7 @@ internal class DeviceMedia @Inject constructor(
                         continue
                     }
                 } else null
-                batch.add(MediaItem(uri, it.getString(1).orEmpty(), it.getString(2).orEmpty(),
+                batch.add(MediaItem(uri.toString(), it.getString(1).orEmpty(), it.getString(2).orEmpty(),
                     size, it.getLong(4) * 1000, bucket, it.getString(6).orEmpty(), hash))
                 if (batch.size == 120 && !scan && !albumsOnly) {
                     page(batch.toList(), false, skipped)

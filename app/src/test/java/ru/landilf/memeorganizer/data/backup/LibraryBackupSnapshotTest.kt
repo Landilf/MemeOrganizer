@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.data.backup
 
+import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -66,6 +67,37 @@ class LibraryBackupSnapshotTest {
             if (payload != null) entry("media/$hash", payload)
         }
         return ZipFile(file)
+    }
+
+    @Test
+    fun insufficientSpaceStopsRestoreBeforeExtraction() {
+        val volume = object : File(folder.root.path) {
+            override fun getUsableSpace() = 2L
+        }
+        val destination = object : File(candidate.path) {
+            override fun getAbsoluteFile(): File = this
+            override fun getParentFile(): File = volume
+        }
+        archive(snapshot.toJson(), "abc").use { zip ->
+            assertThrows(IllegalArgumentException::class.java) { stageBackup(zip, destination) }
+            assertFalse(candidate.exists())
+            verifyBackup(zip)
+        }
+    }
+
+    @Test
+    fun interruptedExtractionCanBeRetriedFromTheSameArchive() {
+        archive(snapshot.toJson(), "abc").use { zip ->
+            var reads = 0
+            assertThrows(java.io.IOException::class.java) {
+                stageBackup(zip, candidate) {
+                    if (++reads == 2) throw java.io.IOException("No space left on device")
+                }
+            }
+            val retry = folder.root.resolve("retry")
+            val restored = stageBackup(zip, retry)
+            assertEquals("abc", retry.resolve(restored.memes.single().storedFileName).readText())
+        }
     }
 
     @Test

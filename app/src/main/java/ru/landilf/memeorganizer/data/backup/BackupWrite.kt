@@ -29,6 +29,7 @@ internal fun rememberArchive(
     digest: String,
     keep: Int,
     count: Int,
+    revision: String?,
     remove: (Uri, String, String) -> Unit,
 ) {
     val old = (0..2).mapNotNull { i ->
@@ -40,7 +41,8 @@ internal fun rememberArchive(
     }
     val retain = retention(keep, state.getInt("count$key", 0), count)
     val entries = listOf(Triple(uri, name, digest)) + old
-    val editor = state.edit().putInt("count$key", count)
+    // Never let a crash associate the previous revision with the newly published ZIP.
+    val editor = state.edit().putInt("count$key", count).putString("revision$key", revision)
     for (i in 0..2) {
         val suffix = if (i == 0) key else "$key#$i"
         val item = entries.getOrNull(i)?.takeIf { i < retain }

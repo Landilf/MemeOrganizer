@@ -17,6 +17,7 @@ import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.album.AlbumEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingRunEntity
+import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
 import ru.landilf.memeorganizer.fixtures.imageEntity
@@ -104,6 +105,22 @@ class MemeDetailsRepositoryImplTest {
         assertTrue(database.memeDao().getAll().single().isFavorite)
         assertEquals(id, database.albumDao().observeMemes(album).first().single().id)
         assertEquals("done", database.mediaIndexingDao().observeAll().first().single().status)
+    }
+
+    @Test
+    fun trashExportLookupExcludesRestoredMedia() = runBlocking {
+        val trash = TrashRepositoryImpl(context, database.memeDao(), MemeStorageMapper(), repository)
+        repository.delete(setOf(id), toTrash = true)
+        val item = trash.observeTrash().first().single()
+        assertEquals(id, item.trashId)
+        assertEquals(file.length(), item.bytes)
+        assertEquals(file.name, trash.getTrashed(id)?.storedFileName)
+
+        trash.restore(setOf(id))
+        assertTrue(trash.observeTrash().first().isEmpty())
+        assertNull(trash.getTrashed(id))
+        trash.purge(setOf(id))
+        assertEquals("media", file.readText())
     }
 
     @Test

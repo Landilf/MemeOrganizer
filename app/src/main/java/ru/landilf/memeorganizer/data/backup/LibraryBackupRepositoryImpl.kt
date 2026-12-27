@@ -109,16 +109,18 @@ constructor(
         }
     }
 
-    private val saved by lazy { context.getSharedPreferences("backup_revision", Context.MODE_PRIVATE) }
-
-    override suspend fun needsBackup(directory: Uri): Boolean = withContext(Dispatchers.IO) {
-        val snapshot = database.withTransaction { createSnapshot() }
-        snapshot.memes.isNotEmpty() && !isCurrent(directory, snapshot.revision())
-    }
+    override suspend fun needsBackup(directory: Uri): Boolean =
+        // An edit can revert to the old revision while a different snapshot replaces it.
+        automaticBackupMutex.withLock {
+            withContext(Dispatchers.IO) {
+                val snapshot = database.withTransaction { createSnapshot() }
+                snapshot.memes.isNotEmpty() && !isCurrent(directory, snapshot.revision())
+            }
+        }
 
     private fun isCurrent(directory: Uri, revision: String, verify: Boolean = false): Boolean {
-        if (saved.getString("revision", null) != revision ||
-            saved.getString("directory", null) != directory.toString()) return false
+        val key = if (directory.toString() == DEFAULT_BACKUP_LOCATION) "" else ":$directory"
+        if (published.getString("revision$key", null) != revision) return false
         return runCatching {
             if (directory.toString() == DEFAULT_BACKUP_LOCATION && Build.VERSION.SDK_INT >= 29)
                 PublishedBackup(context, published).exists(verify)
@@ -156,12 +158,10 @@ constructor(
                     if (android.os.Environment.getExternalStorageDirectory().usableSpace in 1..bytes)
                         throw java.io.IOException("Insufficient space")
                     if (Build.VERSION.SDK_INT < 29) throw IllegalStateException("Default backup location requires Android 10")
-                    PublishedBackup(context, published).publish(keep, snapshot.memes.size, write)
+                    PublishedBackup(context, published).publish(keep, snapshot.memes.size, revision, write)
                 } else {
-                    TreeBackup(context, directory, published).publish(keep, snapshot.memes.size, write)
+                    TreeBackup(context, directory, published).publish(keep, snapshot.memes.size, revision, write)
                 }
-                check(saved.edit().putString("revision", revision)
-                    .putString("directory", directory.toString()).commit())
                 LibraryBackupSummary(snapshot.memes.size, snapshot.albums.size)
             }
         }
@@ -197,7 +197,6 @@ constructor(
                             currentCoroutineContext().ensureActive()
                             withContext(NonCancellable) {
                                 check(published.edit().clear().commit())
-                                check(saved.edit().clear().commit())
                                 replaceLibrary(snapshot, candidate, before)
                             }
                             LibraryRestoreSummary(snapshot.memes.size, snapshot.albums.size)

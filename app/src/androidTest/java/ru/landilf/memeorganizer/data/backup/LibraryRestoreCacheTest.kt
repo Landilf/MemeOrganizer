@@ -9,6 +9,9 @@ import java.io.File
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -18,6 +21,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
+import ru.landilf.memeorganizer.data.storage.entities.album.AlbumEntity
+import ru.landilf.memeorganizer.data.storage.entities.meme.MemeTagEntity
+import ru.landilf.memeorganizer.data.storage.entities.meme.TagEntity
+import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_LOCATION
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
 import ru.landilf.memeorganizer.fixtures.imageEntity
 import ru.landilf.memeorganizer.fixtures.sha256Hex
@@ -87,6 +94,41 @@ class LibraryRestoreCacheTest {
     }
 
     @Test
+    fun retryRemovesOnlyTheInterruptedEmptyDocument() {
+        val store = treeBackup()
+        val folder = File(root, "external")
+        store.publish { it.write(1) }
+        val previous = folder.listFiles()!!.single()
+        val unrelated = File(folder, "MemeOrganizer-${UUID.randomUUID()}.zip").apply { createNewFile() }
+
+        // Skip the normal Exception cleanup to simulate losing the writer process.
+        assertThrows(AssertionError::class.java) {
+            store.publish { throw AssertionError("Process stopped") }
+        }
+        val interrupted = folder.listFiles()!!.single { it != previous && it != unrelated }
+        assertEquals(0L, interrupted.length())
+        val retry = treeBackup()
+        retry.publish(keep = 2) { it.write(2) }
+
+        assertTrue(retry.exists(verify = true))
+        assertTrue(!interrupted.exists())
+        assertTrue(unrelated.exists())
+        assertEquals(1, previous.readBytes().single().toInt())
+    }
+
+    @Test
+    fun retryPreservesAnInterruptedDocumentWithExternalContent() {
+        val store = treeBackup()
+        assertThrows(AssertionError::class.java) {
+            store.publish { throw AssertionError("Process stopped") }
+        }
+        val interrupted = File(root, "external").listFiles()!!.single()
+        interrupted.writeText("external")
+        treeBackup().publish { it.write(2) }
+        assertEquals("external", interrupted.readText())
+    }
+
+    @Test
     fun onlyReplacesVerifiedDocumentsOwnedByThisInstallation() {
         val store = treeBackup()
         val folder = File(root, "external")
@@ -102,6 +144,24 @@ class LibraryRestoreCacheTest {
         assertTrue(!first.exists())
         assertEquals("legacy", legacy.readText())
         assertEquals(2, folder.listFiles()!!.size)
+    }
+
+    @Test
+    fun revisionAndArchiveAdvanceTogetherAcrossFailedWrites() {
+        val store = treeBackup()
+        val key = ":" + Uri.fromFile(File(root, "external"))
+        val state = context.getSharedPreferences("published_backup", Context.MODE_PRIVATE)
+        store.publish(revision = "first") { it.write(1) }
+        val first = state.getString("uri$key", null)
+        assertThrows(java.io.IOException::class.java) {
+            store.publish(revision = "second") { throw java.io.IOException("No space left on device") }
+        }
+        assertEquals(first, state.getString("uri$key", null))
+        assertEquals("first", state.getString("revision$key", null))
+        assertTrue(treeBackup().exists(verify = true))
+        treeBackup().publish(revision = "second") { it.write(2) }
+        assertNotEquals(first, state.getString("uri$key", null))
+        assertEquals("second", state.getString("revision$key", null))
     }
 
     @Test
@@ -175,6 +235,88 @@ class LibraryRestoreCacheTest {
         assertEquals(123L, dao.trashed(removed)?.trashedAtMillis)
         assertEquals(3, dao.getAll().size)
         assertEquals(4, media.listFiles()!!.size)
+    }
+
+    private suspend fun seedMedia(): Long {
+        val media = File(context.filesDir, "memes").apply { mkdirs() }
+        val bytes = "fixture".toByteArray()
+        File(media, "fixture").writeBytes(bytes)
+        val row = imageEntity("example.png", bytes.sha256Hex(), "fixture", 123L, "Кот")
+            .copy(isFavorite = true, lastUsedAtMillis = 456L, usageCount = 8L)
+        return database.memeDao().insert(row)
+    }
+
+    @Test
+    fun mergeIntoEmptyLibraryRestoresMetadataAndRelationships() = runBlocking {
+        val id = seedMedia()
+        val dao = database.memeDao()
+        val original = dao.getAll().single()
+        val tags = database.tagDao()
+        val tag = tags.insertTag(TagEntity(name = "Cat", normalizedName = "cat"))
+        tags.insertLink(MemeTagEntity(id, tag))
+        val albums = database.albumDao()
+        val album = AlbumEntity(name = "Cats", normalizedName = "cats", createdAtMillis = 321L)
+        albums.insertWithMemes(album, setOf(id))
+        val repo = backupRepository()
+        val uri = Uri.fromFile(File(root, "export.zip"))
+        repo.create(uri)
+        albums.deleteAll()
+        tags.deleteAll()
+        dao.deleteAll()
+        assertTrue(File(context.filesDir, "memes/fixture").delete())
+
+        assertEquals(1, repo.restore(uri).memeCount)
+        val restored = dao.getAll().single()
+        assertEquals(original.copy(id = restored.id, storedFileName = restored.storedFileName), restored)
+        assertEquals("fixture", File(context.filesDir, "memes/" + restored.storedFileName).readText())
+        assertEquals(listOf("Cat"), tags.getMemeTags(restored.id))
+        val link = albums.getAllMemeLinks().single()
+        assertEquals(restored.id, link.memeId)
+        assertEquals(album.copy(id = link.albumId), albums.getAll().single())
+    }
+
+    @Test
+    fun replacementRefusesLibraryChangedAfterPreview() = runBlocking {
+        val id = seedMedia()
+        val repo = backupRepository()
+        val uri = Uri.fromFile(File(root, "replace.zip"))
+        repo.create(uri)
+        val preview = repo.preview(uri)
+        database.memeDao().updateDescription(id, "edited")
+        val error = runCatching { repo.restore(uri, merge = false, preview = preview) }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+        assertEquals("edited", database.memeDao().getById(id)?.description)
+        assertEquals("fixture", File(context.filesDir, "memes/fixture").readText())
+        assertEquals(0, scheduled)
+    }
+
+    @Test
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    fun revertingEditWhilePublishingStillRequestsFollowUp() = runBlocking {
+        val id = seedMedia()
+        val repo = backupRepository()
+        val directory = Uri.parse(DEFAULT_BACKUP_LOCATION)
+        val state = context.getSharedPreferences("published_backup", Context.MODE_PRIVATE)
+        try {
+            repo.saveArchive(directory, onlyChanged = true)
+            assertTrue(!repo.needsBackup(directory))
+            database.memeDao().updateDescription(id, "temporary")
+            lateinit var requested: Deferred<Boolean>
+            repo.saveArchive(directory, onlyChanged = true) {
+                database.memeDao().updateDescription(id, "Кот")
+                requested = async(start = CoroutineStart.UNDISPATCHED) { repo.needsBackup(directory) }
+            }
+            assertTrue(repo.needsBackup(directory))
+            assertTrue("The change observer missed the reverted edit", requested.await())
+            assertEquals(1, repo.saveArchive(directory, onlyChanged = true)?.memeCount)
+            assertTrue(!backupRepository().needsBackup(directory))
+            val current = Uri.parse(requireNotNull(state.getString("uri", null)))
+            val preview = repo.preview(current)
+            assertTrue(preview.currentRevision.startsWith(preview.archiveRevision))
+        } finally {
+            state.getString("uri", null)?.let { context.contentResolver.delete(Uri.parse(it), null, null) }
+        }
+        Unit
     }
 
     @Test

@@ -39,7 +39,7 @@ internal class PublishedBackup(
         }
     }
 
-    fun publish(keep: Int = 1, count: Int = 0, write: (OutputStream) -> Unit) {
+    fun publish(keep: Int = 1, count: Int = 0, revision: String? = null, write: (OutputStream) -> Unit) {
         val name = "MemeOrganizer-" + UUID.randomUUID() + ".zip"
         val values = ContentValues().apply {
             put(MediaColumns.DISPLAY_NAME, name)
@@ -59,7 +59,7 @@ internal class PublishedBackup(
             runCatching { resolver.delete(uri, null, null) }
             throw error
         }
-        rememberArchive(state, "", uri, name, digest, keep, count) { path, title, hash ->
+        rememberArchive(state, "", uri, name, digest, keep, count, revision) { path, title, hash ->
             if (owned(path, title) != null && resolver.matchesBackup(path, hash)) {
                 check(resolver.delete(path, null, null) == 1)
             }

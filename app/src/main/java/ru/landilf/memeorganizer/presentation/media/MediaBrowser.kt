@@ -28,12 +28,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import ru.landilf.memeorganizer.R
-import ru.landilf.memeorganizer.data.media.MediaItem
+import ru.landilf.memeorganizer.domain.model.importing.MediaItem
 import ru.landilf.memeorganizer.domain.model.importing.Original
 import ru.landilf.memeorganizer.presentation.common.*
 import ru.landilf.memeorganizer.presentation.importing.OriginalRemovalDialog
@@ -46,7 +48,7 @@ private fun permissions() = when {
     else -> arrayOf(READ_EXTERNAL_STORAGE)
 }
 
-private fun Context.canBrowse() = permissions().any {
+private fun Context.mediaGrants() = permissions().filterTo(mutableSetOf()) {
     checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
 }
 
@@ -61,7 +63,8 @@ internal fun MediaBrowser(
     val context = LocalContext.current
     val gallery = mode == BrowserMode.Gallery
     val trash = mode == BrowserMode.Trash
-    var access by remember { mutableStateOf(trash || context.canBrowse()) }
+    var grants by remember(mode) { mutableStateOf(if (trash) emptySet<String>() else context.mediaGrants()) }
+    val access = trash || grants.isNotEmpty()
     var requested by rememberSaveable { mutableStateOf(false) }
     var preview by remember { mutableStateOf<MediaItem?>(null) }
     var purge by remember { mutableStateOf(false) }
@@ -93,12 +96,19 @@ internal fun MediaBrowser(
             vm.notice = R.string.media_unavailable
         }
     }
-    fun refreshAccess() {
-        access = context.canBrowse()
+    fun refreshAccess(force: Boolean = false) {
+        val current = context.mediaGrants()
+        if (!force && current == grants) return
+        grants = current
+        preview = null
         selected.clear()
-        if (access) vm.load(mode)
+        if (current.isNotEmpty()) vm.load(mode)
     }
-    val request = rememberLauncherForActivityResult(RequestMultiplePermissions()) { refreshAccess() }
+
+    if (!trash) {
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshAccess() }
+    }
+    val request = rememberLauncherForActivityResult(RequestMultiplePermissions()) { refreshAccess(force = true) }
     val settings = rememberLauncherForActivityResult(StartActivityForResult()) { refreshAccess() }
     fun openPermissions() {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -192,10 +202,10 @@ internal fun MediaBrowser(
                         if (gallery) Icons.Default.Check else Icons.Default.Delete,
                         {
                             when {
-                                gallery -> onPick(selected.keys.map { it.toString() }, true)
+                                gallery -> onPick(selected.keys.toList(), true)
                                 trash -> purge = true
                                 else -> vm.originals = selected.values.map {
-                                    Original(it.uri.toString(), requireNotNull(it.hash))
+                                    Original(it.uri, requireNotNull(it.hash))
                                 }
                             }
                         },
@@ -208,7 +218,7 @@ internal fun MediaBrowser(
         Column(Modifier.fillMaxSize().padding(padding)) {
             val current = preview
             if (current != null) {
-                FullMedia(current.uri, current.type, Modifier.fillMaxSize(), autoHideEnabled = false,
+                FullMedia(remember(current.uri) { Uri.parse(current.uri) }, current.type, Modifier.fillMaxSize(), autoHideEnabled = false,
                     onToggleControls = { preview = null })
                 return@Column
             }
@@ -244,10 +254,8 @@ internal fun MediaBrowser(
                 }
             }
             if (!trash && Build.VERSION.SDK_INT >= 34 &&
-                context.checkSelfPermission(READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED &&
-                listOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO).any {
-                    context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
-                }
+                READ_MEDIA_VISUAL_USER_SELECTED in grants &&
+                (READ_MEDIA_IMAGES !in grants || READ_MEDIA_VIDEO !in grants)
             ) {
                 TextButton(onClick = { request.launch(permissions()) }) { Text(stringResource(R.string.media_access)) }
             }
@@ -301,7 +309,7 @@ private fun BrowserGrid(
             if (day.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(day, Modifier.padding(AppSpacing.element), style = MaterialTheme.typography.titleSmall)
             }
-            items(rows, key = { it.uri.toString() }) { item ->
+            items(rows, key = { it.uri }) { item ->
                 val checked = !covers && item.uri in vm.selected
                 Column {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f)
@@ -315,7 +323,7 @@ private fun BrowserGrid(
                             },
                             onLongClick = { preview(item) },
                         )) {
-                        MediaThumbnail(item.uri, item.type, Modifier.fillMaxSize())
+                        MediaThumbnail(remember(item.uri) { Uri.parse(item.uri) }, item.type, Modifier.fillMaxSize())
                         if (checked) Surface(
                             modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacing.caption),
                             shape = MaterialTheme.shapes.small,

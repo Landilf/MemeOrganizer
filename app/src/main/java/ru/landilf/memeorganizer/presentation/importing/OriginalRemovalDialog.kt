@@ -166,7 +166,7 @@ internal fun OriginalRemovalDialog(
                 TextButton(enabled = configured, onClick = { proceed(true) }) { Text(stringResource(R.string.backup_first)) }
             },
             dismissButton = {
-                TextButton(onClick = { onDone(emptySet()) }) { Text(stringResource(android.R.string.cancel)) }
+                TextButton(onClick = { onDone(emptySet()) }) { Text(stringResource(R.string.cancel_button)) }
                 TextButton(onClick = { proceed(false) }) {
                     Text(stringResource(R.string.delete_without_backup), color = MaterialTheme.colorScheme.error)
                 }

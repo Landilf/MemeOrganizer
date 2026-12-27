@@ -68,7 +68,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = viewModel::clearStatus) { Text(stringResource(android.R.string.cancel)) }
+                TextButton(onClick = viewModel::clearStatus) { Text(stringResource(R.string.cancel_button)) }
                 if (info.archive.memeCount > 0 && selected.source != safety) {
                     TextButton(onClick = { replace = true }) {
                         Text(stringResource(R.string.backup_replace), color = MaterialTheme.colorScheme.error)

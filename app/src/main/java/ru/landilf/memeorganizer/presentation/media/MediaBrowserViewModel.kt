@@ -8,16 +8,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import ru.landilf.memeorganizer.R
-import ru.landilf.memeorganizer.data.media.DeviceMedia
-import ru.landilf.memeorganizer.data.media.MediaItem
-import ru.landilf.memeorganizer.data.storage.dao.MemeDao
-import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
-import ru.landilf.memeorganizer.data.storage.repository.MemeDetailsRepositoryImpl
+import ru.landilf.memeorganizer.domain.model.importing.MediaItem
 import ru.landilf.memeorganizer.domain.model.importing.Original
+import ru.landilf.memeorganizer.domain.repository.DeviceMediaRepository
 import ru.landilf.memeorganizer.domain.repository.MemeExportRepository
+import ru.landilf.memeorganizer.domain.repository.TrashRepository
 
 internal enum class BrowserMode(val route: String, val title: Int) {
     Gallery("gallery", R.string.library_import_gallery),
@@ -27,15 +23,13 @@ internal enum class BrowserMode(val route: String, val title: Int) {
 
 @HiltViewModel
 internal class MediaBrowserViewModel @Inject constructor(
-    private val media: DeviceMedia,
-    private val memes: MemeDao,
-    private val details: MemeDetailsRepositoryImpl,
-    private val mapper: MemeStorageMapper,
+    private val media: DeviceMediaRepository,
+    private val trash: TrashRepository,
     private val exporter: MemeExportRepository,
 ) : ViewModel() {
     var items by mutableStateOf(emptyList<MediaItem>())
         private set
-    val selected = mutableStateMapOf<Uri, MediaItem>()
+    val selected = mutableStateMapOf<String, MediaItem>()
     var originals by mutableStateOf<List<Original>?>(null)
     var exportId: Long? = null
     var loading by mutableStateOf(true)
@@ -63,12 +57,11 @@ internal class MediaBrowserViewModel @Inject constructor(
         reading = viewModelScope.launch {
             try {
                 if (mode == BrowserMode.Trash) {
-                    memes.observeTrash().map { rows -> rows.map(media::trash) }
-                        .flowOn(Dispatchers.IO).collect { rows ->
-                            items = rows
-                            selected.keys.retainAll(rows.map { it.uri }.toSet())
-                            loading = false
-                        }
+                    trash.observeTrash().collect { rows ->
+                        items = rows
+                        selected.keys.retainAll(rows.map { it.uri }.toSet())
+                        loading = false
+                    }
                 } else withContext(Dispatchers.IO) {
                     media.browse(group, covers, mode == BrowserMode.Originals) { page, last, missed ->
                         withContext(Dispatchers.Main) {
@@ -100,7 +93,7 @@ internal class MediaBrowserViewModel @Inject constructor(
     fun trashAction(purge: Boolean) {
         val ids = selected.values.mapNotNull { it.trashId }.toSet()
         execute {
-            if (purge) details.purge(ids) else details.restore(ids)
+            if (purge) trash.purge(ids) else trash.restore(ids)
             selected.clear()
         }
     }
@@ -108,7 +101,7 @@ internal class MediaBrowserViewModel @Inject constructor(
     fun export(uri: Uri) {
         val id = exportId ?: return
         execute {
-            exporter.export(mapper.toDomain(checkNotNull(memes.trashed(id))), uri)
+            exporter.export(checkNotNull(trash.getTrashed(id)), uri)
             notice = R.string.library_export_success
         }
     }
@@ -132,6 +125,7 @@ internal class MediaBrowserViewModel @Inject constructor(
     fun finished(deleted: Set<Uri>) {
         originals = null
         selected.clear()
-        items = items.filterNot { it.uri in deleted }
+        val sources = deleted.mapTo(hashSetOf()) { it.toString() }
+        items = items.filterNot { it.uri in sources }
     }
 }
