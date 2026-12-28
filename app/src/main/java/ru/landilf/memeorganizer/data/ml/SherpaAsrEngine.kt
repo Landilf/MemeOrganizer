@@ -13,36 +13,35 @@ import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.domain.model.ml.AsrEngine
 
 /** Offline NeMo CTC implementation backed by the pinned sherpa-onnx runtime. */
-class SherpaAsrEngine private constructor(
-    private val recognizer: OfflineRecognizer
-) : AsrEngine {
+class SherpaAsrEngine private constructor(private val recognizer: OfflineRecognizer) : AsrEngine {
     private val lock = Mutex()
 
-    @Volatile
-    private var closed = false
+    @Volatile private var closed = false
 
-    override suspend fun transcribe(pcm16kMono: FloatArray): String = withContext(Dispatchers.Default) {
-        require(pcm16kMono.all { it in -1f..1f }) { "PCM samples must be in [-1, 1]" }
-        lock.withLock {
-            check(!closed) { "ASR engine is closed" }
-            val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
-            val stream = recognizer.createStream()
-            try {
-                stream.acceptWaveform(pcm16kMono, SAMPLE_RATE_HZ)
-                recognizer.decode(stream)
-                recognizer.getResult(stream).text.trim().also { text ->
-                    val elapsedMs =
-                        (android.os.SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000.0
-                    AppLogger.ml {
-                        "asr.inference samples=${pcm16kMono.size} chars=${text.length} elapsed_ms=%.2f"
-                            .format(java.util.Locale.ROOT, elapsedMs)
+    override suspend fun transcribe(pcm16kMono: FloatArray): String =
+        withContext(Dispatchers.Default) {
+            require(pcm16kMono.all { it in -1f..1f }) { "PCM samples must be in [-1, 1]" }
+            lock.withLock {
+                check(!closed) { "ASR engine is closed" }
+                val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
+                val stream = recognizer.createStream()
+                try {
+                    stream.acceptWaveform(pcm16kMono, SAMPLE_RATE_HZ)
+                    recognizer.decode(stream)
+                    recognizer.getResult(stream).text.trim().also { text ->
+                        val elapsedMs =
+                            (android.os.SystemClock.elapsedRealtimeNanos() - startedAt) /
+                                1_000_000.0
+                        AppLogger.ml {
+                            "asr.inference samples=${pcm16kMono.size} chars=${text.length} elapsed_ms=%.2f"
+                                .format(java.util.Locale.ROOT, elapsedMs)
+                        }
                     }
+                } finally {
+                    stream.release()
                 }
-            } finally {
-                stream.release()
             }
         }
-    }
 
     override fun close() {
         runBlocking {
@@ -62,23 +61,27 @@ class SherpaAsrEngine private constructor(
                 if (component.runtime != "onnx-nemo-ctc") return@withContext null
                 val tokens = component.auxiliaryFiles[TOKENS_PATH] ?: return@withContext null
                 val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
-                val recognizer = try {
-                    OfflineRecognizer(
-                        config = OfflineRecognizerConfig(
-                            modelConfig = OfflineModelConfig(
-                                nemo = OfflineNemoEncDecCtcModelConfig(
-                                    model = component.modelFile.absolutePath
-                                ),
-                                tokens = tokens.absolutePath,
-                                numThreads = THREAD_COUNT,
-                                provider = "cpu"
-                            )
+                val recognizer =
+                    try {
+                        OfflineRecognizer(
+                            config =
+                                OfflineRecognizerConfig(
+                                    modelConfig =
+                                        OfflineModelConfig(
+                                            nemo =
+                                                OfflineNemoEncDecCtcModelConfig(
+                                                    model = component.modelFile.absolutePath
+                                                ),
+                                            tokens = tokens.absolutePath,
+                                            numThreads = THREAD_COUNT,
+                                            provider = "cpu",
+                                        )
+                                )
                         )
-                    )
-                } catch (error: LinkageError) {
-                    AppLogger.mlError(error) { "asr.open.runtime_incompatible" }
-                    throw IllegalStateException("Cannot load the ASR native runtime", error)
-                }
+                    } catch (error: LinkageError) {
+                        AppLogger.mlError(error) { "asr.open.runtime_incompatible" }
+                        throw IllegalStateException("Cannot load the ASR native runtime", error)
+                    }
                 SherpaAsrEngine(recognizer).also {
                     val elapsedMs =
                         (android.os.SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000.0

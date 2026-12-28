@@ -6,18 +6,12 @@ import org.junit.Test
 class SearchQueryExpansionTest {
     @Test
     fun `expands cyrillic laughter with cross language terms`() {
-        assertEquals(
-            "ахахаха смех хахаха hahaha",
-            SearchQueryExpansion.expand("ахахаха").value
-        )
+        assertEquals("ахахаха смех хахаха hahaha", SearchQueryExpansion.expand("ахахаха").value)
     }
 
     @Test
     fun `expands latin laughter without duplicating existing terms`() {
-        assertEquals(
-            "hahaha смех хахаха",
-            SearchQueryExpansion.expand("hahaha смех").value
-        )
+        assertEquals("hahaha смех хахаха", SearchQueryExpansion.expand("hahaha смех").value)
     }
 
     @Test
@@ -33,7 +27,7 @@ class SearchQueryExpansionTest {
         assertEquals(SearchQueryExpansion.expand("кот"), SearchQueryExpansion.expand(" КОТ "))
         assertEquals(
             SearchQueryExpansion.expand("hahaha смех"),
-            SearchQueryExpansion.expand("  HAHAHA СМЕХ  ")
+            SearchQueryExpansion.expand("  HAHAHA СМЕХ  "),
         )
     }
 

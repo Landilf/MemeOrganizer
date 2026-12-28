@@ -1,7 +1,5 @@
 package ru.landilf.memeorganizer.presentation.library
 
-import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
-import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,13 +14,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.domain.model.meme.MemeTextRules
 import ru.landilf.memeorganizer.domain.model.meme.TagSuggestion
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -32,21 +32,22 @@ fun MemeEditDialog(
     onDescription: (String) -> Unit,
     onTags: (List<String>) -> Unit,
     onSave: () -> Unit,
-    onClose: () -> Unit
-) = MemeDetailsEditorDialog(
-    editorKey = state.memeId.toString(),
-    description = state.description,
-    tags = state.tags,
-    original = state.original,
-    loading = state.loading,
-    saving = state.saving,
-    error = state.error,
-    suggestions = suggestions,
-    onDescription = onDescription,
-    onTags = onTags,
-    onSave = onSave,
-    onClose = onClose
-)
+    onClose: () -> Unit,
+) =
+    MemeDetailsEditorDialog(
+        editorKey = state.memeId.toString(),
+        description = state.description,
+        tags = state.tags,
+        original = state.original,
+        loading = state.loading,
+        saving = state.saving,
+        error = state.error,
+        suggestions = suggestions,
+        onDescription = onDescription,
+        onTags = onTags,
+        onSave = onSave,
+        onClose = onClose,
+    )
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -62,7 +63,7 @@ fun MemeDetailsEditorDialog(
     onDescription: (String) -> Unit,
     onTags: (List<String>) -> Unit,
     onSave: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -73,17 +74,18 @@ fun MemeDetailsEditorDialog(
         if (saving) return
         keyboard?.hide()
         focusManager.clearFocus()
-        if (input.isNotBlank() || (original != null && MemeDetails(description, tags) != original)
-        ) confirmClose = true else onClose()
+        if (input.isNotBlank() || (original != null && MemeDetails(description, tags) != original))
+            confirmClose = true
+        else onClose()
     }
 
     fun addTag(name: String) {
         val value = name.trim()
-        if (value.isEmpty() || value.length > MemeTextRules.MAX_TAG_LENGTH || tags.any {
-                MemeTextRules.normalizeTag(
-                    it
-                ) == MemeTextRules.normalizeTag(value)
-            }) {
+        if (
+            value.isEmpty() ||
+                value.length > MemeTextRules.MAX_TAG_LENGTH ||
+                tags.any { MemeTextRules.normalizeTag(it) == MemeTextRules.normalizeTag(value) }
+        ) {
             inputError = true
         } else {
             onTags(tags + value)
@@ -91,27 +93,34 @@ fun MemeDetailsEditorDialog(
             inputError = false
         }
     }
-    if (confirmClose) ConfirmationDialog(
-        title = R.string.edit_discard_title,
-        message = R.string.edit_discard_message,
-        confirmLabel = R.string.dialog_discard,
-        onConfirm = { confirmClose = false; onClose() },
-        onDismiss = { confirmClose = false }
-    )
+    if (confirmClose)
+        ConfirmationDialog(
+            title = R.string.edit_discard_title,
+            message = R.string.edit_discard_message,
+            confirmLabel = R.string.dialog_discard,
+            onConfirm = {
+                confirmClose = false
+                onClose()
+            },
+            onDismiss = { confirmClose = false },
+        )
     Dialog(onDismissRequest = ::close) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface
+            color = MaterialTheme.colorScheme.surface,
         ) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(AppSpacing.screen),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.subsection)
+                Modifier.fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(AppSpacing.screen),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.subsection),
             ) {
                 Text(
                     stringResource(R.string.edit_title),
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
                 )
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth()) else {
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else {
                     OutlinedTextField(
                         value = description,
                         onValueChange = {
@@ -123,66 +132,70 @@ fun MemeDetailsEditorDialog(
                                 stringResource(
                                     R.string.edit_character_count,
                                     description.length,
-                                    MemeTextRules.MAX_DESCRIPTION_LENGTH
+                                    MemeTextRules.MAX_DESCRIPTION_LENGTH,
                                 )
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !saving
+                        enabled = !saving,
                     )
                     Column(Modifier.fillMaxWidth()) {
                         Row(
                             Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             OutlinedTextField(
                                 value = input,
                                 onValueChange = {
                                     if (it.length <= MemeTextRules.MAX_TAG_LENGTH) {
-                                        input = it; inputError = false
+                                        input = it
+                                        inputError = false
                                     }
                                 },
                                 label = { Text(stringResource(R.string.edit_tag)) },
                                 isError = inputError,
                                 modifier = Modifier.weight(1f),
                                 singleLine = true,
-                                enabled = !saving
+                                enabled = !saving,
                             )
                             IconButton(onClick = { addTag(input) }, enabled = !saving) {
-                                Icon(
-                                    Icons.Default.Add,
-                                    stringResource(R.string.edit_add_tag)
-                                )
+                                Icon(Icons.Default.Add, stringResource(R.string.edit_add_tag))
                             }
                         }
                         Text(
-                            text = stringResource(
-                                R.string.edit_character_count,
-                                input.length,
-                                MemeTextRules.MAX_TAG_LENGTH
-                            ),
-                            modifier = Modifier.padding(
-                                start = AppSpacing.section,
-                                top = AppSpacing.caption
-                            ),
+                            text =
+                                stringResource(
+                                    R.string.edit_character_count,
+                                    input.length,
+                                    MemeTextRules.MAX_TAG_LENGTH,
+                                ),
+                            modifier =
+                                Modifier.padding(
+                                    start = AppSpacing.section,
+                                    top = AppSpacing.caption,
+                                ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (inputError) Text(
-                        stringResource(R.string.edit_invalid_tag),
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    MemeTextRules.suggestions(suggestions, input).filterNot { suggestion ->
-                        tags.any {
-                            MemeTextRules.normalizeTag(it) == MemeTextRules.normalizeTag(suggestion.name)
+                    if (inputError)
+                        Text(
+                            stringResource(R.string.edit_invalid_tag),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    MemeTextRules.suggestions(suggestions, input)
+                        .filterNot { suggestion ->
+                            tags.any {
+                                MemeTextRules.normalizeTag(it) ==
+                                    MemeTextRules.normalizeTag(suggestion.name)
+                            }
                         }
-                    }.take(8).forEach { suggestion ->
-                        TextButton(
-                            onClick = { addTag(suggestion.name) },
-                            enabled = !saving
-                        ) { Text(suggestion.name) }
-                    }
+                        .take(8)
+                        .forEach { suggestion ->
+                            TextButton(onClick = { addTag(suggestion.name) }, enabled = !saving) {
+                                Text(suggestion.name)
+                            }
+                        }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.element)) {
                         tags.forEach { tag ->
                             InputChip(
@@ -192,33 +205,36 @@ fun MemeDetailsEditorDialog(
                                 trailingIcon = {
                                     Icon(
                                         Icons.Default.Close,
-                                        stringResource(R.string.edit_remove_tag, tag)
+                                        stringResource(R.string.edit_remove_tag, tag),
                                     )
                                 },
-                                enabled = !saving
+                                enabled = !saving,
                             )
                         }
                     }
-                    if (error) Text(
-                        stringResource(R.string.edit_error),
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    if (error)
+                        Text(
+                            stringResource(R.string.edit_error),
+                            color = MaterialTheme.colorScheme.error,
+                        )
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(
-                        onClick = ::close,
-                        enabled = !saving
-                    ) { Text(stringResource(R.string.cancel_button)) }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = ::close, enabled = !saving) {
+                        ButtonLabel(stringResource(R.string.cancel_button))
+                    }
                     TextButton(
                         onClick = {
-                            if (input.isNotBlank()) inputError = true else {
+                            if (input.isNotBlank()) inputError = true
+                            else {
                                 keyboard?.hide()
                                 focusManager.clearFocus()
                                 onSave()
                             }
                         },
-                        enabled = !loading && !saving && original != null
-                    ) { Text(stringResource(R.string.edit_save)) }
+                        enabled = !loading && !saving && original != null,
+                    ) {
+                        ButtonLabel(stringResource(R.string.edit_save))
+                    }
                 }
             }
         }

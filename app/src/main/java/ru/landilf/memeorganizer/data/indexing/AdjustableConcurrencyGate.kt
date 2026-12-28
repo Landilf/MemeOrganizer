@@ -27,9 +27,7 @@ internal class AdjustableConcurrencyGate(private val limit: Flow<Int>) {
         try {
             return block()
         } finally {
-            withContext(NonCancellable) {
-                mutex.withLock { active.value-- }
-            }
+            withContext(NonCancellable) { mutex.withLock { active.value-- } }
         }
     }
 }

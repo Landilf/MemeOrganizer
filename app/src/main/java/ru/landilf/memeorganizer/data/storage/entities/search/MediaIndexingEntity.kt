@@ -9,13 +9,16 @@ import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 /** Derived processing state. Deleting a meme removes its pending background work state as well. */
 @Entity(
     tableName = "media_indexing",
-    foreignKeys = [ForeignKey(
-        entity = MemeEntity::class,
-        parentColumns = ["id"],
-        childColumns = ["memeId"],
-        onDelete = ForeignKey.CASCADE
-    )],
-    indices = [Index("status")]
+    foreignKeys =
+        [
+            ForeignKey(
+                entity = MemeEntity::class,
+                parentColumns = ["id"],
+                childColumns = ["memeId"],
+                onDelete = ForeignKey.CASCADE,
+            )
+        ],
+    indices = [Index("status")],
 )
 data class MediaIndexingEntity(
     @PrimaryKey val memeId: Long,
@@ -25,5 +28,5 @@ data class MediaIndexingEntity(
     val updatedAtMillis: Long,
     val runId: Long? = null,
     val processingStartedAtMillis: Long? = null,
-    val modelReleaseTag: String? = null
+    val modelReleaseTag: String? = null,
 )

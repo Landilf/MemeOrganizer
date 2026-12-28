@@ -7,11 +7,11 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.os.Build
+import java.io.File
+import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import java.io.File
-import java.nio.ByteBuffer
 
 internal fun playbackCopyFile(context: Context, source: File): File =
     File(context.cacheDir, "playback-video/${source.name}.mp4")
@@ -22,8 +22,15 @@ internal suspend fun preparePlaybackCopy(context: Context, source: File) {
     val rotation: Int?
     try {
         retriever.setDataSource(source.path)
-        if ((retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0) > 0) return
-        rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull()
+        if (
+            (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                ?: 0) > 0
+        )
+            return
+        rotation =
+            retriever
+                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                ?.toIntOrNull()
     } finally {
         retriever.release()
     }
@@ -37,7 +44,8 @@ internal suspend fun preparePlaybackCopy(context: Context, source: File) {
         extractor.setDataSource(source.path)
         val writer = MediaMuxer(temporary.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         muxer = writer
-        if (rotation == 90 || rotation == 180 || rotation == 270) writer.setOrientationHint(rotation)
+        if (rotation == 90 || rotation == 180 || rotation == 270)
+            writer.setOrientationHint(rotation)
         val tracks = mutableMapOf<Int, Int>()
         var bufferSize = 1024 * 1024
         for (index in 0 until extractor.trackCount) {
@@ -69,7 +77,10 @@ internal suspend fun preparePlaybackCopy(context: Context, source: File) {
             require(size >= 0 && size <= buffer.capacity())
             if (Build.VERSION.SDK_INT < 28) require(size < buffer.capacity())
             require(extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED == 0)
-            val flags = if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+            val flags =
+                if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0)
+                    MediaCodec.BUFFER_FLAG_KEY_FRAME
+                else 0
             info.set(0, size, extractor.sampleTime, flags)
             val outputTrack = requireNotNull(tracks[extractor.sampleTrackIndex])
             writer.writeSampleData(outputTrack, buffer, info)
@@ -85,7 +96,11 @@ internal suspend fun preparePlaybackCopy(context: Context, source: File) {
         val metadata = MediaMetadataRetriever()
         try {
             metadata.setDataSource(temporary.path)
-            require((metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0) > 0)
+            require(
+                (metadata
+                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: 0) > 0
+            )
         } finally {
             metadata.release()
         }

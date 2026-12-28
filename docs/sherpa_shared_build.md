@@ -20,6 +20,11 @@ CI and release workflows cache the generated AAR separately, keyed by runner
 platform and build inputs. A cache miss still builds all three architectures;
 subsequent runs can reuse the AAR through `SHERPA_CACHED_AAR`.
 
+Both workflows check the resulting APK, including builds that use the AAR cache.
+Run `python3 scripts/check_sherpa_apk.py app/build/outputs/apk/debug/app-debug.apk`
+with GNU `readelf` available to check ELF architecture, library presence and the
+Sherpa dependency on the shared runtime. This does not execute inference.
+
 The shared build has passed ASR smoke tests and a speech-video search check as
 reported by the user. Complete validation of every supported ABI and 16 KB
 Android devices remains outstanding; the DJL tokenizer has 4 KB ELF alignment.

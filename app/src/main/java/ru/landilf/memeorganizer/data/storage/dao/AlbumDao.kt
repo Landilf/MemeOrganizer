@@ -11,15 +11,19 @@ import ru.landilf.memeorganizer.data.storage.entities.album.AlbumMemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 
 data class AlbumMemeSnapshot(val albumId: Long, val memeId: Long)
+
 data class AlbumWithCover(@Embedded val album: AlbumEntity, val coverMemeId: Long?)
 
 @Dao
 interface AlbumDao {
+    @Query("SELECT albumId, memeId FROM album_memes ORDER BY albumId, rowid")
+    suspend fun allLinksIncludingTrash(): List<AlbumMemeSnapshot>
+
     @Query(
         """
         SELECT albums.*, (
             SELECT memeId FROM album_memes
-            WHERE albumId = albums.id
+            WHERE albumId = albums.id AND memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL)
             ORDER BY rowid DESC LIMIT 1
         ) AS coverMemeId
         FROM albums ORDER BY createdAtMillis DESC, id DESC
@@ -27,38 +31,52 @@ interface AlbumDao {
     )
     fun observeAlbums(): Flow<List<AlbumWithCover>>
 
-    @Query("SELECT * FROM albums ORDER BY id")
-    suspend fun getAll(): List<AlbumEntity>
+    @Query("SELECT * FROM albums ORDER BY id") suspend fun getAll(): List<AlbumEntity>
 
-    @Query("SELECT albumId, memeId FROM album_memes ORDER BY albumId, rowid")
+    @Query(
+        "SELECT albumId, memeId FROM album_memes WHERE memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL) ORDER BY albumId, rowid"
+    )
     suspend fun getAllMemeLinks(): List<AlbumMemeSnapshot>
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insert(album: AlbumEntity): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(album: AlbumEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMemeLinks(links: List<AlbumMemeEntity>)
 
-    @Query(
-        "UPDATE albums SET name = :name, normalizedName = :normalizedName WHERE id = :albumId"
-    )
+    @androidx.room.Transaction
+    suspend fun insertWithMemes(album: AlbumEntity, memeIds: Set<Long>): Boolean {
+        val albumId = insert(album)
+        if (albumId == -1L) return false
+        addMemes(albumId, memeIds)
+        return true
+    }
+
+    suspend fun addMemes(albumId: Long, memeIds: Set<Long>) {
+        if (memeIds.isEmpty()) return
+        insertMemeLinks(memeIds.map { AlbumMemeEntity(albumId, it) })
+    }
+
+    @Query("UPDATE albums SET name = :name, normalizedName = :normalizedName WHERE id = :albumId")
     suspend fun rename(albumId: Long, name: String, normalizedName: String): Int
 
-    @Query("DELETE FROM albums WHERE id = :albumId")
-    suspend fun delete(albumId: Long)
+    @Query("DELETE FROM albums WHERE id = :albumId") suspend fun delete(albumId: Long)
 
-    @Query("DELETE FROM albums")
-    suspend fun deleteAll()
+    @Query("DELETE FROM albums") suspend fun deleteAll()
 
     @Query("DELETE FROM album_memes WHERE albumId = :albumId AND memeId IN (:memeIds)")
-    suspend fun deleteMemeLinks(albumId: Long, memeIds: Set<Long>)
+    suspend fun deleteLinkBatch(albumId: Long, memeIds: List<Long>)
+
+    @androidx.room.Transaction
+    suspend fun deleteMemeLinks(albumId: Long, memeIds: Set<Long>) {
+        memeIds.chunked(500).forEach { deleteLinkBatch(albumId, it) }
+    }
 
     @Query(
         """
         SELECT memes.*
         FROM memes
         INNER JOIN album_memes ON memes.id = album_memes.memeId
-        WHERE album_memes.albumId = :albumId
+        WHERE memes.trashedAtMillis IS NULL AND album_memes.albumId = :albumId
         ORDER BY memes.addedAtMillis DESC, memes.id DESC
         """
     )

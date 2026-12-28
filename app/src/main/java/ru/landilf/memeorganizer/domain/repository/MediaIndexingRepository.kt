@@ -5,7 +5,7 @@ import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingRun
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 
 interface MediaIndexingRepository {
-    /** Schedules or replaces background processing for one meme. */
+    /** Schedules an annotation edit, reusing completed extraction for the same model release. */
     suspend fun enqueue(memeId: Long)
 
     /** Schedules several newly imported or manually selected memes as one visible run. */

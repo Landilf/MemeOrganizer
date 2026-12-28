@@ -10,8 +10,8 @@ interface MemeRepository {
 
     /**
      * Copies one source into the library, or reports a duplicate or expected failure.
-     * Implementations must clean up incomplete copies on failure or cancellation and
-     * prevent duplicate records when imports run concurrently.
+     * Implementations must clean up incomplete copies on failure or cancellation and prevent
+     * duplicate records when imports run concurrently.
      */
     suspend fun importMeme(source: ImportSource): ImportResult
 }

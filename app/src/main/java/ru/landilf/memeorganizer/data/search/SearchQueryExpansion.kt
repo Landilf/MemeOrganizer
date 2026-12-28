@@ -2,10 +2,7 @@ package ru.landilf.memeorganizer.data.search
 
 import java.util.Locale
 
-internal data class ExpandedSearchQuery(
-    val value: String,
-    val version: String
-)
+internal data class ExpandedSearchQuery(val value: String, val version: String)
 
 internal object SearchQueryExpansion {
     const val VERSION = "laughter-v2"
@@ -24,7 +21,7 @@ internal object SearchQueryExpansion {
         val additions = canonicalLaughterTerms.filterNot(tokens::contains)
         return ExpandedSearchQuery(
             value = (listOf(normalizedQuery) + additions).joinToString(" "),
-            version = VERSION
+            version = VERSION,
         )
     }
 }

@@ -1,14 +1,11 @@
 package ru.landilf.memeorganizer.data.indexing
 
-internal data class AudioPcmChunk(
-    val timestampMs: Long,
-    val samples: FloatArray
-)
+internal data class AudioPcmChunk(val timestampMs: Long, val samples: FloatArray)
 
 internal data class AudioExtractionResult(
     val audioTrackFound: Boolean,
     val audioChunkCount: Int,
-    val decodeMs: Long
+    val decodeMs: Long,
 )
 
 /**
@@ -18,7 +15,7 @@ internal data class AudioExtractionResult(
 internal class MonoPcmResampler(
     private val sourceSampleRateHz: Int,
     private val channelCount: Int,
-    private val targetSampleRateHz: Int = TARGET_SAMPLE_RATE_HZ
+    private val targetSampleRateHz: Int = TARGET_SAMPLE_RATE_HZ,
 ) {
     init {
         require(sourceSampleRateHz > 0)
@@ -31,15 +28,22 @@ internal class MonoPcmResampler(
         require(interleavedSamples.size % channelCount == 0) { "Invalid interleaved PCM" }
         val sourceFrameCount = interleavedSamples.size / channelCount
         if (sourceFrameCount == 0) return FloatArray(0)
-        val estimatedSize = (sourceFrameCount.toLong() * targetSampleRateHz / sourceSampleRateHz)
-            .toInt().coerceAtLeast(1)
+        val estimatedSize =
+            (sourceFrameCount.toLong() * targetSampleRateHz / sourceSampleRateHz)
+                .toInt()
+                .coerceAtLeast(1)
         val result = FloatArray(estimatedSize + 1)
         var resultSize = 0
         repeat(sourceFrameCount) { frameIndex ->
             val frameOffset = frameIndex * channelCount
-            val mono = (0 until channelCount).sumOf { channelIndex ->
-                interleavedSamples[frameOffset + channelIndex].toDouble()
-            }.div(channelCount).toFloat().coerceIn(-1f, 1f)
+            val mono =
+                (0 until channelCount)
+                    .sumOf { channelIndex ->
+                        interleavedSamples[frameOffset + channelIndex].toDouble()
+                    }
+                    .div(channelCount)
+                    .toFloat()
+                    .coerceIn(-1f, 1f)
             targetAccumulator += targetSampleRateHz
             while (targetAccumulator >= sourceSampleRateHz) {
                 check(resultSize < result.size) { "Resampling buffer is too small" }
@@ -58,7 +62,7 @@ internal class MonoPcmResampler(
 /** Accumulates resampled audio into the fixed non-overlapping ASR windows from the ML contract. */
 internal class AudioChunkAccumulator(
     private val sampleRateHz: Int = MonoPcmResampler.TARGET_SAMPLE_RATE_HZ,
-    private val durationMs: Long = CHUNK_DURATION_MS
+    private val durationMs: Long = CHUNK_DURATION_MS,
 ) {
     private val chunkSizeSamples = (sampleRateHz * durationMs / MILLIS_PER_SECOND).toInt()
     private var chunkIndex = 0L
@@ -88,7 +92,7 @@ internal class AudioChunkAccumulator(
         onChunk(
             AudioPcmChunk(
                 timestampMs = chunkIndex * durationMs,
-                samples = buffer.copyOf(writtenSamples)
+                samples = buffer.copyOf(writtenSamples),
             )
         )
         chunkIndex++

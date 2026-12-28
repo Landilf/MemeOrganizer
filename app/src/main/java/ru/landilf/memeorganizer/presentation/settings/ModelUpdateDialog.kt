@@ -1,13 +1,14 @@
 package ru.landilf.memeorganizer.presentation.settings
 
-import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.ml.ModelRelease
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.ErrorDetails
 
@@ -17,18 +18,11 @@ fun ModelUpdateDialog(
     onAccept: (ModelRelease) -> Unit,
     onPostpone: (ModelRelease) -> Unit,
     onCancel: () -> Unit,
-    onDismissResult: () -> Unit
+    onDismissResult: () -> Unit,
 ) {
     if (state.resultVisible) {
-        val message = when (state.notice) {
-            ModelUpdateNotice.Installed -> R.string.settings_model_update_installed
-            ModelUpdateNotice.Offline -> R.string.settings_model_update_offline
-            ModelUpdateNotice.InsufficientStorage -> R.string.settings_model_storage_error
-            ModelUpdateNotice.Incompatible -> R.string.settings_model_incompatible
-            ModelUpdateNotice.NetworkError -> R.string.model_download_network_error
-            ModelUpdateNotice.RateLimited -> R.string.settings_update_rate_limited
-            else -> R.string.settings_model_update_error
-        }
+        val retryRelease = state.available?.takeIf { state.notice.canRetry }
+        val message = state.notice.message ?: R.string.settings_model_update_error
         AlertDialog(
             onDismissRequest = onDismissResult,
             title = { Text(stringResource(R.string.settings_model_package)) },
@@ -41,8 +35,23 @@ fun ModelUpdateDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDismissResult) { Text(stringResource(R.string.ok_button)) }
-            }
+                if (retryRelease != null) {
+                    TextButton(onClick = { onAccept(retryRelease) }) {
+                        ButtonLabel(stringResource(R.string.developer_model_release_retry))
+                    }
+                } else {
+                    TextButton(onClick = onDismissResult) {
+                        ButtonLabel(stringResource(R.string.ok_button))
+                    }
+                }
+            },
+            dismissButton = {
+                if (retryRelease != null) {
+                    TextButton(onClick = onDismissResult) {
+                        ButtonLabel(stringResource(R.string.cancel_button))
+                    }
+                }
+            },
         )
         return
     }
@@ -58,12 +67,12 @@ fun ModelUpdateDialog(
                 stringResource(
                     R.string.model_update_available_message,
                     release.tag,
-                    release.archiveSizeBytes / (1024f * 1024f)
+                    release.archiveSizeBytes / (1024f * 1024f),
                 )
             )
         },
         confirmLabel = R.string.dialog_download,
         onConfirm = { onAccept(release) },
-        onDismiss = { onPostpone(release) }
+        onDismiss = { onPostpone(release) },
     )
 }

@@ -20,14 +20,20 @@ import ru.landilf.memeorganizer.R
 fun ErrorDetails(details: String) {
     var expanded by remember(details) { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) {
-        Text(stringResource(if (expanded) R.string.developer_error_hide else R.string.developer_error_show))
+        ButtonLabel(
+            stringResource(
+                if (expanded) R.string.developer_error_hide else R.string.developer_error_show
+            )
+        )
     }
     AnimatedExpander(expanded = expanded) {
         SelectionContainer {
             Text(
                 text = details,
-                modifier = Modifier.heightIn(max = dialogListMaxHeight()).verticalScroll(rememberScrollState()),
-                style = MaterialTheme.typography.bodySmall
+                modifier =
+                    Modifier.heightIn(max = dialogListMaxHeight())
+                        .verticalScroll(rememberScrollState()),
+                style = MaterialTheme.typography.bodySmall,
             )
         }
     }

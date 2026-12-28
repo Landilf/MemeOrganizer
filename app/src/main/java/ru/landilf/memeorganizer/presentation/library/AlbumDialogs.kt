@@ -1,6 +1,5 @@
 package ru.landilf.memeorganizer.presentation.library
 
-import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,15 +13,22 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.album.Album
+import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 @Composable
 fun AlbumNameDialog(
@@ -30,9 +36,10 @@ fun AlbumNameDialog(
     @StringRes confirmLabel: Int,
     name: String,
     @StringRes errorText: Int?,
+    saving: Boolean = false,
     onNameChange: (String) -> Unit,
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -41,81 +48,151 @@ fun AlbumNameDialog(
         focusManager.clearFocus()
     }
     AlertDialog(
-        onDismissRequest = { hideKeyboard(); onDismiss() },
+        onDismissRequest = {
+            if (saving) return@AlertDialog
+            hideKeyboard()
+            onDismiss()
+        },
         title = { Text(stringResource(title)) },
         text = {
             Column {
                 OutlinedTextField(
+                    enabled = !saving,
                     value = name,
                     onValueChange = onNameChange,
                     label = { Text(stringResource(R.string.albums_name)) },
                     singleLine = true,
-                    isError = errorText != null
+                    isError = errorText != null,
                 )
                 if (errorText != null) {
                     Text(
                         text = stringResource(errorText),
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = AppSpacing.element)
+                        modifier = Modifier.padding(top = AppSpacing.element),
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (name.isNotBlank()) hideKeyboard(); onConfirm() }) {
-                Text(stringResource(confirmLabel))
+            TextButton(
+                enabled = !saving,
+                onClick = {
+                    if (name.isNotBlank()) hideKeyboard()
+                    onConfirm()
+                },
+            ) {
+                ButtonLabel(stringResource(confirmLabel))
             }
         },
         dismissButton = {
-            TextButton(onClick = { hideKeyboard(); onDismiss() }) {
-                Text(stringResource(R.string.cancel_button))
+            TextButton(
+                enabled = !saving,
+                onClick = {
+                    hideKeyboard()
+                    onDismiss()
+                },
+            ) {
+                ButtonLabel(stringResource(R.string.cancel_button))
             }
-        }
+        },
     )
 }
 
 @Composable
-fun AlbumPickerDialog(
-    albums: List<Album>,
-    excludedAlbumId: Long? = null,
-    onAlbumSelected: (Album) -> Unit,
-    onDismiss: () -> Unit
+internal fun CreateAlbumDialog(
+    viewModel: LibraryViewModel,
+    memeIds: Set<Long> = emptySet(),
+    onCreated: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
+    var name by rememberSaveable { mutableStateOf("") }
+    val saving by viewModel.creatingAlbum.collectAsStateWithLifecycle()
+    val error by viewModel.albumCreationError.collectAsStateWithLifecycle()
+    AlbumNameDialog(
+        title = R.string.albums_create_title,
+        confirmLabel =
+            if (memeIds.isEmpty()) R.string.albums_create else R.string.albums_create_and_add,
+        name = name,
+        saving = saving,
+        errorText =
+            when (error) {
+                AlbumNameError.EmptyName -> R.string.albums_create_error_empty
+                AlbumNameError.Duplicate -> R.string.albums_create_error_duplicate
+                AlbumNameError.Failed -> R.string.albums_create_error_failed
+                null -> null
+            },
+        onNameChange = {
+            name = it
+            viewModel.clearAlbumCreationError()
+        },
+        onConfirm = { viewModel.createAlbum(name, memeIds, onCreated) },
+        onDismiss = {
+            viewModel.clearAlbumCreationError()
+            onDismiss()
+        },
+    )
+}
+
+@Composable
+internal fun AlbumPickerDialog(
+    viewModel: LibraryViewModel,
+    memeIds: Set<Long>,
+    excludedAlbumId: Long? = null,
+    onAdded: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val albums by viewModel.albums.collectAsStateWithLifecycle()
+    val targets = albums?.filterNot { it.id == excludedAlbumId }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    if (creating || targets?.isEmpty() == true) {
+        CreateAlbumDialog(
+            viewModel = viewModel,
+            memeIds = memeIds,
+            onCreated = onAdded,
+            onDismiss = { if (targets.isNullOrEmpty()) onDismiss() else creating = false },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.albums_add_memes_title)) },
         text = {
-            LazyColumn(modifier = Modifier.heightIn(max = dialogListMaxHeight())) {
-                items(
-                    items = albums.filterNot { it.id == excludedAlbumId },
-                    key = Album::id
-                ) { album ->
-                    TextButton(
-                        onClick = { onAlbumSelected(album) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(album.name, modifier = Modifier.fillMaxWidth())
+            if (targets == null) {
+                AppCircularProgressIndicator()
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = dialogListMaxHeight())) {
+                    items(items = targets, key = Album::id) { album ->
+                        TextButton(
+                            onClick = { viewModel.addMemesToAlbum(album.id, memeIds, onAdded) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(album.name, modifier = Modifier.fillMaxWidth())
+                        }
                     }
                 }
             }
         },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel_button))
+        confirmButton = {
+            TextButton(onClick = { creating = true }) {
+                ButtonLabel(stringResource(R.string.albums_create))
             }
-        }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { ButtonLabel(stringResource(R.string.cancel_button)) }
+        },
     )
 }
 
 @Composable
-fun DeleteMemesConfirmationDialog(
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) = ConfirmationDialog(
-    title = R.string.library_delete_title,
-    message = R.string.library_delete_message,
-    confirmLabel = R.string.dialog_delete,
-    onConfirm = onConfirm,
-    onDismiss = onDismiss
-)
+fun DeleteMemesConfirmationDialog(onConfirm: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    val trash = LocalUseTrash.current
+    ConfirmationDialog(
+        title = R.string.library_delete_title,
+        message = if (trash) R.string.trash_move_message else R.string.library_delete_message,
+        confirmLabel = if (trash) R.string.trash_move else R.string.dialog_delete,
+        onConfirm = { onConfirm(trash) },
+        onDismiss = onDismiss,
+    )
+}
+
+internal val LocalUseTrash = androidx.compose.runtime.staticCompositionLocalOf { true }

@@ -25,14 +25,19 @@ class OcrProfile {
 class OcrDetectorStats {
     var threshold: Float? = null
         private set
+
     var maxRawScore: Float? = null
         private set
+
     var aboveThreshold: Long = 0
         private set
+
     var validBoxes: Long = 0
         private set
+
     var afterNms: Long = 0
         private set
+
     var maxAfterNms: Float? = null
         private set
 

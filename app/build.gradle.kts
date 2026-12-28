@@ -3,9 +3,44 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kover)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.androidx.room)
+}
+
+kover {
+    currentProject {
+        createVariant("business") {
+            add("debug")
+        }
+    }
+    reports {
+        variant("business") {
+            filters {
+                val root = "ru.landilf.memeorganizer"
+                includes {
+                    classes(
+                        "$root.domain.*",
+                        "$root.data.*",
+                        "$root.core.*",
+                        "$root.presentation.*ViewModel",
+                        "$root.presentation.*ViewModel\$*",
+                        "$root.presentation.LibraryOrderingKt*",
+                        "$root.presentation.indexing.ManualIndexingRequest*",
+                        "$root.presentation.indexing.RemainingTimeSmoother*"
+                    )
+                }
+                excludes {
+                    classes(
+                        "*_Impl", "*_Impl\$*",
+                        "*_Factory", "*_Factory\$*", "*_Factory_Impl*",
+                        "*_MembersInjector*", "*_HiltModules*", "*_ProvideFactory*"
+                    )
+                }
+            }
+        }
+    }
 }
 
 val releaseSigningProperties = Properties().apply {
@@ -19,8 +54,8 @@ fun releaseSigningValue(propertyName: String, environmentName: String): String? 
     System.getenv(environmentName) ?: releaseSigningProperties.getProperty(propertyName)
 
 val releaseStoreFile = releaseSigningValue("storeFile", "RELEASE_STORE_FILE")
-val appVersionName = providers.gradleProperty("releaseVersionName").orElse("0.1.0").get()
-val appVersionCode = providers.gradleProperty("releaseVersionCode").orElse("1000").get().toIntOrNull()
+val appVersionName = providers.gradleProperty("releaseVersionName").orElse("1.0.0").get()
+val appVersionCode = providers.gradleProperty("releaseVersionCode").orElse("1000000").get().toIntOrNull()
     ?: error("releaseVersionCode must be an integer")
 
 room {
@@ -28,7 +63,7 @@ room {
 }
 
 val sharedSherpaAar = rootProject.layout.buildDirectory.file("sherpa-shared/sherpa-shared-2.0.3.aar")
-val buildSharedSherpa by tasks.registering(Exec::class) {
+val buildSharedSherpa = tasks.register<Exec>("buildSharedSherpa") {
     description = "Build Sherpa against the app's shared ONNX Runtime"
     inputs.file(rootProject.file("scripts/build_sherpa_shared.sh"))
     outputs.file(sharedSherpaAar)
@@ -40,7 +75,7 @@ val buildSharedSherpa by tasks.registering(Exec::class) {
 android {
     namespace = "ru.landilf.memeorganizer"
     compileSdk {
-        version = release(36) {
+        version = release(37) {
             minorApiLevel = 1
         }
     }
@@ -108,8 +143,8 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         variant.outputs.forEach { output ->
-            output.versionCode.set(1000)
-            output.versionName.set("0.1.0-dev")
+            output.versionCode.set(1000000)
+            output.versionName.set("1.0.0-dev")
         }
     }
 }
@@ -117,7 +152,7 @@ androidComponents {
 dependencies {
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)
-    implementation(libs.androidx.constraintlayout)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
 
@@ -135,7 +170,8 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
+    // Android tests inherit the app runtime. Room migration serializers need core 1.8.1+.
+    debugImplementation(platform(libs.kotlinx.serialization.bom))
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.onnxruntime.android)
@@ -143,16 +179,20 @@ dependencies {
     implementation(libs.commons.compress)
     implementation(libs.djl.tokenizers)
     runtimeOnly(libs.djl.tokenizer.native)
-    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.documentfile)
 
     implementation(libs.hilt.android)
-    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     ksp(libs.hilt.compiler)
 
     testImplementation(libs.junit)
+    testImplementation(libs.json)
     testImplementation(libs.coroutines.test)
+    implementation(libs.coroutines.android)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.coroutines.test)
     androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(libs.androidx.work.testing)
 }

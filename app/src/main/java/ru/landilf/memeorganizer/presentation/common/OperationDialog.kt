@@ -22,28 +22,39 @@ import ru.landilf.memeorganizer.R
 fun OperationDialog(
     title: String,
     busy: Boolean,
-    onCancel: () -> Unit,
+    onCancel: (() -> Unit)?,
     onDismiss: () -> Unit,
     cancelling: Boolean = false,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     var busyContentHeight by remember { mutableIntStateOf(0) }
     val minContentHeight = with(LocalDensity.current) { busyContentHeight.toDp() }
     AlertDialog(
         modifier = Modifier.fillMaxWidth(),
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = { if (!busy || onCancel == null) onDismiss() },
         title = { Text(title) },
         text = {
             Box(
                 Modifier.fillMaxWidth()
                     .heightIn(min = if (busy) 0.dp else minContentHeight)
                     .onSizeChanged { if (busy) busyContentHeight = it.height }
-            ) { content() }
+            ) {
+                content()
+            }
         },
         confirmButton = {
-            TextButton(onClick = if (busy) onCancel else onDismiss, enabled = !cancelling) {
-                Text(stringResource(if (busy) R.string.cancel_button else R.string.ok_button))
+            val label =
+                when {
+                    !busy -> R.string.ok_button
+                    onCancel == null -> R.string.operation_continue_in_background
+                    else -> R.string.cancel_button
+                }
+            TextButton(
+                onClick = if (busy && onCancel != null) onCancel else onDismiss,
+                enabled = !cancelling,
+            ) {
+                ButtonLabel(stringResource(label))
             }
-        }
+        },
     )
 }

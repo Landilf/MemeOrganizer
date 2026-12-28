@@ -7,11 +7,12 @@ import org.junit.Test
 class ScoreFusionEngineTest {
     @Test
     fun `input accepts four scores and mask values per document`() {
-        val input = FusionInput(
-            queryEmbedding = FloatArray(384),
-            channelScores = listOf(floatArrayOf(0.1f, 0.2f, 0.3f, 0.4f)),
-            channelMask = listOf(booleanArrayOf(true, true, false, false))
-        )
+        val input =
+            FusionInput(
+                queryEmbedding = FloatArray(384),
+                channelScores = listOf(floatArrayOf(0.1f, 0.2f, 0.3f, 0.4f)),
+                channelMask = listOf(booleanArrayOf(true, true, false, false)),
+            )
 
         assertEquals(1, input.documentCount)
     }
@@ -22,7 +23,7 @@ class ScoreFusionEngineTest {
             FusionInput(
                 queryEmbedding = FloatArray(384),
                 channelScores = listOf(floatArrayOf(0.1f, 0.2f, 0.3f)),
-                channelMask = listOf(booleanArrayOf(true, true, true, false))
+                channelMask = listOf(booleanArrayOf(true, true, true, false)),
             )
         }
     }

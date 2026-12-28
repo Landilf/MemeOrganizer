@@ -1,55 +1,61 @@
 package ru.landilf.memeorganizer.presentation.importing
 
-import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
-import ru.landilf.memeorganizer.presentation.theme.AppSpacing
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.*
+import androidx.compose.material3.NavigationBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.res.stringResource
-import ru.landilf.memeorganizer.presentation.common.SelectionAction
-import androidx.compose.material3.NavigationBar
-import ru.landilf.memeorganizer.R
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
-import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.BackButton
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.CancelSelectionButton
+import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.FullMedia
+import ru.landilf.memeorganizer.presentation.common.MediaGrid
 import ru.landilf.memeorganizer.presentation.common.MediaThumbnail
+import ru.landilf.memeorganizer.presentation.common.SelectionAction
 import ru.landilf.memeorganizer.presentation.common.observeViewerInteractions
 import ru.landilf.memeorganizer.presentation.library.MemeDetailsEditorDialog
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
+import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -> Unit) {
+fun ImportScreen(
+    state: ImportUiState,
+    viewModel: ImportViewModel,
+    deleteOriginals: Boolean,
+    onClose: () -> Unit,
+) {
     var confirmCancel by rememberSaveable { mutableStateOf(false) }
     var fullScreenSource by rememberSaveable { mutableStateOf<String?>(null) }
     var viewerControlsVisible by rememberSaveable { mutableStateOf(true) }
@@ -83,7 +89,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                 confirmCancel = false
                 viewModel.setSources(emptyList())
             },
-            onDismiss = { confirmCancel = false }
+            onDismiss = { confirmCancel = false },
         )
     }
     if (pendingRemoval.isNotEmpty()) {
@@ -95,7 +101,7 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                     } else {
                         stringResource(
                             R.string.import_remove_multiple_confirmation_title,
-                            pendingRemoval.size
+                            pendingRemoval.size,
                         )
                     }
                 )
@@ -107,19 +113,28 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                 if (fullScreenSource != null) {
                     val current = state.sources.indexOf(fullScreenSource).coerceAtLeast(0)
                     val remaining = state.sources.filterNot { it in removed }
-                    fullScreenSource = remaining.getOrNull(current.coerceAtMost(remaining.lastIndex))
+                    fullScreenSource =
+                        remaining.getOrNull(current.coerceAtMost(remaining.lastIndex))
                 }
                 viewModel.remove(removed)
                 pendingRemoval = emptyList()
             },
-            onDismiss = { pendingRemoval = emptyList() }
+            onDismiss = { pendingRemoval = emptyList() },
         )
     }
     editingSource?.let { source ->
         val savedDetails = state.detailsBySource[source] ?: MemeDetails("", emptyList())
-        var draftDetails by remember(source) {
-            mutableStateOf(savedDetails)
-        }
+        var draftDetails by
+            rememberSaveable(
+                source,
+                stateSaver =
+                    androidx.compose.runtime.saveable.Saver<MemeDetails, ArrayList<String>>(
+                        save = { ArrayList(listOf(it.description) + it.tags) },
+                        restore = { MemeDetails(it.first(), it.drop(1)) },
+                    ),
+            ) {
+                mutableStateOf(savedDetails)
+            }
         MemeDetailsEditorDialog(
             editorKey = "import:$source",
             description = draftDetails.description,
@@ -129,43 +144,49 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
             onDescription = { description ->
                 draftDetails = draftDetails.copy(description = description)
             },
-            onTags = { newTags ->
-                draftDetails = draftDetails.copy(tags = newTags)
-            },
+            onTags = { newTags -> draftDetails = draftDetails.copy(tags = newTags) },
             onSave = {
                 viewModel.updateDetails(source, draftDetails)
                 editingSource = null
             },
-            onClose = { editingSource = null }
+            onClose = { editingSource = null },
         )
     }
     if (fullScreenSource != null && state.sources.isNotEmpty()) {
         val start = state.sources.indexOf(fullScreenSource).coerceAtLeast(0)
         val pager = rememberPagerState(initialPage = start, pageCount = { state.sources.size })
         Scaffold { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).observeViewerInteractions { viewerInteraction++ }) {
-                HorizontalPager(
-                    pager,
-                    Modifier.fillMaxSize(),
-                    key = { state.sources[it] }) { page ->
-                    val uri = Uri.parse(state.sources[page])
-                    val mime by produceState<String?>(null, uri) {
-                        value = withContext(Dispatchers.IO) {
-                            runCatching {
-                                context.contentResolver.getType(uri)
-                            }.getOrNull() ?: "application/octet-stream"
+            Box(
+                Modifier.fillMaxSize().padding(padding).observeViewerInteractions {
+                    viewerInteraction++
+                }
+            ) {
+                HorizontalPager(pager, Modifier.fillMaxSize(), key = { state.sources[it] }) { page
+                    ->
+                    val uri = state.sources[page].toUri()
+                    val mime by
+                        produceState<String?>(null, uri) {
+                            value =
+                                withContext(Dispatchers.IO) {
+                                    runCatching { context.contentResolver.getType(uri) }.getOrNull()
+                                        ?: "application/octet-stream"
+                                }
                         }
-                    }
-                    if (mime != null) FullMedia(
-                        uri, mime, Modifier.fillMaxSize(), active = page == pager.settledPage,
-                        controlsVisible = viewerControlsVisible,
-                        interactionVersion = viewerInteraction,
-                        autoHideEnabled = editingSource == null && pendingRemoval == null,
-                        onToggleControls = { viewerControlsVisible = !viewerControlsVisible }
-                    )
+                    if (mime != null)
+                        FullMedia(
+                            uri,
+                            mime,
+                            Modifier.fillMaxSize(),
+                            active = page == pager.settledPage,
+                            controlsVisible = viewerControlsVisible,
+                            interactionVersion = viewerInteraction,
+                            autoHideEnabled = editingSource == null && pendingRemoval.isEmpty(),
+                            onToggleControls = { viewerControlsVisible = !viewerControlsVisible },
+                        )
                 }
                 if (viewerControlsVisible) {
                     TopAppBar(
+                        colors = appTopBarColors(),
                         modifier = Modifier.align(Alignment.TopCenter),
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         title = {},
@@ -174,45 +195,34 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
                                 stringResource(
                                     R.string.media_viewer_position,
                                     pager.currentPage + 1,
-                                    state.sources.size
-                                ), Modifier.padding(end = 20.dp)
+                                    state.sources.size,
+                                ),
+                                Modifier.padding(end = 20.dp),
                             )
                         },
-                        navigationIcon = {
-                            IconButton(onClick = {
-                                fullScreenSource = null
-                            }) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
-                                    stringResource(R.string.back_button)
-                                )
-                            }
-                        })
+                        navigationIcon = { BackButton { fullScreenSource = null } },
+                    )
                     BottomAppBar(
                         modifier = Modifier.align(Alignment.BottomCenter),
-                        windowInsets = WindowInsets(0, 0, 0, 0)
+                        windowInsets = WindowInsets(0, 0, 0, 0),
                     ) {
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
+                            horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            IconButton(onClick = {
-                                editingSource = state.sources[pager.currentPage]
-                            }) {
-                                Icon(
-                                    Icons.Default.Edit,
-                                    stringResource(R.string.edit_title)
-                                )
+                            IconButton(
+                                onClick = { editingSource = state.sources[pager.currentPage] }
+                            ) {
+                                Icon(Icons.Default.Edit, stringResource(R.string.edit_title))
                             }
-                            IconButton(onClick = {
-                                val current = pager.currentPage.coerceIn(state.sources.indices)
-                                fullScreenSource = state.sources[current]
-                                pendingRemoval = listOf(state.sources[current])
-                            }) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    stringResource(R.string.import_remove)
-                                )
+                            IconButton(
+                                onClick = {
+                                    val current = pager.currentPage.coerceIn(state.sources.indices)
+                                    fullScreenSource = state.sources[current]
+                                    pendingRemoval = listOf(state.sources[current])
+                                }
+                            ) {
+                                Icon(Icons.Default.Delete, stringResource(R.string.import_remove))
                             }
                         }
                     }
@@ -224,87 +234,92 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, onClose: () -
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = appTopBarColors(),
                 title = {},
                 navigationIcon = {
                     if (state.selected.isNotEmpty() && !state.importing) {
                         CancelSelectionButton(onClick = viewModel::clearSelection)
                     } else {
-                        TextButton(onClick = {
-                            if (!state.importing) confirmCancel = true
-                        }) { Text(stringResource(R.string.cancel_button)) }
+                        TextButton(onClick = { if (!state.importing) confirmCancel = true }) {
+                            ButtonLabel(stringResource(R.string.cancel_button))
+                        }
                     }
                 },
                 actions = {
                     Text(
-                        if (state.selected.isEmpty()) stringResource(
-                            R.string.import_file_count,
-                            state.sources.size
-                        ) else stringResource(R.string.import_selected_count, state.selected.size),
-                        Modifier.padding(end = 20.dp)
+                        if (state.selected.isEmpty())
+                            stringResource(R.string.import_file_count, state.sources.size)
+                        else stringResource(R.string.import_selected_count, state.selected.size),
+                        Modifier.padding(end = 20.dp),
                     )
-                }
+                },
             )
         },
         bottomBar = {
-            if (state.selected.isNotEmpty() && !state.importing) NavigationBar {
-                SelectionAction(stringResource(R.string.import_select_all), Icons.Default.SelectAll, onClick = viewModel::selectAll)
-                SelectionAction(stringResource(R.string.import_delete), Icons.Default.Delete, onClick = {
-                    pendingRemoval = state.selected.toList()
-                })
-            }
+            if (state.selected.isNotEmpty() && !state.importing)
+                NavigationBar {
+                    SelectionAction(
+                        stringResource(R.string.import_select_all),
+                        Icons.Default.SelectAll,
+                        onClick = viewModel::selectAll,
+                    )
+                    SelectionAction(
+                        stringResource(R.string.import_delete),
+                        Icons.Default.Delete,
+                        onClick = { pendingRemoval = state.selected.toList() },
+                    )
+                }
         },
         floatingActionButton = {
             if (state.selected.isEmpty() && !state.importing && state.sources.isNotEmpty()) {
-                FloatingActionButton(onClick = viewModel::startImport) {
-                    Icon(
-                        Icons.Default.Check,
-                        stringResource(R.string.import_confirm)
-                    )
+                FloatingActionButton(onClick = { viewModel.startImport(deleteOriginals) }) {
+                    Icon(Icons.Default.Check, stringResource(R.string.import_confirm))
                 }
             }
-        }
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (state.importing) {
                 LinearProgressIndicator(
-                    progress = { if (state.total == 0) 0f else state.completed.toFloat() / state.total },
-                    modifier = Modifier.fillMaxWidth()
+                    progress = {
+                        if (state.total == 0) 0f else state.completed.toFloat() / state.total
+                    },
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
                     stringResource(R.string.import_progress, state.completed, state.total),
-                    modifier = Modifier.padding(AppSpacing.subsection)
+                    modifier = Modifier.padding(AppSpacing.subsection),
                 )
             }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
+            MediaGrid {
                 items(state.sources, key = { it }) { source ->
-                    val uri = remember(source) { Uri.parse(source) }
-                    val mime by produceState<String?>(null, uri) {
-                        value = withContext(Dispatchers.IO) {
-                            runCatching {
-                                context.contentResolver.getType(uri)
-                            }.getOrNull() ?: "application/octet-stream"
+                    val uri = remember(source) { source.toUri() }
+                    val mime by
+                        produceState<String?>(null, uri) {
+                            value =
+                                withContext(Dispatchers.IO) {
+                                    runCatching { context.contentResolver.getType(uri) }.getOrNull()
+                                        ?: "application/octet-stream"
+                                }
                         }
-                    }
                     Box(
-                        Modifier.aspectRatio(1f).combinedClickable(
-                        enabled = !state.importing,
-                        onLongClick = { viewModel.toggle(source) },
-                        onClick = {
-                            if (state.selected.isNotEmpty()) viewModel.toggle(source) else fullScreenSource =
-                                source
-                        }
-                    )) {
+                        Modifier.aspectRatio(1f)
+                            .combinedClickable(
+                                enabled = !state.importing,
+                                onLongClick = { viewModel.toggle(source) },
+                                onClick = {
+                                    if (state.selected.isNotEmpty()) viewModel.toggle(source)
+                                    else fullScreenSource = source
+                                },
+                            )
+                    ) {
                         if (mime != null) MediaThumbnail(uri, mime, Modifier.fillMaxSize())
-                        if (source in state.selected) Checkbox(
-                            checked = true,
-                            onCheckedChange = { viewModel.toggle(source) },
-                            modifier = Modifier.align(Alignment.TopEnd)
-                        )
+                        if (source in state.selected)
+                            Checkbox(
+                                checked = true,
+                                onCheckedChange = { viewModel.toggle(source) },
+                                modifier = Modifier.align(Alignment.TopEnd),
+                            )
                     }
                 }
             }

@@ -6,14 +6,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class IndexingStage { Ocr, PreparingAudio, ExtractingAudio, RecognizingSpeech, IndexingText }
+enum class IndexingStage {
+    Ocr,
+    PreparingAudio,
+    ExtractingAudio,
+    RecognizingSpeech,
+    IndexingText,
+}
 
 data class ActiveIndexingStage(
     val workerId: String,
     val memeId: Long,
     val fileName: String,
     val stage: IndexingStage,
-    val startedAtMillis: Long
+    val startedAtMillis: Long,
 )
 
 @Singleton

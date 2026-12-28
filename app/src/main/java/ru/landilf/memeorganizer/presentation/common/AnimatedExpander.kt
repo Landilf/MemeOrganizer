@@ -16,10 +16,14 @@ fun AnimatedExpander(expanded: Boolean, content: @Composable () -> Unit) {
     val duration = DROPDOWN_MENU_ANIMATION_DURATION_MILLIS
     AnimatedVisibility(
         visible = expanded,
-        enter = expandVertically(tween(duration), expandFrom = Alignment.Top) +
-            fadeIn(tween(duration)) + slideInVertically(tween(duration)) { -it / 4 },
-        exit = shrinkVertically(tween(duration), shrinkTowards = Alignment.Top) +
-            fadeOut(tween(duration)) + slideOutVertically(tween(duration)) { -it / 4 }
+        enter =
+            expandVertically(tween(duration), expandFrom = Alignment.Top) +
+                fadeIn(tween(duration)) +
+                slideInVertically(tween(duration)) { -it / 4 },
+        exit =
+            shrinkVertically(tween(duration), shrinkTowards = Alignment.Top) +
+                fadeOut(tween(duration)) +
+                slideOutVertically(tween(duration)) { -it / 4 },
     ) {
         content()
     }

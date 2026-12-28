@@ -3,6 +3,7 @@ package ru.landilf.memeorganizer.presentation.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -13,16 +14,34 @@ import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 import ru.landilf.memeorganizer.domain.model.settings.UpdateCheckPeriod
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
-import javax.inject.Inject
 
 @HiltViewModel
-class AppSettingsViewModel @Inject constructor(
-    private val repository: AppSettingsRepository
-) : ViewModel() {
-    val settings = repository.observeSettings()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
-    val loadedSettings: StateFlow<AppSettings?> = repository.observeSettings()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+class AppSettingsViewModel @Inject constructor(private val repository: AppSettingsRepository) :
+    ViewModel() {
+    val settings =
+        repository
+            .observeSettings()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+    val loadedSettings: StateFlow<AppSettings?> =
+        repository
+            .observeSettings()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setUseTrash(value: Boolean) {
+        viewModelScope.launch { repository.setUseTrash(value) }
+    }
+
+    fun setTrashDays(value: Int) {
+        viewModelScope.launch { repository.setTrashDays(value) }
+    }
+
+    fun setDeleteOriginals(value: Boolean) {
+        viewModelScope.launch { repository.setDeleteOriginals(value) }
+    }
+
+    fun setSearchAsYouType(enabled: Boolean) {
+        viewModelScope.launch { repository.setSearchAsYouType(enabled) }
+    }
 
     fun setExpandableSortMenu(enabled: Boolean) {
         viewModelScope.launch { repository.setExpandableSortMenu(enabled) }

@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.dp
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 const val STAGGERED_ITEM_DURATION_MILLIS = 180
 const val STAGGERED_ITEM_DELAY_MILLIS = 55
@@ -18,22 +18,28 @@ fun StaggeredMenuItem(
     order: Int,
     itemCount: Int,
     fromBelow: Boolean = false,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     val visible = LocalDropdownMenuVisible.current
-    val progress by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = STAGGERED_ITEM_DURATION_MILLIS,
-            delayMillis = (if (visible) order else itemCount - order - 1) * STAGGERED_ITEM_DELAY_MILLIS
-        ),
-        label = "dropdownItemProgress"
-    )
+    val progress by
+        animateFloatAsState(
+            targetValue = if (visible) 1f else 0f,
+            animationSpec =
+                tween(
+                    durationMillis = STAGGERED_ITEM_DURATION_MILLIS,
+                    delayMillis =
+                        (if (visible) order else itemCount - order - 1) *
+                            STAGGERED_ITEM_DELAY_MILLIS,
+                ),
+            label = "dropdownItemProgress",
+        )
     Box(
-        modifier = Modifier.fillMaxWidth().graphicsLayer {
-            alpha = progress
-            translationY = (1f - progress) * (size.height + 8.dp.toPx()) * if (fromBelow) 1f else -1f
-        }
+        modifier =
+            Modifier.fillMaxWidth().graphicsLayer {
+                alpha = progress
+                val distance = size.height + AppSpacing.element.toPx()
+                translationY = (1f - progress) * distance * if (fromBelow) 1f else -1f
+            }
     ) {
         content()
     }

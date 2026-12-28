@@ -8,7 +8,8 @@ import org.junit.Test
 class WavPcmDecoderTest {
     @Test
     fun decodesMono16KhzPcmSamples() {
-        val wave = WavPcmDecoder.decode(wav(samples = shortArrayOf(Short.MIN_VALUE, Short.MAX_VALUE)))
+        val wave =
+            WavPcmDecoder.decode(wav(samples = shortArrayOf(Short.MIN_VALUE, Short.MAX_VALUE)))
 
         assertEquals(16_000, wave.sampleRateHz)
         assertEquals(-1f, wave.samples[0], 0f)
@@ -22,9 +23,10 @@ class WavPcmDecoderTest {
 
     @Test
     fun decodesPcmWithUnknownDataChunkSize() {
-        val wave = WavPcmDecoder.decode(
-            wav(samples = shortArrayOf(100, -100), unknownDataChunkSize = true)
-        )
+        val wave =
+            WavPcmDecoder.decode(
+                wav(samples = shortArrayOf(100, -100), unknownDataChunkSize = true)
+            )
 
         assertEquals(2, wave.samples.size)
         assertEquals(100 / 32_768f, wave.samples[0], 0f)
@@ -34,7 +36,7 @@ class WavPcmDecoderTest {
     private fun wav(
         sampleRateHz: Int = 16_000,
         samples: ShortArray,
-        unknownDataChunkSize: Boolean = false
+        unknownDataChunkSize: Boolean = false,
     ): ByteArray =
         ByteBuffer.allocate(WAV_HEADER_BYTES + samples.size * PCM_BYTES)
             .order(ByteOrder.LITTLE_ENDIAN)
