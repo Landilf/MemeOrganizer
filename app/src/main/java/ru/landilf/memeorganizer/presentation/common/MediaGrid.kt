@@ -18,7 +18,7 @@ internal fun MediaGrid(
     content: LazyGridScope.() -> Unit,
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(MEDIA_GRID_COLUMNS),
         modifier = modifier,
         state = state,
         contentPadding = PaddingValues(AppSpacing.mediaGrid),

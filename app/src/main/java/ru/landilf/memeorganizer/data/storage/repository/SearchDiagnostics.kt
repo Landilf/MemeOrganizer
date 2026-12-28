@@ -3,12 +3,11 @@ package ru.landilf.memeorganizer.data.storage.repository
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
-import ru.landilf.memeorganizer.core.logging.LightLogStore
-import ru.landilf.memeorganizer.data.ml.TextModelPackage
 import ru.landilf.memeorganizer.data.search.ExpandedSearchQuery
+import ru.landilf.memeorganizer.data.search.SearchRanking
 import ru.landilf.memeorganizer.data.search.SearchRelevance
 import ru.landilf.memeorganizer.data.search.SearchRelevanceDecision
-import ru.landilf.memeorganizer.data.storage.dao.MemeDao
+import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 
 internal class StageTimer {
     private var nanos = 0L
@@ -85,8 +84,8 @@ internal class SearchTimings {
 }
 
 internal class SearchDiagnostics(
-    private val memeDao: MemeDao,
-    private val lightLog: LightLogStore,
+    private val loadMemes: suspend (List<Long>) -> List<MemeEntity>,
+    private val record: suspend (String, JSONObject) -> Unit,
 ) {
     fun diagnosticIndexes(
         ranked: List<Int>,
@@ -108,25 +107,26 @@ internal class SearchDiagnostics(
 
     suspend fun candidatesJson(
         indexed: List<IndexedDocument>,
-        denseScores: List<Float>,
-        bm25Scores: List<Float>,
-        relevanceDecisions: List<SearchRelevanceDecision>,
-        candidateIndexes: List<Int>,
-        displayedRanks: Map<Int, Int>,
-        normalizedDenseByIndex: Map<Int, Float>,
-        normalizedBm25ByIndex: Map<Int, Float>,
-        finalScores: Map<Int, Float>,
+        scores: SearchScores,
+        bm25Threshold: Float,
         denseUsed: Boolean,
+        ranking: SearchRanking? = null,
     ): JSONArray {
+        val candidateIndexes =
+            diagnosticIndexes(
+                ranking?.ranked.orEmpty(),
+                indexed.indices,
+                scores.denseScores,
+                scores.bm25Scores,
+                bm25Threshold,
+            )
         val memesById =
-            memeDao
-                .getByIds(candidateIndexes.map { index -> indexed[index].document.memeId })
-                .associateBy { meme -> meme.id }
+            loadMemes(candidateIndexes.map { indexed[it].document.memeId }).associateBy { it.id }
         return JSONArray().apply {
             candidateIndexes.forEachIndexed { diagnosticOrder, index ->
                 val document = indexed[index].document
                 val meme = memesById[document.memeId] ?: return@forEachIndexed
-                val displayedRank = displayedRanks[index]
+                val displayedRank = ranking?.displayedRanks?.get(index)
                 put(
                     JSONObject()
                         .put("diagnostic_order", diagnosticOrder + 1)
@@ -166,29 +166,29 @@ internal class SearchDiagnostics(
                             JSONObject()
                                 .put(
                                     "text_raw",
-                                    if (denseUsed) denseScores[index] else JSONObject.NULL,
+                                    if (denseUsed) scores.denseScores[index] else JSONObject.NULL,
                                 )
-                                .put("bm25_raw", bm25Scores[index])
+                                .put("bm25_raw", scores.bm25Scores[index])
                                 .put(
                                     "text_normalized",
-                                    if (denseUsed) normalizedDenseByIndex[index] ?: JSONObject.NULL
+                                    if (denseUsed) ranking?.normalizedDenseByIndex?.get(index) ?: JSONObject.NULL
                                     else JSONObject.NULL,
                                 )
                                 .put(
                                     "bm25_normalized",
-                                    normalizedBm25ByIndex[index] ?: JSONObject.NULL,
+                                    ranking?.normalizedBm25ByIndex?.get(index) ?: JSONObject.NULL,
                                 )
-                                .put("final", finalScores[index] ?: JSONObject.NULL),
+                                .put("final", ranking?.finalScores?.get(index) ?: JSONObject.NULL),
                         )
-                        .put("relevance", relevanceDecisionJson(relevanceDecisions[index]))
+                        .put("relevance", relevanceDecisionJson(scores.relevanceDecisions[index]))
                 )
             }
         }
     }
 
-    suspend fun recordEmptySearchImpression(
+    suspend fun recordSearchImpression(
         query: String,
-        modelPackage: TextModelPackage,
+        releaseTag: String,
         packageLoadMs: Long,
         packageCacheHit: Boolean,
         databaseMs: Long,
@@ -203,15 +203,17 @@ internal class SearchDiagnostics(
         cacheHit: Boolean? = null,
         cacheMs: Long? = null,
         candidates: JSONArray = JSONArray(),
+        searchId: String = UUID.randomUUID().toString(),
+        fusionMs: Long? = null,
     ) {
-        lightLog.record(
+        record(
             "search_impression",
             JSONObject()
-                .put("search_id", UUID.randomUUID().toString())
+                .put("search_id", searchId)
                 .put("query_text", query)
                 .put("expanded_query", expandedQuery.value)
                 .put("query_expansion_version", expandedQuery.version)
-                .put("model_release_tag", modelPackage.releaseTag)
+                .put("model_release_tag", releaseTag)
                 .put("model_package_cache_hit", packageCacheHit)
                 .put("query_embedding_cache_hit", cacheHit ?: JSONObject.NULL)
                 .put("relevance_filter", relevanceFilterJson(corpusSize, bm25Threshold))
@@ -223,7 +225,7 @@ internal class SearchDiagnostics(
                         modelMs,
                         denseMs,
                         bm25Ms,
-                        null,
+                        fusionMs,
                         cacheMs,
                         totalMs,
                     ),
@@ -232,7 +234,7 @@ internal class SearchDiagnostics(
         )
     }
 
-    fun relevanceFilterJson(corpusSize: Int, bm25Threshold: Float) =
+    private fun relevanceFilterJson(corpusSize: Int, bm25Threshold: Float) =
         JSONObject()
             .put("corpus_size", corpusSize)
             .put("raw_cosine_gte", SearchRelevance.DENSE_THRESHOLD)

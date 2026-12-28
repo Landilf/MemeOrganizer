@@ -57,8 +57,6 @@ import ru.landilf.memeorganizer.presentation.importing.ImportSummary
 import ru.landilf.memeorganizer.presentation.importing.ImportSummaryDialog
 import ru.landilf.memeorganizer.presentation.indexing.ManualIndexingRequest
 import ru.landilf.memeorganizer.presentation.indexing.createManualIndexingRequest
-import ru.landilf.memeorganizer.presentation.library.AlbumPickerDialog
-import ru.landilf.memeorganizer.presentation.library.DeleteMemesConfirmationDialog
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
 import ru.landilf.memeorganizer.presentation.library.LibraryViewer
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
@@ -128,16 +126,15 @@ internal fun MainTabsScreen(
             LazyGridState()
         }
     var albumDialogVisible by rememberSaveable { mutableStateOf(false) }
-    var albumPickerVisible by rememberSaveable { mutableStateOf(false) }
     var albumOptionsId by rememberSaveable { mutableStateOf<Long?>(null) }
     var renamedAlbumName by rememberSaveable { mutableStateOf("") }
     var albumRenameId by rememberSaveable { mutableStateOf<Long?>(null) }
     var albumDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var selected by rememberMemeSelection()
+    val selection = rememberMemeSelection()
+    val selected = selection.ids
     var selectionResetVersion by rememberSaveable { mutableIntStateOf(0) }
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var selectionDialog by rememberSaveable { mutableStateOf<SelectionDialog?>(null) }
     var manualIndexingRequest by remember { mutableStateOf<ManualIndexingRequest?>(null) }
-    val deleteError by libraryViewModel.deleteError.collectAsStateWithLifecycle()
 
     LaunchedEffect(
         pagerState.currentPage,
@@ -197,22 +194,13 @@ internal fun MainTabsScreen(
     LaunchedEffect(openedAlbumId) {
         openedAlbumId?.let(libraryViewModel::openAlbum) ?: libraryViewModel.closeAlbum()
     }
-    if (deleteError)
-        AlertDialog(
-            onDismissRequest = libraryViewModel::clearDeleteError,
-            title = { Text(stringResource(R.string.library_delete_error)) },
-            confirmButton = {
-                TextButton(onClick = libraryViewModel::clearDeleteError) {
-                    Text(stringResource(R.string.ok_button))
-                }
-            },
-        )
+    LibraryDeleteError(libraryViewModel)
     LibraryIndexingDialogs(
         libraryViewModel,
         manualIndexingRequest,
         onDismissRequest = { manualIndexingRequest = null },
         onScheduled = {
-            selected = emptySet()
+            selection.clear()
             selectionResetVersion++
         },
     )
@@ -280,34 +268,16 @@ internal fun MainTabsScreen(
         )
         return
     }
-    if (albumPickerVisible) {
-        AlbumPickerDialog(
-            viewModel = libraryViewModel,
-            memeIds = selected,
-            onAdded = {
-                selected = emptySet()
-                albumPickerVisible = false
-            },
-            onDismiss = { albumPickerVisible = false },
-        )
+    LibrarySelectionDialogs(selectionDialog, libraryViewModel, selection) {
+        selectionDialog = null
     }
     BackHandler(enabled = selected.isNotEmpty() || albumWithOptions != null) {
-        selected = emptySet()
+        selection.clear()
         albumOptionsId = null
     }
     BackHandler(enabled = sortMenuExpanded || menuExpanded) {
         sortMenuExpanded = false
         menuExpanded = false
-    }
-    if (confirmDelete) {
-        DeleteMemesConfirmationDialog(
-            onConfirm = {
-                libraryViewModel.delete(selected, it)
-                selected = emptySet()
-                confirmDelete = false
-            },
-            onDismiss = { confirmDelete = false },
-        )
     }
     fun acceptUris(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -354,7 +324,7 @@ internal fun MainTabsScreen(
                 onLibrarySortSelected = onLibrarySortSelected,
                 onLibrarySortDirectionSelected = onLibrarySortDirectionSelected,
                 onCancelSelection = {
-                    selected = emptySet()
+                    selection.clear()
                     albumOptionsId = null
                 },
                 onProcessSelection = { requestIndexing(selected, selectedOnly = true) },
@@ -374,9 +344,9 @@ internal fun MainTabsScreen(
                 onRename = ::requestAlbumRename,
                 onDeleteAlbum = ::requestAlbumDeletion,
                 hasSelection = selected.isNotEmpty(),
-                onSelectAll = { selected = currentMemes.map { it.id }.toSet() },
-                onAddToAlbum = { albumPickerVisible = true },
-                onDeleteSelection = { confirmDelete = true },
+                onSelectAll = { selection.replace(currentMemes.mapTo(linkedSetOf(), Meme::id)) },
+                onAddToAlbum = { selectionDialog = SelectionDialog.AddToAlbum },
+                onDeleteSelection = { selectionDialog = SelectionDialog.Delete },
             )
         },
         floatingActionButton = {
@@ -540,7 +510,7 @@ internal fun MainTabsScreen(
                                 Modifier.fillMaxWidth()
                                     .aspectRatio(1f)
                                     .combinedClickable(
-                                        onLongClick = { selected = selected + meme.id },
+                                        onLongClick = { selection.select(meme.id) },
                                         onClick = {
                                             if (selected.isEmpty()) {
                                                 openedFromFavorites =
@@ -548,9 +518,7 @@ internal fun MainTabsScreen(
                                                 openedFromAlbum = false
                                                 openedId = meme.id
                                             } else
-                                                selected =
-                                                    if (meme.id in selected) selected - meme.id
-                                                    else selected + meme.id
+                                                selection.toggle(meme.id)
                                         },
                                     )
                             ) {
@@ -578,7 +546,7 @@ internal fun MainTabsScreen(
                                 if (meme.id in selected)
                                     Checkbox(
                                         true,
-                                        { selected = selected - meme.id },
+                                        { selection.deselect(meme.id) },
                                         modifier = Modifier.align(Alignment.TopEnd),
                                     )
                             }
@@ -600,16 +568,3 @@ internal fun MainTabsScreen(
         }
     }
 }
-
-@Composable
-internal fun rememberMemeSelection(resetVersion: Int = 0) =
-    rememberSaveable(
-        resetVersion,
-        stateSaver =
-            androidx.compose.runtime.saveable.Saver<Set<Long>, LongArray>(
-                save = { it.toLongArray() },
-                restore = { it.toSet() },
-            ),
-    ) {
-        mutableStateOf(emptySet<Long>())
-    }

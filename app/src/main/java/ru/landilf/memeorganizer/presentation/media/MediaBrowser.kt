@@ -16,6 +16,11 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -23,9 +28,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -34,11 +42,14 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.importing.MediaItem
 import ru.landilf.memeorganizer.domain.model.importing.Original
 import ru.landilf.memeorganizer.presentation.common.*
 import ru.landilf.memeorganizer.presentation.importing.OriginalRemovalDialog
+import ru.landilf.memeorganizer.presentation.settings.SettingsButtonLabel
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
@@ -74,7 +85,10 @@ internal fun MediaBrowser(
     var purge by remember { mutableStateOf(false) }
     val selected = vm.selected
     val folder = vm.folder
-    val covers = vm.albums && folder == null
+    val showTabs = gallery && folder == null
+    val pager = rememberPagerState(pageCount = { 2 })
+    var albumRevision by remember { mutableIntStateOf(0) }
+    var albums by remember(albumRevision) { mutableStateOf<Result<List<MediaItem>>?>(null) }
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     val fallback =
         rememberLauncherForActivityResult(PickMultipleVisualMedia()) { uris ->
@@ -105,6 +119,7 @@ internal fun MediaBrowser(
     fun refreshAccess(force: Boolean = false) {
         val current = context.mediaGrants()
         if (!force && current == grants) return
+        albumRevision++
         grants = current
         preview = null
         selected.clear()
@@ -270,53 +285,16 @@ internal fun MediaBrowser(
                 )
                 return@Column
             }
-            if (!access || vm.error) {
-                Button(
-                    onClick = {
-                        if (access) vm.load(mode) else openPermissions()
-                    },
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                ) {
-                    Text(
-                        stringResource(
-                            if (access) R.string.storage_refresh else R.string.dialog_open_settings
-                        )
-                    )
-                }
-                if (gallery) {
-                    OutlinedButton(
-                        onClick = ::systemPicker,
-                        enabled = !pickerOpen,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    ) {
-                        Text(stringResource(R.string.media_system_picker))
-                    }
-                }
-                EmptyState(
-                    stringResource(
-                        if (access) R.string.media_unavailable
-                        else R.string.media_access_instructions
-                    ),
-                    MaterialTheme.typography.bodyLarge,
+            if (!access || (!showTabs && vm.error)) {
+                BrowserUnavailable(
+                    access = access,
+                    onRetry = { if (access) vm.load(mode) else openPermissions() },
+                    onSystemPicker = if (gallery) ::systemPicker else null,
+                    pickerOpen = pickerOpen,
                 )
                 return@Column
             }
-            if (gallery && folder == null) {
-                PrimaryTabRow(selectedTabIndex = if (vm.albums) 1 else 0) {
-                    listOf(R.string.media_recent, R.string.navigation_albums).forEachIndexed {
-                        index,
-                        label ->
-                        Tab(
-                            selected = vm.albums == (index == 1),
-                            onClick = {
-                                vm.albums = index == 1
-                                vm.load(mode)
-                            },
-                            text = { Text(stringResource(label)) },
-                        )
-                    }
-                }
-            }
+            if (showTabs) GalleryTabs(pager)
             if (
                 !trash &&
                     Build.VERSION.SDK_INT >= 34 &&
@@ -326,6 +304,54 @@ internal fun MediaBrowser(
                 TextButton(onClick = { request.launch(permissions()) }) {
                     Text(stringResource(R.string.media_access))
                 }
+            }
+            if (showTabs) {
+                HorizontalPager(
+                    state = pager,
+                    // Keep both grids composed so a drag never has to recreate the adjacent grid.
+                    beyondViewportPageCount = 1,
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.Top,
+                ) { page ->
+                    val covers = page == 1
+                    if (covers) {
+                        LaunchedEffect(albumRevision) {
+                            if (albums == null) {
+                                albums =
+                                    try {
+                                        Result.success(vm.readAlbumCovers())
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (error: Exception) {
+                                        Result.failure(error)
+                                    }
+                            }
+                        }
+                    }
+                    val failed = if (covers) albums?.isFailure == true else vm.error
+                    val rows =
+                        if (covers) albums?.getOrNull() else vm.items.takeUnless { vm.loading }
+                    when {
+                        failed ->
+                            BrowserUnavailable(
+                                access = true,
+                                onRetry = { if (covers) albumRevision++ else vm.load(mode) },
+                                onSystemPicker = ::systemPicker,
+                                pickerOpen = pickerOpen,
+                            )
+                        rows == null -> AppLinearProgressIndicator(Modifier.fillMaxWidth())
+                        rows.isEmpty() ->
+                            EmptyState(
+                                stringResource(R.string.media_empty),
+                                MaterialTheme.typography.bodyLarge,
+                            )
+                        else ->
+                            BrowserGrid(vm, rows, covers, mode, prefetch = page != pager.settledPage) {
+                                preview = it
+                            }
+                    }
+                }
+                return@Column
             }
             if (vm.loading || vm.busy) AppLinearProgressIndicator(Modifier.fillMaxWidth())
             if (vm.loading) {
@@ -370,9 +396,64 @@ internal fun MediaBrowser(
                     MaterialTheme.typography.bodyLarge,
                 )
             } else
-                key(vm.albums, folder) {
-                    BrowserGrid(vm, covers, mode) { preview = it }
+                key(folder) {
+                    BrowserGrid(vm, vm.items, false, mode) { preview = it }
                 }
+        }
+    }
+}
+
+@Composable
+private fun GalleryTabs(pager: PagerState) {
+    val scope = rememberCoroutineScope()
+    PrimaryTabRow(selectedTabIndex = pager.currentPage) {
+        listOf(R.string.media_recent, R.string.navigation_albums).forEachIndexed {
+            index,
+            label ->
+            Tab(
+                selected = pager.currentPage == index,
+                onClick = { scope.launch { pager.animateScrollToPage(index) } },
+                text = { Text(stringResource(label)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrowserUnavailable(
+    access: Boolean,
+    onRetry: () -> Unit,
+    onSystemPicker: (() -> Unit)?,
+    pickerOpen: Boolean,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AppSpacing.screen),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text =
+                stringResource(
+                    if (access) R.string.media_unavailable else R.string.media_access_instructions
+                ),
+            modifier = Modifier.fillMaxWidth().padding(bottom = AppSpacing.section),
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+        )
+        Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
+            SettingsButtonLabel(
+                stringResource(
+                    if (access) R.string.storage_refresh else R.string.dialog_open_settings
+                )
+            )
+        }
+        if (onSystemPicker != null) {
+            OutlinedButton(
+                onClick = onSystemPicker,
+                enabled = !pickerOpen,
+                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
+            ) {
+                SettingsButtonLabel(stringResource(R.string.media_system_picker))
+            }
         }
     }
 }
@@ -380,24 +461,34 @@ internal fun MediaBrowser(
 @Composable
 private fun BrowserGrid(
     vm: MediaBrowserViewModel,
+    rows: List<MediaItem>,
     covers: Boolean,
     mode: BrowserMode,
+    prefetch: Boolean = false,
     preview: (MediaItem) -> Unit,
 ) {
-    val date = remember {
-        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
-    }
-    val rows = vm.items
-    val sections by
-        produceState<Map<String, List<MediaItem>>>(emptyMap(), rows, covers) {
-            value =
-                if (covers || mode == BrowserMode.Originals) mapOf("" to rows)
-                else
+    val sections =
+        if (covers || mode == BrowserMode.Originals) {
+            remember(rows) { mapOf("" to rows) }
+        } else {
+            val grouped by produceState<Map<String, List<MediaItem>>>(emptyMap(), rows) {
+                value =
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val date =
+                            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                                .withZone(ZoneId.systemDefault())
                         rows.groupBy { date.format(Instant.ofEpochMilli(it.time)) }
                     }
+            }
+            grouped
         }
-    MediaGrid {
+    val gallery = mode == BrowserMode.Gallery
+    val spacing = with(LocalDensity.current) { AppSpacing.mediaGrid.roundToPx() }
+    var size by remember { mutableIntStateOf(0) }
+    val gridModifier =
+        if (gallery) Modifier.onSizeChanged { size = pickerThumbnailSize(it.width, spacing) }
+        else Modifier
+    MediaGrid(modifier = gridModifier) {
         sections.forEach { (day, rows) ->
             if (day.isNotEmpty())
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -427,11 +518,11 @@ private fun BrowserGrid(
                                 onLongClick = { preview(item) },
                             )
                     ) {
-                        MediaThumbnail(
-                            remember(item.uri) { Uri.parse(item.uri) },
-                            item.type,
-                            Modifier.fillMaxSize(),
-                        )
+                        val uri = remember(item.uri) { Uri.parse(item.uri) }
+                        if (!gallery) MediaThumbnail(uri, item.type, Modifier.fillMaxSize())
+                        else if (size > 0) {
+                            PickerThumbnail(uri, item.type, size, prefetch, Modifier.fillMaxSize())
+                        }
                         if (checked)
                             Surface(
                                 modifier =
@@ -457,7 +548,7 @@ private fun BrowserGrid(
                 }
             }
         }
-        if (vm.more && sections.values.sumOf { it.size } == rows.size)
+        if (!covers && vm.more && sections.values.sumOf { it.size } == rows.size)
             item(span = { GridItemSpan(maxLineSpan) }) {
                 LaunchedEffect(vm.items.size) { vm.nextPage() }
                 AppLinearProgressIndicator(Modifier.fillMaxWidth())

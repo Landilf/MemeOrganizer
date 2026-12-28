@@ -1,11 +1,14 @@
 package ru.landilf.memeorganizer.presentation.common
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.os.CancellationSignal
 import android.util.LruCache
+import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -19,7 +22,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,8 +37,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.io.File
 import java.util.Locale
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -45,7 +53,7 @@ private val thumbnails =
     object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
-private val thumbnailDecodeSemaphore = Semaphore(permits = 2)
+private val thumbnailSlots = ThumbnailSlots()
 private val videoDurations = LruCache<String, Long>(1024)
 private val videoMetadataSemaphore = Semaphore(permits = 2)
 
@@ -91,60 +99,117 @@ private fun generatedThumbnailFile(uri: Uri): File? {
     return File(filesDirectory, "thumbnails/${source.name}.webp")
 }
 
-private suspend fun loadThumbnail(key: String, decode: () -> Bitmap?): Bitmap? =
+private suspend fun loadThumbnail(
+    key: String,
+    prefetch: Boolean = false,
+    decode: suspend () -> Bitmap?,
+): Bitmap? =
     withContext(Dispatchers.IO) {
         thumbnails.get(key)
-            ?: thumbnailDecodeSemaphore.withPermit {
+            ?: thumbnailSlots.decode(prefetch) {
                 thumbnails.get(key)
-                    ?: runCatching(decode).getOrNull()?.also { thumbnails.put(key, it) }
+                    ?: try {
+                        decode()?.also { thumbnails.put(key, it) }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null
+                    }
             }
     }
 
-internal suspend fun loadVideoFrame(context: android.content.Context, uri: Uri): Bitmap? {
-    val key = thumbnailKey(uri, video = true)
-    return loadThumbnail(key) {
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(context, uri)
-            if (Build.VERSION.SDK_INT >= 27)
-                retriever.getScaledFrameAtTime(
-                    0,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                    THUMBNAIL_SIZE_PX,
-                    THUMBNAIL_SIZE_PX,
-                )
-            else retriever.getFrameAtTime(0)
-        } finally {
-            retriever.release()
+internal suspend fun loadVideoFrame(context: Context, uri: Uri): Bitmap? =
+    loadThumbnail(thumbnailKey(uri, video = true)) {
+        decodeVideoFrame(context, uri, THUMBNAIL_SIZE_PX)
+    }
+
+private fun decodeVideoFrame(context: Context, uri: Uri, size: Int): Bitmap? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, uri)
+        if (Build.VERSION.SDK_INT >= 27)
+            retriever.getScaledFrameAtTime(
+                0,
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                size,
+                size,
+            )
+        else retriever.getFrameAtTime(0)
+    } finally {
+        retriever.release()
+    }
+}
+
+private fun decodeImage(context: Context, uri: Uri, size: Int): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, bounds)
+    }
+    return if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        null
+    } else {
+        var sample = 1
+        while (
+            bounds.outWidth / sample > size ||
+                bounds.outHeight / sample > size
+        ) {
+            sample *= 2
+        }
+        context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(
+                it,
+                null,
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            )
         }
     }
 }
 
-private suspend fun loadImageThumbnail(context: android.content.Context, uri: Uri): Bitmap? {
-    val key = thumbnailKey(uri, video = false)
-    return loadThumbnail(key) {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, bounds)
+private suspend fun systemThumbnail(context: Context, uri: Uri, size: Int): Bitmap? {
+    if (Build.VERSION.SDK_INT < 29) return null
+    return suspendCancellableCoroutine { continuation ->
+        val signal = CancellationSignal()
+        continuation.invokeOnCancellation { signal.cancel() }
+        try {
+            val result = context.contentResolver.loadThumbnail(uri, Size(size, size), signal)
+            continuation.resumeWith(Result.success(result))
+        } catch (error: Exception) {
+            continuation.resumeWithException(error)
         }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            null
-        } else {
-            var sample = 1
-            while (
-                bounds.outWidth / sample > THUMBNAIL_SIZE_PX ||
-                    bounds.outHeight / sample > THUMBNAIL_SIZE_PX
-            ) {
-                sample *= 2
-            }
-            context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(
-                    it,
-                    null,
-                    BitmapFactory.Options().apply { inSampleSize = sample },
+    }
+}
+
+@Composable
+internal fun PickerThumbnail(
+    uri: Uri,
+    mimeType: String,
+    size: Int,
+    prefetch: Boolean,
+    modifier: Modifier,
+) {
+    val context = LocalContext.current
+    val video = mimeType.startsWith("video/")
+    val cacheKey = remember(uri, video, size) { "picker:$size:${thumbnailKey(uri, video)}" }
+    key(cacheKey) {
+        var failed by remember { mutableStateOf(false) }
+        val bitmap by produceState<Bitmap?>(thumbnails.get(cacheKey), prefetch) {
+            if (value != null) return@produceState
+            failed = false
+            value = loadThumbnail(cacheKey, prefetch) {
+                loadPickerPreview(
+                    system = { systemThumbnail(context, uri, size) },
+                    fallback = {
+                        if (video) decodeVideoFrame(context, uri, size)
+                        else decodeImage(context, uri, size)
+                    },
                 )
             }
+            failed = value == null
         }
+        val duration by produceState<Long?>(null, prefetch) {
+            if (video && !prefetch) value = loadVideoDuration(context, uri)
+        }
+        ThumbnailContent(bitmap, video, duration, failed, modifier)
     }
 }
 
@@ -173,7 +238,7 @@ fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
             if (value != null) return@produceState
             if (generatedFile != null && generatedKey != null) {
                 val source = File(requireNotNull(uri.path))
-                value = thumbnailDecodeSemaphore.withPermit {
+                value = thumbnailSlots.decode {
                     thumbnails.get(generatedKey)
                         ?: try {
                             withContext(Dispatchers.IO) {
@@ -197,14 +262,24 @@ fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
                     ?: if (video) {
                         loadVideoFrame(context, uri)
                     } else {
-                        loadImageThumbnail(context, uri)
+                        loadThumbnail(key) { decodeImage(context, uri, THUMBNAIL_SIZE_PX) }
                     }
         }
+    ThumbnailContent(bitmap, video, duration, generatedFile == null, modifier)
+}
+
+@Composable
+private fun ThumbnailContent(
+    image: Bitmap?,
+    video: Boolean,
+    duration: Long?,
+    showBrokenImage: Boolean,
+    modifier: Modifier,
+) {
     Box(
         modifier.background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        val image = bitmap
         if (image != null)
             Image(
                 image.asImageBitmap(),
@@ -212,7 +287,7 @@ fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
                 Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
-        else if (generatedFile == null)
+        else if (showBrokenImage)
             Icon(
                 Icons.Default.BrokenImage,
                 contentDescription = stringResource(R.string.media_preview_unavailable),
@@ -225,7 +300,7 @@ fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
             )
         if (video && duration != null) {
             Text(
-                text = formatVideoDuration(requireNotNull(duration)),
+                text = formatVideoDuration(duration),
                 modifier =
                     Modifier.align(Alignment.BottomStart)
                         .padding(4.dp)

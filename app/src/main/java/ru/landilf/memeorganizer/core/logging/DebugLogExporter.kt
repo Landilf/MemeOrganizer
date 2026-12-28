@@ -7,6 +7,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.BufferedWriter
 import java.io.File
 import java.io.OutputStreamWriter
+import java.util.BitSet
 import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -23,6 +24,7 @@ import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.storage.dao.ExtractedTextChunkDao
 import ru.landilf.memeorganizer.data.storage.dao.LightLogDao
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
+import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
 import ru.landilf.memeorganizer.domain.model.ml.ExtractedTextSource
 
@@ -72,52 +74,12 @@ constructor(
                         writer.appendLine(exportHeader)
                         writeLightLogEvents(writer)
                     }
-                    zip.writeFileEntry("technical_events.jsonl", eventsFile())
-                    val memes = memeDao.getAll()
-                    for (source in listOf(ExtractedTextSource.Ocr, ExtractedTextSource.Asr)) {
-                        zip.writeLinesEntry("${source.storageValue}_text.jsonl") { writer ->
-                            for (meme in memes) {
-                                currentCoroutineContext().ensureActive()
-                                val chunks =
-                                    extractedTextChunkDao.getForSource(meme.id, source.storageValue)
-                                for (chunk in chunks) {
-                                    currentCoroutineContext().ensureActive()
-                                    writer.appendLine(chunk.exportLine(meme.contentHash))
-                                }
-                            }
-                        }
-                    }
-                    val metadata = StringBuilder()
-                    val exportContext = currentCoroutineContext()
-                    memes.forEach { meme ->
-                        exportContext.ensureActive()
-                        val media = File(File(context.filesDir, "memes"), meme.storedFileName)
-                        metadata
-                            .append(
-                                JSONObject()
-                                    .put("meme_id", meme.id)
-                                    .put("file_hash", meme.contentHash)
-                                    .put("file_name", meme.fileName)
-                                    .put("mime_type", meme.mimeType)
-                                    .put("included", media.isFile)
-                                    .toString()
-                            )
-                            .append('\n')
-                        if (media.isFile) {
-                            zip.putNextEntry(ZipEntry("media/${meme.contentHash}"))
-                            media.inputStream().buffered().use { input ->
-                                val buffer = ByteArray(64 * 1024)
-                                while (true) {
-                                    exportContext.ensureActive()
-                                    val count = input.read(buffer)
-                                    if (count < 0) break
-                                    zip.write(buffer, 0, count)
-                                }
-                            }
-                            zip.closeEntry()
-                        }
-                    }
-                    zip.writeTextEntry("memes.jsonl", metadata.toString())
+                    zip.writeFileEntry("technical_events.jsonl", eventsFile().takeIf { it.isFile })
+                    zip.writeLibraryEntries(
+                        memeDao.getAll(),
+                        File(context.filesDir, "memes"),
+                        extractedTextChunkDao::getForSource,
+                    )
                 }
             } ?: error("Cannot open export destination")
         }
@@ -168,47 +130,89 @@ constructor(
             afterId = events.lastOrNull()?.id ?: afterId
         } while (events.size == EXPORT_PAGE_SIZE)
     }
+}
 
-    private fun ZipOutputStream.writeTextEntry(name: String, text: String) {
-        putNextEntry(ZipEntry(name))
-        write(text.toByteArray(Charsets.UTF_8))
+private const val EXPORT_PAGE_SIZE = 250
+
+internal suspend fun ZipOutputStream.writeLibraryEntries(
+    memes: List<MemeEntity>,
+    mediaDir: File,
+    readChunks: suspend (List<Long>, String) -> List<ExtractedTextChunkEntity>,
+) {
+    val context = currentCoroutineContext()
+    for (source in listOf(ExtractedTextSource.Ocr, ExtractedTextSource.Asr)) {
+        writeLinesEntry("${source.storageValue}_text.jsonl") { writer ->
+            // Both queries order by meme ID, with timestamp and chunk ID breaking ties.
+            for (page in memes.asSequence().chunked(EXPORT_PAGE_SIZE)) {
+                context.ensureActive()
+                val hashes = page.associate { it.id to it.contentHash }
+                for (chunk in readChunks(hashes.keys.toList(), source.storageValue)) {
+                    context.ensureActive()
+                    writer.appendLine(chunk.exportLine(hashes.getValue(chunk.memeId)))
+                }
+            }
+        }
+    }
+
+    // Metadata follows the media entries. Record what was copied without rechecking files.
+    val included = BitSet(memes.size)
+    val buffer = ByteArray(64 * 1024)
+    memes.forEachIndexed { index, meme ->
+        context.ensureActive()
+        val media = File(mediaDir, meme.storedFileName)
+        if (media.isFile) {
+            writeFileEntry("media/${meme.contentHash}", media, buffer)
+            included.set(index)
+        }
+    }
+    writeLinesEntry("memes.jsonl") { writer ->
+        memes.forEachIndexed { index, meme ->
+            context.ensureActive()
+            writer.appendLine(
+                JSONObject()
+                    .put("meme_id", meme.id)
+                    .put("file_hash", meme.contentHash)
+                    .put("file_name", meme.fileName)
+                    .put("mime_type", meme.mimeType)
+                    .put("included", included[index])
+                    .toString()
+            )
+        }
+    }
+}
+
+private suspend fun ZipOutputStream.writeLinesEntry(
+    name: String,
+    write: suspend (BufferedWriter) -> Unit,
+) {
+    putNextEntry(ZipEntry(name))
+    try {
+        val writer = BufferedWriter(OutputStreamWriter(this, Charsets.UTF_8))
+        write(writer)
+        writer.flush()
+    } finally {
         closeEntry()
     }
+}
 
-    private suspend fun ZipOutputStream.writeLinesEntry(
-        name: String,
-        write: suspend (BufferedWriter) -> Unit,
-    ) {
-        putNextEntry(ZipEntry(name))
-        try {
-            val writer = BufferedWriter(OutputStreamWriter(this, Charsets.UTF_8))
-            write(writer)
-            writer.flush()
-        } finally {
-            closeEntry()
-        }
-    }
-
-    private suspend fun ZipOutputStream.writeFileEntry(name: String, file: File) {
-        putNextEntry(ZipEntry(name))
-        try {
-            if (file.isFile)
-                file.inputStream().buffered().use { input ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        write(buffer, 0, count)
-                    }
+private suspend fun ZipOutputStream.writeFileEntry(
+    name: String,
+    file: File?,
+    buffer: ByteArray = ByteArray(64 * 1024),
+) {
+    putNextEntry(ZipEntry(name))
+    try {
+        if (file != null)
+            file.inputStream().use { input ->
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    write(buffer, 0, count)
                 }
-        } finally {
-            closeEntry()
-        }
-    }
-
-    private companion object {
-        const val EXPORT_PAGE_SIZE = 250
+            }
+    } finally {
+        closeEntry()
     }
 }
 

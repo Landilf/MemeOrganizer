@@ -8,7 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.core.logging.LightLogStore
 import ru.landilf.memeorganizer.data.logging.IndexingEventLogger
@@ -39,13 +38,13 @@ constructor(
     private val embeddingDao: TextEmbeddingDao,
     private val extractedTextChunkDao: ExtractedTextChunkDao,
     private val mapper: MemeStorageMapper,
-    private val lightLog: LightLogStore,
+    lightLog: LightLogStore,
     indexingEventLogger: IndexingEventLogger,
     private val queryCache: QueryEmbeddingCache,
     private val database: AppDatabase,
 ) : MemeSearchRepository {
     internal val corpusCache = SearchCorpusCache(database)
-    private val diagnostics = SearchDiagnostics(memeDao, lightLog)
+    private val diagnostics = SearchDiagnostics(memeDao::getByIds, lightLog::record)
     private val indexer = SearchDocumentIndexer(embeddingDao, indexingEventLogger)
 
     override suspend fun prepare(): SearchPreparation =
@@ -146,9 +145,9 @@ constructor(
         val corpusSize = indexed.size
         val bm25Threshold = SearchRelevance.bm25Threshold(corpusSize)
         if (indexed.isEmpty()) {
-            diagnostics.recordEmptySearchImpression(
+            diagnostics.recordSearchImpression(
                 query = query,
-                modelPackage = modelPackage,
+                releaseTag = modelPackage.releaseTag,
                 packageLoadMs = packageLoadMs,
                 packageCacheHit = loaded.cacheHit,
                 databaseMs = databaseMs,
@@ -220,9 +219,9 @@ constructor(
 
         val relevantIndexes = scores.relevantIndexes
         if (relevantIndexes.isEmpty()) {
-            diagnostics.recordEmptySearchImpression(
+            diagnostics.recordSearchImpression(
                 query = query,
-                modelPackage = modelPackage,
+                releaseTag = modelPackage.releaseTag,
                 packageLoadMs = packageLoadMs,
                 packageCacheHit = loaded.cacheHit,
                 databaseMs = databaseMs,
@@ -237,25 +236,7 @@ constructor(
                 cacheHit = if (symbolQuery) null else cachedEmbedding != null,
                 cacheMs = cacheMs,
                 candidates =
-                    diagnostics.candidatesJson(
-                        indexed = indexed,
-                        denseScores = scores.denseScores,
-                        bm25Scores = scores.bm25Scores,
-                        relevanceDecisions = scores.relevanceDecisions,
-                        candidateIndexes =
-                            diagnostics.diagnosticIndexes(
-                                ranked = emptyList(),
-                                totalCandidates = indexed.indices,
-                                denseScores = scores.denseScores,
-                                bm25Scores = scores.bm25Scores,
-                                bm25Threshold = bm25Threshold,
-                            ),
-                        displayedRanks = emptyMap(),
-                        normalizedDenseByIndex = emptyMap(),
-                        normalizedBm25ByIndex = emptyMap(),
-                        finalScores = emptyMap(),
-                        denseUsed = !symbolQuery,
-                    ),
+                    diagnostics.candidatesJson(indexed, scores, bm25Threshold, !symbolQuery),
             )
             return@withModelFiles emptyList()
         }
@@ -288,58 +269,26 @@ constructor(
                 bm25Score = scores.bm25Scores[index],
             )
         }
-        lightLog.record(
-            "search_impression",
-            JSONObject()
-                .put("search_id", searchId)
-                .put("query_text", query)
-                .put("expanded_query", expandedQuery.value)
-                .put("query_expansion_version", expandedQuery.version)
-                .put("model_release_tag", modelPackage.releaseTag)
-                .put("model_package_cache_hit", loaded.cacheHit)
-                .put(
-                    "query_embedding_cache_hit",
-                    if (symbolQuery) JSONObject.NULL else cachedEmbedding != null,
-                )
-                .put(
-                    "relevance_filter",
-                    diagnostics.relevanceFilterJson(corpusSize, bm25Threshold),
-                )
-                .put(
-                    "latency_ms",
-                    timings.json(
-                        packageLoadMs,
-                        databaseMs,
-                        encodeMs,
-                        scores.denseMs,
-                        scores.bm25Ms,
-                        fusionMs,
-                        cacheMs,
-                        elapsedMs(totalStartedAt),
-                    ),
-                )
-                .put(
-                    "candidates",
-                    diagnostics.candidatesJson(
-                        indexed = indexed,
-                        denseScores = scores.denseScores,
-                        bm25Scores = scores.bm25Scores,
-                        relevanceDecisions = scores.relevanceDecisions,
-                        candidateIndexes =
-                            diagnostics.diagnosticIndexes(
-                                ranked = ranked,
-                                totalCandidates = indexed.indices,
-                                denseScores = scores.denseScores,
-                                bm25Scores = scores.bm25Scores,
-                                bm25Threshold = bm25Threshold,
-                            ),
-                        displayedRanks = ranking.displayedRanks,
-                        normalizedDenseByIndex = ranking.normalizedDenseByIndex,
-                        normalizedBm25ByIndex = ranking.normalizedBm25ByIndex,
-                        finalScores = ranking.finalScores,
-                        denseUsed = !symbolQuery,
-                    ),
-                ),
+        diagnostics.recordSearchImpression(
+            searchId = searchId,
+            query = query,
+            expandedQuery = expandedQuery,
+            releaseTag = modelPackage.releaseTag,
+            packageLoadMs = packageLoadMs,
+            packageCacheHit = loaded.cacheHit,
+            databaseMs = databaseMs,
+            modelMs = encodeMs,
+            denseMs = scores.denseMs,
+            bm25Ms = scores.bm25Ms,
+            fusionMs = fusionMs,
+            totalMs = elapsedMs(totalStartedAt),
+            corpusSize = corpusSize,
+            bm25Threshold = bm25Threshold,
+            timings = timings,
+            cacheHit = if (symbolQuery) null else cachedEmbedding != null,
+            cacheMs = cacheMs,
+            candidates =
+                diagnostics.candidatesJson(indexed, scores, bm25Threshold, !symbolQuery, ranking),
         )
         results.also { results ->
             val elapsedMs =

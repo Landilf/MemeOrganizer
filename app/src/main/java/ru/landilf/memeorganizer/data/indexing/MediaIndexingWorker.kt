@@ -1,7 +1,6 @@
 package ru.landilf.memeorganizer.data.indexing
 
 import android.content.Context
-import androidx.room.withTransaction
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.hilt.EntryPoint
@@ -34,8 +33,6 @@ import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
-
-private const val MAX_FAILURE_MESSAGE_LENGTH = 200
 
 class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
     CoroutineWorker(appContext, params) {
@@ -171,33 +168,18 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
             dependencies.searchRepository().indexMeme(memeId, profile)
             currentCoroutineContext().ensureActive()
             val finishedAtMillis = System.currentTimeMillis()
-            val recorded =
-                withContext(NonCancellable) {
-                    dependencies.database().withTransaction {
-                        val updated =
-                            indexingDao.finishIfRunning(
-                                memeId,
-                                runId,
-                                MediaIndexingStatus.Running.storageValue,
-                                MediaIndexingStatus.Partial.storageValue,
-                                current.attemptCount,
-                                null,
-                                finishedAtMillis,
-                                modelPackage.releaseTag.takeIf {
-                                    dependencies.modelInstaller().activeReleaseTag.value == it
-                                },
-                            ) > 0
-                        if (updated)
-                            indexingRunDao.recordTerminalResult(
-                                runId = runId,
-                                completedIncrement = 1,
-                                failedIncrement = 0,
-                                durationMillis = finishedAtMillis - startedAtMillis,
-                                finishedAtMillis = finishedAtMillis,
-                            )
-                        updated
-                    }
+            val completion =
+                IndexingCompletion.success(current.attemptCount, modelPackage.releaseTag) {
+                    dependencies.modelInstaller().activeReleaseTag.value
                 }
+            val recorded =
+                completion.record(
+                    dependencies.database(),
+                    memeId,
+                    runId,
+                    startedAtMillis,
+                    finishedAtMillis,
+                )
             if (!recorded) return Result.success()
             withContext(NonCancellable + Dispatchers.IO) {
                 runCatching {
@@ -242,41 +224,25 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
         } catch (error: Exception) {
             if (indexingDao.getByMemeId(memeId)?.runId != runId) return Result.success()
             recordAttempt("failed", error.javaClass.simpleName)
-            // WorkManager also counts process restarts. Only processing failures exhaust retries.
-            val attempts = current.attemptCount + 1
-            val finalFailure = attempts >= MAX_ATTEMPTS
+            val completion = IndexingCompletion.failure(current.attemptCount, error)
+            val finalFailure = completion.status == MediaIndexingStatus.Failed
             val finishedAtMillis = System.currentTimeMillis()
             currentCoroutineContext().ensureActive()
             val recorded =
-                withContext(NonCancellable) {
-                    dependencies.database().withTransaction {
-                        val updated =
-                            indexingDao.finishIfRunning(
-                                memeId,
-                                runId,
-                                MediaIndexingStatus.Running.storageValue,
-                                if (finalFailure) MediaIndexingStatus.Failed.storageValue
-                                else MediaIndexingStatus.Pending.storageValue,
-                                attempts,
-                                error.toFailureReason(),
-                                finishedAtMillis,
-                            ) > 0
-                        if (updated && finalFailure)
-                            indexingRunDao.recordTerminalResult(
-                                runId = runId,
-                                completedIncrement = 0,
-                                failedIncrement = 1,
-                                durationMillis = finishedAtMillis - startedAtMillis,
-                                finishedAtMillis = finishedAtMillis,
-                            )
-                        updated
-                    }
-                }
+                completion.record(
+                    dependencies.database(),
+                    memeId,
+                    runId,
+                    startedAtMillis,
+                    finishedAtMillis,
+                )
             if (!recorded) return Result.success()
             if (finalFailure) {
                 indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
             }
-            AppLogger.mlError(error) { "media_indexing.failed meme_id=$memeId attempts=$attempts" }
+            AppLogger.mlError(error) {
+                "media_indexing.failed meme_id=$memeId attempts=${completion.attempts}"
+            }
             if (
                 finalFailure &&
                     notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)
@@ -294,7 +260,6 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
         const val RUN_ID_KEY = "run_id"
         private const val INVALID_MEME_ID = -1L
         private const val INVALID_RUN_ID = -1L
-        private const val MAX_ATTEMPTS = 3
     }
 }
 
@@ -346,14 +311,6 @@ private suspend fun notifyRunProgress(
         totalCount = run.totalCount,
     )
     return run.finishedAtMillis != null
-}
-
-private fun Throwable.toFailureReason(): String = buildString {
-    append(javaClass.simpleName)
-    message?.take(MAX_FAILURE_MESSAGE_LENGTH)?.takeIf(String::isNotBlank)?.let { detail ->
-        append(": ")
-        append(detail)
-    }
 }
 
 @EntryPoint

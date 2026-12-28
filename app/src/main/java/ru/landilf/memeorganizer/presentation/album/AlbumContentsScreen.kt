@@ -77,8 +77,9 @@ fun AlbumContentsScreen(
 ) {
     val context = LocalContext.current
     val supportsSelection = onRemoveMemes != null || onProcessSelected != null
-    var selected by rememberMemeSelection(selectionResetVersion)
-    BackHandler(enabled = supportsSelection && selected.isNotEmpty()) { selected = emptySet() }
+    val selection = rememberMemeSelection(selectionResetVersion)
+    val selected = selection.ids
+    BackHandler(enabled = supportsSelection && selected.isNotEmpty()) { selection.clear() }
     BackHandler(enabled = !supportsSelection || selected.isEmpty(), onBack = onBack)
     Scaffold(
         topBar = {
@@ -86,7 +87,7 @@ fun AlbumContentsScreen(
                 CenterAlignedTopAppBar(
                     colors = appTopBarColors(),
                     title = { Text(stringResource(R.string.import_selected_count, selected.size)) },
-                    navigationIcon = { CancelSelectionButton { selected = emptySet() } },
+                    navigationIcon = { CancelSelectionButton { selection.clear() } },
                     actions = {
                         if (onProcessSelected != null) {
                             IconButton(
@@ -135,7 +136,7 @@ fun AlbumContentsScreen(
                         Icons.Default.Delete,
                         onClick = {
                             onRemoveMemes(selected)
-                            selected = emptySet()
+                            selection.clear()
                         },
                     )
                 }
@@ -175,18 +176,11 @@ fun AlbumContentsScreen(
                             .combinedClickable(
                                 onClick = {
                                     if (!supportsSelection || selected.isEmpty()) onMemeClick(meme)
-                                    else {
-                                        selected =
-                                            if (meme.id in selected) {
-                                                selected - meme.id
-                                            } else {
-                                                selected + meme.id
-                                            }
-                                    }
+                                    else selection.toggle(meme.id)
                                 },
                                 onLongClick =
                                     if (supportsSelection) {
-                                        { selected = selected + meme.id }
+                                        { selection.select(meme.id) }
                                     } else {
                                         null
                                     },
@@ -211,7 +205,7 @@ fun AlbumContentsScreen(
                         if (meme.id in selected) {
                             Checkbox(
                                 checked = true,
-                                onCheckedChange = { selected = selected - meme.id },
+                                onCheckedChange = { selection.deselect(meme.id) },
                                 modifier = Modifier.align(Alignment.TopEnd),
                             )
                         }

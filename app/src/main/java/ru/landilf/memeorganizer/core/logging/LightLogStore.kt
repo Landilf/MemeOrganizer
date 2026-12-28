@@ -6,6 +6,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,6 +50,8 @@ constructor(
                     health.lastSuccessAtMs = timestamp
                     health.lastErrorType = null
                     persistHealthSafely(health)
+                } catch (error: CancellationException) {
+                    throw error
                 } catch (error: Exception) {
                     health.dropped++
                     health.lastErrorType = error.javaClass.simpleName

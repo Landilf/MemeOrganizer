@@ -5,8 +5,11 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
@@ -15,41 +18,64 @@ import ru.landilf.memeorganizer.data.settings.SearchHistoryStore
 
 data class SearchHistoryUiState(
     val history: SearchHistory? = null,
-    val historyError: Boolean = false,
+    val readError: Boolean = false,
+    val writeError: Boolean = false,
 ) {
+    val historyError: Boolean
+        get() = readError || writeError
+
     fun recentQueries(query: String): List<String> =
         if (query.isBlank()) history?.queries.orEmpty() else emptyList()
 }
 
 @HiltViewModel
-class SearchHistoryViewModel @Inject constructor(private val store: SearchHistoryStore) :
-    ViewModel() {
+class SearchHistoryViewModel internal constructor(
+    history: Flow<SearchHistory>,
+    private val logFailure: (Exception) -> Unit,
+    private val updateHistory: suspend ((SearchHistory) -> SearchHistory) -> Unit,
+) : ViewModel() {
+    @Inject
+    constructor(
+        store: SearchHistoryStore
+    ) : this(
+        store.history,
+        { error -> AppLogger.app { "search.history.failed type=${error.javaClass.simpleName}" } },
+        store::update,
+    )
+
     private val _state = MutableStateFlow(SearchHistoryUiState())
     val state = _state.asStateFlow()
 
     init {
-        historyOperation {
-            store.history.collect { history -> _state.update { it.copy(history = history) } }
-        }
-    }
-
-    private fun historyOperation(block: suspend () -> Unit) {
         viewModelScope.launch {
-            try {
-                block()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                AppLogger.app { "search.history.failed type=${error.javaClass.simpleName}" }
-                _state.update { it.copy(historyError = true) }
-            }
+            var retryDelay = 1_000L
+            history
+                .retryWhen { error, _ ->
+                    if (error is CancellationException || error !is Exception) throw error
+                    if (!_state.value.readError) logFailure(error)
+                    _state.update { it.copy(readError = true) }
+                    delay(retryDelay)
+                    retryDelay = (retryDelay * 2).coerceAtMost(60_000L)
+                    true
+                }
+                .collect { value ->
+                    retryDelay = 1_000L
+                    _state.update { it.copy(history = value, readError = false) }
+                }
         }
     }
 
     private fun editHistory(change: (SearchHistory) -> SearchHistory) {
-        historyOperation {
-            store.update(change)
-            _state.update { it.copy(historyError = false) }
+        viewModelScope.launch {
+            try {
+                updateHistory(change)
+                _state.update { it.copy(writeError = false) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                logFailure(error)
+                _state.update { it.copy(writeError = true) }
+            }
         }
     }
 

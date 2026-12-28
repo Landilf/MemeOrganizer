@@ -29,8 +29,9 @@ constructor(
     private val trash: TrashRepository,
     private val exporter: MemeExportRepository,
 ) : ViewModel() {
-    var items by mutableStateOf(emptyList<MediaItem>())
-        private set
+    private val loadedItems = mutableStateListOf<MediaItem>()
+    val items: List<MediaItem>
+        get() = loadedItems.toList()
 
     val selected = mutableStateMapOf<String, MediaItem>()
     var originals by mutableStateOf<List<Original>?>(null)
@@ -41,10 +42,16 @@ constructor(
     var skipped by mutableIntStateOf(0)
     var error by mutableStateOf(false)
     var notice by mutableIntStateOf(0)
-    var albums by mutableStateOf(false)
     var folder by mutableStateOf<MediaItem?>(null)
     private var reading: Job? = null
     private var next = Channel<Unit>(Channel.CONFLATED)
+
+    suspend fun readAlbumCovers(): List<MediaItem> =
+        withContext(Dispatchers.IO) {
+            val rows = mutableListOf<MediaItem>()
+            media.browse(albumsOnly = true) { page, _, _ -> rows.addAll(page) }
+            rows
+        }
 
     fun load(mode: BrowserMode) {
         reading?.cancel()
@@ -52,27 +59,27 @@ constructor(
         loading = true
         more = false
         skipped = 0
-        items = emptyList()
+        loadedItems.clear()
         val pages = Channel<Unit>(Channel.CONFLATED)
         next = pages
         val group = folder?.album
-        val covers = albums && group == null
         reading = viewModelScope.launch {
             try {
                 if (mode == BrowserMode.Trash) {
                     trash.observeTrash().collect { rows ->
-                        items = rows
-                        selected.keys.retainAll(rows.map { it.uri }.toSet())
+                        loadedItems.clear()
+                        loadedItems.addAll(rows)
+                        selected.keys.retainAll(rows.mapTo(hashSetOf()) { it.uri })
                         loading = false
                     }
                 } else
                     withContext(Dispatchers.IO) {
-                        media.browse(group, covers, mode == BrowserMode.Originals) {
+                        media.browse(album = group, scan = mode == BrowserMode.Originals) {
                             page,
                             last,
                             missed ->
                             withContext(Dispatchers.Main) {
-                                items = items + page
+                                loadedItems.addAll(page)
                                 more = !last
                                 skipped = missed
                                 loading = false
@@ -135,6 +142,6 @@ constructor(
         originals = null
         selected.clear()
         val sources = deleted.mapTo(hashSetOf()) { it.toString() }
-        items = items.filterNot { it.uri in sources }
+        loadedItems.removeAll { it.uri in sources }
     }
 }

@@ -28,11 +28,11 @@ interface ExtractedTextChunkDao {
     @Query(
         """
         SELECT * FROM extracted_text_chunks
-        WHERE memeId = :memeId AND source = :source
-        ORDER BY timestampMs ASC, id ASC
+        WHERE memeId IN (:memeIds) AND source = :source
+        ORDER BY memeId, timestampMs, id
         """
     )
-    suspend fun getForSource(memeId: Long, source: String): List<ExtractedTextChunkEntity>
+    suspend fun getForSource(memeIds: List<Long>, source: String): List<ExtractedTextChunkEntity>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(chunks: List<ExtractedTextChunkEntity>)
