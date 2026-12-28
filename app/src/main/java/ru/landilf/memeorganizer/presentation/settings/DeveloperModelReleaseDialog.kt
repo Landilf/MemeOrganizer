@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.ml.ModelRelease
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.ErrorDetails
 import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
@@ -110,12 +111,12 @@ fun DeveloperModelReleaseDialog(
         confirmButton = {
             if (!state.loading && state.notice != ModelUpdateNotice.None) {
                 TextButton(onClick = if (state.retryRelease != null) onConfirm else onRetry) {
-                    Text(stringResource(R.string.developer_model_release_retry))
+                    ButtonLabel(stringResource(R.string.developer_model_release_retry))
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel_button)) }
+            TextButton(onClick = onDismiss) { ButtonLabel(stringResource(R.string.cancel_button)) }
         },
     )
 }

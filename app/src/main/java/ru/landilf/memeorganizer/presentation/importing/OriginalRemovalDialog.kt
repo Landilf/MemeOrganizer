@@ -37,6 +37,7 @@ import ru.landilf.memeorganizer.domain.model.importing.Original
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 @HiltViewModel
@@ -207,15 +208,15 @@ internal fun OriginalRemovalDialog(
             },
             confirmButton = {
                 TextButton(enabled = configured, onClick = { proceed(true) }) {
-                    Text(stringResource(R.string.backup_first))
+                    ButtonLabel(stringResource(R.string.backup_first))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { onDone(emptySet()) }) {
-                    Text(stringResource(R.string.cancel_button))
+                    ButtonLabel(stringResource(R.string.cancel_button))
                 }
                 TextButton(onClick = { proceed(false) }) {
-                    Text(
+                    ButtonLabel(
                         stringResource(R.string.delete_without_backup),
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -270,7 +271,9 @@ internal fun OriginalRemovalDialog(
             },
             confirmButton = {
                 if (result != null)
-                    TextButton(onClick = ::finish) { Text(stringResource(R.string.ok_button)) }
+                    TextButton(onClick = ::finish) {
+                        ButtonLabel(stringResource(R.string.ok_button))
+                    }
             },
         )
     }

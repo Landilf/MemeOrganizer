@@ -84,10 +84,9 @@ internal class LogExportFolder(private val context: Context) {
                     ?: throw IOException("Cannot create log document")
             }
         val destination =
-            document?.uri ?: run {
-                check(Build.VERSION.SDK_INT >= 29)
-                createPending(archive)
-            }
+            document?.uri
+                ?: if (Build.VERSION.SDK_INT >= 29) createPending(archive)
+                else error("The default log folder requires Android 10 or later")
         try {
             currentCoroutineContext().ensureActive()
             write(destination)

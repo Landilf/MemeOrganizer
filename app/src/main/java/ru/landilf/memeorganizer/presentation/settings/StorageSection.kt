@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.storage.StorageGroup
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
@@ -44,6 +45,7 @@ private val StorageGroup.warning: Int?
             else -> null
         }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -51,10 +53,14 @@ internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = 
     var pending by rememberSaveable { mutableStateOf<StorageGroup?>(null) }
     LaunchedEffect(viewModel) { viewModel.refresh() }
     val report = state.report
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        SettingsSectionTitle(stringResource(R.string.settings_storage), Modifier.weight(1f))
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingsSectionTitle(stringResource(R.string.settings_storage))
         TextButton(onClick = { viewModel.refresh() }, enabled = !state.busy) {
-            SettingsButtonLabel(stringResource(R.string.storage_refresh))
+            ButtonLabel(stringResource(R.string.storage_refresh))
         }
     }
     if (state.busy) AppLinearProgressIndicator(Modifier.fillMaxWidth())
@@ -64,7 +70,7 @@ internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = 
             text = { Text(stringResource(message)) },
             confirmButton = {
                 TextButton(onClick = viewModel::dismiss) {
-                    Text(stringResource(R.string.ok_button))
+                    ButtonLabel(stringResource(R.string.ok_button))
                 }
             },
         )
@@ -88,11 +94,11 @@ internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = 
         ) {
             if (group.warning != null) {
                 TextButton(onClick = { pending = group }, enabled = !state.busy && bytes > 0) {
-                    SettingsButtonLabel(stringResource(R.string.storage_clear))
+                    ButtonLabel(stringResource(R.string.storage_clear))
                 }
             } else if (group == StorageGroup.Models) {
                 TextButton(onClick = onModels) {
-                    SettingsButtonLabel(stringResource(R.string.settings_tab_updates))
+                    ButtonLabel(stringResource(R.string.settings_tab_updates))
                 }
             }
         }

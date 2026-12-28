@@ -20,6 +20,7 @@ import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.ml.ModelDownloadProgress
 import ru.landilf.memeorganizer.data.ml.ModelDownloadRetry
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
@@ -90,7 +91,7 @@ internal fun ModelDownloadProgressDialog(progress: ModelDownloadProgress, onCanc
                 onClick = { confirmCancel = true },
                 enabled = !cancelling,
             ) {
-                Text(stringResource(R.string.cancel_button))
+                ButtonLabel(stringResource(R.string.cancel_button))
             }
         },
     )

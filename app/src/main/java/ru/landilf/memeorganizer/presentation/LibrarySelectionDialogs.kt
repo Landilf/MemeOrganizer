@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.library.AlbumPickerDialog
 import ru.landilf.memeorganizer.presentation.library.DeleteMemesConfirmationDialog
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
@@ -26,7 +27,7 @@ internal fun LibraryDeleteError(libraryViewModel: LibraryViewModel) {
             title = { Text(stringResource(R.string.library_delete_error)) },
             confirmButton = {
                 TextButton(onClick = libraryViewModel::clearDeleteError) {
-                    Text(stringResource(R.string.ok_button))
+                    ButtonLabel(stringResource(R.string.ok_button))
                 }
             },
         )

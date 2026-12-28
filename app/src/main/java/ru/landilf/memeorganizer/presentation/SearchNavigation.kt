@@ -1,5 +1,7 @@
 package ru.landilf.memeorganizer.presentation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -27,7 +29,8 @@ internal fun NavGraphBuilder.searchDestinations(
     searchAsYouType: Boolean,
     backFrom: (NavBackStackEntry) -> Boolean,
 ) {
-    composable("search") { entry ->
+    // Disable both halves of the return transition so VideoView leaves with the viewer.
+    composable("search", popEnterTransition = { EnterTransition.None }) { entry ->
         val searchViewModel: SearchViewModel = hiltViewModel()
         LaunchedEffect(entry) {
             entry.savedStateHandle
@@ -87,6 +90,7 @@ internal fun NavGraphBuilder.searchDestinations(
     composable(
         route =
             "viewer/{memeId}?searchId={searchId}&rank={rank}&impressionAtMs={impressionAtMs}",
+        popExitTransition = { ExitTransition.None },
         arguments =
             listOf(
                 navArgument("searchId") {

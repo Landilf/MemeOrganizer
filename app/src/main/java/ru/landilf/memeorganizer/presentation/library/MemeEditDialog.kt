@@ -20,6 +20,7 @@ import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.domain.model.meme.MemeTextRules
 import ru.landilf.memeorganizer.domain.model.meme.TagSuggestion
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
@@ -217,9 +218,9 @@ fun MemeDetailsEditorDialog(
                             color = MaterialTheme.colorScheme.error,
                         )
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = ::close, enabled = !saving) {
-                        Text(stringResource(R.string.cancel_button))
+                        ButtonLabel(stringResource(R.string.cancel_button))
                     }
                     TextButton(
                         onClick = {
@@ -232,7 +233,7 @@ fun MemeDetailsEditorDialog(
                         },
                         enabled = !loading && !saving && original != null,
                     ) {
-                        Text(stringResource(R.string.edit_save))
+                        ButtonLabel(stringResource(R.string.edit_save))
                     }
                 }
             }

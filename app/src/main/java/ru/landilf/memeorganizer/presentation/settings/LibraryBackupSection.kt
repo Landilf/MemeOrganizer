@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
@@ -94,12 +95,12 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                         enabled = info.missing > 0 || info.repairable > 0,
                         onClick = { viewModel.restore(selected, true) },
                     ) {
-                        Text(stringResource(label))
+                        ButtonLabel(stringResource(label))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = viewModel::clearStatus) {
-                        Text(stringResource(R.string.cancel_button))
+                        ButtonLabel(stringResource(R.string.cancel_button))
                     }
                     if (
                         info.archive.memeCount > 0 &&
@@ -107,7 +108,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                             selected.source != safety
                     ) {
                         TextButton(onClick = { replace = true }) {
-                            Text(
+                            ButtonLabel(
                                 stringResource(R.string.backup_replace),
                                 color = MaterialTheme.colorScheme.error,
                             )
@@ -131,7 +132,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
             enabled = !status.isBusy(),
             modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
         ) {
-            SettingsButtonLabel(stringResource(R.string.settings_create_library_backup))
+            ButtonLabel(stringResource(R.string.settings_create_library_backup))
         }
         OutlinedButton(
             onClick = {
@@ -141,7 +142,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
             enabled = !status.isBusy(),
             modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
         ) {
-            SettingsButtonLabel(stringResource(R.string.settings_restore_library))
+            ButtonLabel(stringResource(R.string.settings_restore_library))
         }
         safety?.let { uri ->
             OutlinedButton(
@@ -149,7 +150,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 enabled = !status.isBusy(),
                 modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
             ) {
-                Text(stringResource(R.string.backup_safety))
+                ButtonLabel(stringResource(R.string.backup_safety))
             }
         }
         when (val current = status) {

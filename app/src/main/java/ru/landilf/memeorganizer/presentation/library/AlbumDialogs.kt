@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
@@ -80,7 +81,7 @@ fun AlbumNameDialog(
                     onConfirm()
                 },
             ) {
-                Text(stringResource(confirmLabel))
+                ButtonLabel(stringResource(confirmLabel))
             }
         },
         dismissButton = {
@@ -91,7 +92,7 @@ fun AlbumNameDialog(
                     onDismiss()
                 },
             ) {
-                Text(stringResource(R.string.cancel_button))
+                ButtonLabel(stringResource(R.string.cancel_button))
             }
         },
     )
@@ -173,11 +174,11 @@ internal fun AlbumPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = { creating = true }) {
-                Text(stringResource(R.string.albums_create))
+                ButtonLabel(stringResource(R.string.albums_create))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel_button)) }
+            TextButton(onClick = onDismiss) { ButtonLabel(stringResource(R.string.cancel_button)) }
         },
     )
 }

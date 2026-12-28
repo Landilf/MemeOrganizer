@@ -9,6 +9,7 @@ import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.UpdateCheckPeriod
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 @Composable
@@ -66,7 +67,7 @@ internal fun UpdatesSettingsTab(
             !appUpdateState.checking && appUpdateState.downloadProgress == null,
         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
     ) {
-        SettingsButtonLabel(stringResource(R.string.settings_app_check_update))
+        ButtonLabel(stringResource(R.string.settings_app_check_update))
     }
     SettingsSectionDivider()
     SettingsSectionTitle(stringResource(R.string.settings_model_package))
@@ -106,7 +107,7 @@ internal fun UpdatesSettingsTab(
                 modelStatus != ModelStatus.Checking,
         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
     ) {
-        SettingsButtonLabel(stringResource(R.string.settings_model_choose))
+        ButtonLabel(stringResource(R.string.settings_model_choose))
     }
     OutlinedButton(
         onClick = onCheckModel,
@@ -114,7 +115,7 @@ internal fun UpdatesSettingsTab(
             !modelUpdateState.checking && modelUpdateState.progress == null,
         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
     ) {
-        SettingsButtonLabel(
+        ButtonLabel(
             stringResource(R.string.settings_model_check_update)
         )
     }

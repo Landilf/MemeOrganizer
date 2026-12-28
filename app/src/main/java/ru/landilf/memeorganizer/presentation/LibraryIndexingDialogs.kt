@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.indexing.ManualIndexingRequest
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
 
@@ -29,12 +30,12 @@ internal fun LibraryIndexingDialogs(
             text = { Text(stringResource(R.string.indexing_failure_message, failure.reason)) },
             confirmButton = {
                 TextButton(onClick = libraryViewModel::retryIndexingFailure) {
-                    Text(stringResource(R.string.indexing_failure_retry))
+                    ButtonLabel(stringResource(R.string.indexing_failure_retry))
                 }
             },
             dismissButton = {
                 TextButton(onClick = libraryViewModel::dismissIndexingFailure) {
-                    Text(stringResource(R.string.cancel_button))
+                    ButtonLabel(stringResource(R.string.cancel_button))
                 }
             },
         )
@@ -90,12 +91,12 @@ internal fun LibraryIndexingDialogs(
                         )
                     }
                 ) {
-                    Text(stringResource(R.string.library_reprocess_confirm))
+                    ButtonLabel(stringResource(R.string.library_reprocess_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { onDismissRequest() }) {
-                    Text(stringResource(R.string.cancel_button))
+                    ButtonLabel(stringResource(R.string.cancel_button))
                 }
             },
         )

@@ -29,11 +29,6 @@ import ru.landilf.memeorganizer.presentation.common.AppSwitch
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 @Composable
-fun SettingsButtonLabel(text: String) {
-    Text(text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-}
-
-@Composable
 fun SettingsSectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier = modifier, style = MaterialTheme.typography.titleMedium)
 }

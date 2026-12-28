@@ -24,6 +24,7 @@ import androidx.core.net.toUri
 import java.io.File
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
@@ -76,7 +77,7 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
             text = { Text(stringResource(message)) },
             confirmButton = {
                 TextButton(onClick = viewModel::dismissFailure) {
-                    Text(stringResource(R.string.ok_button))
+                    ButtonLabel(stringResource(R.string.ok_button))
                 }
             },
         )
@@ -139,7 +140,7 @@ fun AppUpdateDialog(state: AppUpdateUiState, viewModel: AppUpdateViewModel) {
                     },
                     enabled = !cancelling,
                 ) {
-                    Text(stringResource(R.string.cancel_button))
+                    ButtonLabel(stringResource(R.string.cancel_button))
                 }
             },
         )

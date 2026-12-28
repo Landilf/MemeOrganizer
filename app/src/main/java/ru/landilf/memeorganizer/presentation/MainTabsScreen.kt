@@ -47,6 +47,7 @@ import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.presentation.album.AlbumContentsScreen
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.DROPDOWN_MENU_ANIMATION_DURATION_MILLIS
 import ru.landilf.memeorganizer.presentation.common.EmptyState
 import ru.landilf.memeorganizer.presentation.common.MediaGrid
@@ -450,7 +451,7 @@ internal fun MainTabsScreen(
                                 else onIndexingHistoryClick,
                             modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
                         ) {
-                            Text(
+                            ButtonLabel(
                                 stringResource(
                                     if (waitingForModel) R.string.indexing_open_model_settings
                                     else R.string.indexing_history_open

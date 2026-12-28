@@ -49,7 +49,6 @@ import ru.landilf.memeorganizer.domain.model.importing.MediaItem
 import ru.landilf.memeorganizer.domain.model.importing.Original
 import ru.landilf.memeorganizer.presentation.common.*
 import ru.landilf.memeorganizer.presentation.importing.OriginalRemovalDialog
-import ru.landilf.memeorganizer.presentation.settings.SettingsButtonLabel
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
@@ -191,7 +190,9 @@ internal fun MediaBrowser(
             onDismissRequest = { vm.notice = 0 },
             text = { Text(stringResource(vm.notice)) },
             confirmButton = {
-                TextButton(onClick = { vm.notice = 0 }) { Text(stringResource(R.string.ok_button)) }
+                TextButton(onClick = { vm.notice = 0 }) {
+                    ButtonLabel(stringResource(R.string.ok_button))
+                }
             },
         )
     }
@@ -302,7 +303,7 @@ internal fun MediaBrowser(
                     (READ_MEDIA_IMAGES !in grants || READ_MEDIA_VIDEO !in grants)
             ) {
                 TextButton(onClick = { request.launch(permissions()) }) {
-                    Text(stringResource(R.string.media_access))
+                    ButtonLabel(stringResource(R.string.media_access))
                 }
             }
             if (showTabs) {
@@ -440,7 +441,7 @@ private fun BrowserUnavailable(
             textAlign = TextAlign.Center,
         )
         Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
-            SettingsButtonLabel(
+            ButtonLabel(
                 stringResource(
                     if (access) R.string.storage_refresh else R.string.dialog_open_settings
                 )
@@ -452,7 +453,7 @@ private fun BrowserUnavailable(
                 enabled = !pickerOpen,
                 modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
             ) {
-                SettingsButtonLabel(stringResource(R.string.media_system_picker))
+                ButtonLabel(stringResource(R.string.media_system_picker))
             }
         }
     }

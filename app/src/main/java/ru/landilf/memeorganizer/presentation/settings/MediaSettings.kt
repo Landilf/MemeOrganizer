@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 
 @Composable
@@ -77,13 +78,13 @@ internal fun MediaStorageSettings(
         )
     }
     OutlinedButton(onClick = onTrash, modifier = Modifier.fillMaxWidth()) {
-        SettingsButtonLabel(stringResource(R.string.trash_open))
+        ButtonLabel(stringResource(R.string.trash_open))
     }
     SettingsSectionDivider()
     SettingsSectionTitle(stringResource(R.string.originals_title))
     SettingsDescription(stringResource(R.string.originals_description))
     OutlinedButton(onClick = onOriginals, modifier = Modifier.fillMaxWidth()) {
-        SettingsButtonLabel(stringResource(R.string.originals_scan))
+        ButtonLabel(stringResource(R.string.originals_scan))
     }
     SettingsSectionDivider()
 }

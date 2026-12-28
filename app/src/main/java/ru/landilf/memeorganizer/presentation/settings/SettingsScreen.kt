@@ -24,6 +24,7 @@ import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.OperationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
@@ -221,14 +222,14 @@ internal fun SettingsScreen(
                                 onClick = { onDeveloper() },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                SettingsButtonLabel(stringResource(R.string.settings_developer))
+                                ButtonLabel(stringResource(R.string.settings_developer))
                             }
                         }
                         OutlinedButton(
                             onClick = { onComponents() },
                             modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
                         ) {
-                            SettingsButtonLabel(stringResource(R.string.settings_theme_components))
+                            ButtonLabel(stringResource(R.string.settings_theme_components))
                         }
                     }
                 }

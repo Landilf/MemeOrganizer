@@ -62,6 +62,7 @@ import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.EmptyState
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
@@ -433,7 +434,7 @@ fun IndexingProgressCard(
                     textAlign = TextAlign.Center,
                 )
                 Button(onClick = onOpenModelSettings, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.indexing_open_model_settings))
+                    ButtonLabel(stringResource(R.string.indexing_open_model_settings))
                 }
             }
             if (progress.failedCount > 0) {
@@ -447,7 +448,7 @@ fun IndexingProgressCard(
                 onClick = if (queuePaused) onResumeQueue else onPauseQueue,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
+                ButtonLabel(
                     stringResource(
                         if (queuePaused) R.string.indexing_resume else R.string.indexing_pause
                     )
@@ -461,7 +462,7 @@ fun IndexingProgressCard(
                     ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(stringResource(R.string.indexing_cancel))
+                ButtonLabel(stringResource(R.string.indexing_cancel))
             }
             TextButton(
                 onClick = { filesExpanded = !filesExpanded },

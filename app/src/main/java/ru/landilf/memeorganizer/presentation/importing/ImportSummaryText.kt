@@ -6,6 +6,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 
 @Composable
 fun ImportSummary.asText(): String =
@@ -39,7 +40,7 @@ fun ImportSummaryDialog(summary: ImportSummary, onDismiss: () -> Unit) {
         },
         text = { Text(summary.asText()) },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok_button)) }
+            TextButton(onClick = onDismiss) { ButtonLabel(stringResource(R.string.ok_button)) }
         },
     )
 }

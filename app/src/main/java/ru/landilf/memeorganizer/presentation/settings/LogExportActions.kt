@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_LOG_PATH
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 @Composable
@@ -59,14 +60,14 @@ internal fun LogExportActions(
         enabled = enabled,
         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
     ) {
-        SettingsButtonLabel(stringResource(R.string.settings_automatic_backup_choose_directory))
+        ButtonLabel(stringResource(R.string.settings_automatic_backup_choose_directory))
     }
     Button(
         onClick = { if (folderName == null) choose(includeMedia) else onExport(includeMedia) },
         enabled = enabled,
         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
     ) {
-        SettingsButtonLabel(stringResource(R.string.developer_export_logs))
+        ButtonLabel(stringResource(R.string.developer_export_logs))
     }
     if (showChooser) {
         fun dismiss() {
@@ -90,7 +91,9 @@ internal fun LogExportActions(
                         },
                         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.section),
                     ) {
-                        SettingsButtonLabel(stringResource(R.string.backup_default_folder, DEFAULT_LOG_PATH))
+                        ButtonLabel(
+                            stringResource(R.string.backup_default_folder, DEFAULT_LOG_PATH)
+                        )
                     }
                     OutlinedButton(
                         onClick = {
@@ -99,12 +102,14 @@ internal fun LogExportActions(
                         },
                         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
                     ) {
-                        SettingsButtonLabel(stringResource(R.string.developer_log_folder_other))
+                        ButtonLabel(stringResource(R.string.developer_log_folder_other))
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = ::dismiss) { Text(stringResource(R.string.cancel_button)) }
+                TextButton(onClick = ::dismiss) {
+                    ButtonLabel(stringResource(R.string.cancel_button))
+                }
             },
             onDismissRequest = ::dismiss,
         )

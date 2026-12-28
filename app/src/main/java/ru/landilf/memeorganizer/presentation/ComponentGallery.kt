@@ -14,7 +14,7 @@ import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
-import ru.landilf.memeorganizer.presentation.settings.SettingsButtonLabel
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.settings.SettingsDescription
 import ru.landilf.memeorganizer.presentation.settings.SettingsInfoRow
 import ru.landilf.memeorganizer.presentation.settings.SettingsRadioGroup
@@ -77,13 +77,13 @@ fun ComponentGallery(
                     )
                     SettingsSample()
                     Button(onClick = {}) {
-                        Text(stringResource(R.string.theme_preview_primary_button))
+                        ButtonLabel(stringResource(R.string.theme_preview_primary_button))
                     }
                     OutlinedButton(onClick = {}) {
-                        Text(stringResource(R.string.theme_preview_secondary_button))
+                        ButtonLabel(stringResource(R.string.theme_preview_secondary_button))
                     }
                     TextButton(onClick = {}) {
-                        Text(stringResource(R.string.theme_preview_text_button))
+                        ButtonLabel(stringResource(R.string.theme_preview_text_button))
                     }
                     OutlinedTextField(
                         value = text,
@@ -150,7 +150,7 @@ private fun SettingsSample() {
             caption = stringResource(R.string.theme_preview_caption),
         ) {
             TextButton(onClick = { selected = 0 }, enabled = selected != 0) {
-                SettingsButtonLabel(stringResource(R.string.theme_preview_reset))
+                ButtonLabel(stringResource(R.string.theme_preview_reset))
             }
         }
     }

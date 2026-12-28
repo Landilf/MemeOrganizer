@@ -53,7 +53,7 @@ fun OperationDialog(
                 onClick = if (busy && onCancel != null) onCancel else onDismiss,
                 enabled = !cancelling,
             ) {
-                Text(stringResource(label))
+                ButtonLabel(stringResource(label))
             }
         },
     )

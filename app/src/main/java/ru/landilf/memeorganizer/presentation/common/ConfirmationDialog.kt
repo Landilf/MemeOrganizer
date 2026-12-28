@@ -39,7 +39,11 @@ fun ConfirmationDialog(
         onDismissRequest = onDismiss,
         title = title,
         text = message,
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(dismissLabel)) } },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(confirmLabel)) } },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { ButtonLabel(stringResource(dismissLabel)) }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { ButtonLabel(stringResource(confirmLabel)) }
+        },
     )
 }

@@ -20,7 +20,7 @@ import ru.landilf.memeorganizer.R
 fun ErrorDetails(details: String) {
     var expanded by remember(details) { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) {
-        Text(
+        ButtonLabel(
             stringResource(
                 if (expanded) R.string.developer_error_hide else R.string.developer_error_show
             )

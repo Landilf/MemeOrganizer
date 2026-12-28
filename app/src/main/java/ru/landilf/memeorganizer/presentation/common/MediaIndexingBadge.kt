@@ -115,7 +115,7 @@ fun MediaIndexingBadge(
             text = { Text(stringResource(description)) },
             confirmButton = {
                 TextButton(onClick = { showDescription = false }) {
-                    Text(stringResource(R.string.ok_button))
+                    ButtonLabel(stringResource(R.string.ok_button))
                 }
             },
         )

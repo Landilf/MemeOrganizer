@@ -35,6 +35,7 @@ import ru.landilf.memeorganizer.domain.model.settings.BackupMode
 import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_LOCATION
 import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_PATH
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.OperationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
@@ -86,7 +87,7 @@ internal fun FirstBackupSetup(viewModel: AutomaticBackupViewModel = hiltViewMode
                     else picker.launch(initialDocumentsFolder())
                 },
             ) {
-                Text(
+                ButtonLabel(
                     stringResource(
                         if (automaticFolder) R.string.backup_enable
                         else R.string.settings_automatic_backup_choose_directory
@@ -96,7 +97,7 @@ internal fun FirstBackupSetup(viewModel: AutomaticBackupViewModel = hiltViewMode
         },
         dismissButton = {
             TextButton(enabled = !saving, onClick = { viewModel.setMode(BackupMode.Manual) }) {
-                Text(stringResource(R.string.backup_setup_skip))
+                ButtonLabel(stringResource(R.string.backup_setup_skip))
             }
         },
     )
@@ -190,7 +191,7 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
                 onClick = viewModel::useDefaultFolder,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                SettingsButtonLabel(
+                ButtonLabel(
                     stringResource(R.string.backup_default_folder, DEFAULT_BACKUP_PATH)
                 )
             }
@@ -202,7 +203,7 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
             },
             modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
         ) {
-            SettingsButtonLabel(stringResource(R.string.settings_automatic_backup_choose_directory))
+            ButtonLabel(stringResource(R.string.settings_automatic_backup_choose_directory))
         }
         SettingsCaption(
             stringResource(
@@ -244,7 +245,7 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
             enabled = settings.automaticBackupDirectoryUri != null && runStatus?.busy != true,
             modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
         ) {
-            SettingsButtonLabel(
+            ButtonLabel(
                 stringResource(
                     if (runStatus?.busy == true) R.string.settings_library_backup_creating
                     else R.string.settings_automatic_backup_run_now

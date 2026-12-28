@@ -36,6 +36,7 @@ import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.CancelSelectionButton
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.FullMedia
@@ -240,7 +241,7 @@ fun ImportScreen(
                         CancelSelectionButton(onClick = viewModel::clearSelection)
                     } else {
                         TextButton(onClick = { if (!state.importing) confirmCancel = true }) {
-                            Text(stringResource(R.string.cancel_button))
+                            ButtonLabel(stringResource(R.string.cancel_button))
                         }
                     }
                 },

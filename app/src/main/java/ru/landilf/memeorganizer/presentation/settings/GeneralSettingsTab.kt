@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.search.SearchHistoryViewModel
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
@@ -93,7 +94,7 @@ private fun SearchHistorySettings(viewModel: SearchHistoryViewModel = hiltViewMo
         enabled = history.queries.isNotEmpty(),
         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
     ) {
-        Text(stringResource(R.string.search_history_clear))
+        ButtonLabel(stringResource(R.string.search_history_clear))
     }
     if (confirmClear) {
         ConfirmationDialog(

@@ -38,6 +38,7 @@ import ru.landilf.memeorganizer.BuildConfig
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ErrorDetails
 import ru.landilf.memeorganizer.presentation.common.OperationDialog
 import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
@@ -121,7 +122,7 @@ fun DeveloperScreen(
                 },
                 confirmButton = {
                     TextButton(onClick = { failurePickerVisible = false }) {
-                        Text(stringResource(R.string.cancel_button))
+                        ButtonLabel(stringResource(R.string.cancel_button))
                     }
                 },
             )
@@ -135,7 +136,7 @@ fun DeveloperScreen(
                 onClick = onDisableDeveloperMode,
                 modifier = Modifier.fillMaxWidth().padding(bottom = AppSpacing.section),
             ) {
-                SettingsButtonLabel(stringResource(R.string.developer_mode_disable))
+                ButtonLabel(stringResource(R.string.developer_mode_disable))
             }
             SettingsSectionTitle(
                 stringResource(
@@ -210,35 +211,35 @@ fun DeveloperScreen(
                 enabled = !status.isBusy(),
                 modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
             ) {
-                SettingsButtonLabel(stringResource(R.string.developer_reindex_all))
+                ButtonLabel(stringResource(R.string.developer_reindex_all))
             }
             OutlinedButton(
                 onClick = viewModel::runFusionSmokeTest,
                 enabled = !status.isBusy(),
                 modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
             ) {
-                SettingsButtonLabel(stringResource(R.string.developer_fusion_smoke_test))
+                ButtonLabel(stringResource(R.string.developer_fusion_smoke_test))
             }
             OutlinedButton(
                 onClick = viewModel::runOcrSmokeTest,
                 enabled = !status.isBusy(),
                 modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
             ) {
-                SettingsButtonLabel(stringResource(R.string.developer_ocr_smoke_test))
+                ButtonLabel(stringResource(R.string.developer_ocr_smoke_test))
             }
             OutlinedButton(
                 onClick = viewModel::runAsrSmokeTest,
                 enabled = !status.isBusy(),
                 modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
             ) {
-                SettingsButtonLabel(stringResource(R.string.developer_asr_smoke_test))
+                ButtonLabel(stringResource(R.string.developer_asr_smoke_test))
             }
             OutlinedButton(
                 onClick = viewModel::openModelReleasePicker,
                 enabled = !status.isBusy() && modelReleaseState.progress == null,
                 modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
             ) {
-                SettingsButtonLabel(stringResource(R.string.developer_model_release_picker))
+                ButtonLabel(stringResource(R.string.developer_model_release_picker))
             }
             if (BuildConfig.DEBUG) {
                 OutlinedButton(
@@ -246,7 +247,7 @@ fun DeveloperScreen(
                     enabled = !status.isBusy() && memes.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
                 ) {
-                    SettingsButtonLabel(stringResource(R.string.developer_simulate_failure))
+                    ButtonLabel(stringResource(R.string.developer_simulate_failure))
                 }
                 if (memes.isEmpty()) {
                     SettingsCaption(
@@ -448,7 +449,7 @@ fun DeveloperScreen(
                     },
                     confirmButton = {
                         TextButton(onClick = viewModel::dismissModelReleasePicker) {
-                            Text(stringResource(R.string.ok_button))
+                            ButtonLabel(stringResource(R.string.ok_button))
                         }
                     },
                 )

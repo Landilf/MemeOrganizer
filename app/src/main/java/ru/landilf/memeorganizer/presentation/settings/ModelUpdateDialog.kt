@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.ml.ModelRelease
+import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.ErrorDetails
 
@@ -36,18 +37,18 @@ fun ModelUpdateDialog(
             confirmButton = {
                 if (retryRelease != null) {
                     TextButton(onClick = { onAccept(retryRelease) }) {
-                        Text(stringResource(R.string.developer_model_release_retry))
+                        ButtonLabel(stringResource(R.string.developer_model_release_retry))
                     }
                 } else {
                     TextButton(onClick = onDismissResult) {
-                        Text(stringResource(R.string.ok_button))
+                        ButtonLabel(stringResource(R.string.ok_button))
                     }
                 }
             },
             dismissButton = {
                 if (retryRelease != null) {
                     TextButton(onClick = onDismissResult) {
-                        Text(stringResource(R.string.cancel_button))
+                        ButtonLabel(stringResource(R.string.cancel_button))
                     }
                 }
             },
