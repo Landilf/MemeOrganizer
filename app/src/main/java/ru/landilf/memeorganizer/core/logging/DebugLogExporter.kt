@@ -2,7 +2,6 @@ package ru.landilf.memeorganizer.core.logging
 
 import android.content.Context
 import android.net.Uri
-import android.provider.DocumentsContract
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.BufferedWriter
 import java.io.File
@@ -14,7 +13,6 @@ import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -45,17 +43,16 @@ constructor(
             AppLogger.clearPersistedEvents()
         }
 
-    suspend fun deleteCancelledExport(destination: Uri): Boolean =
-        withContext(NonCancellable + Dispatchers.IO) {
-            try {
-                DocumentsContract.deleteDocument(context.contentResolver, destination)
-            } catch (error: Exception) {
-                AppLogger.app { "debug.export.cleanup_failed type=${error.javaClass.simpleName}" }
-                false
-            }
+    private val folder = LogExportFolder(context)
+
+    suspend fun rememberLogTree(uri: Uri): String = folder.rememberTree(uri)
+
+    suspend fun export(directory: String, includeMedia: Boolean): String =
+        folder.publish(directory, LogArchive(includeMedia)) { destination ->
+            if (includeMedia) exportFullBundle(destination) else exportLogs(destination)
         }
 
-    suspend fun exportLogs(destination: Uri) =
+    private suspend fun exportLogs(destination: Uri) =
         withContext(Dispatchers.IO) {
             context.contentResolver.openOutputStream(destination)?.buffered()?.use { output ->
                 GZIPOutputStream(output).bufferedWriter().use { writer ->
@@ -65,7 +62,7 @@ constructor(
             } ?: error("Cannot open export destination")
         }
 
-    suspend fun exportFullBundle(destination: Uri) =
+    private suspend fun exportFullBundle(destination: Uri) =
         withContext(Dispatchers.IO) {
             context.contentResolver.openOutputStream(destination)?.buffered()?.use { output ->
                 ZipOutputStream(output).use { zip ->

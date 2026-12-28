@@ -50,6 +50,8 @@ interface AppSettingsRepository {
 
     suspend fun setAutomaticBackupPeriod(period: AutomaticBackupPeriod)
 
+    suspend fun setLogDirectory(uri: String, name: String)
+
     suspend fun setAutomaticBackupDirectory(uri: String, name: String?, enable: Boolean = false)
 
     suspend fun recordAutomaticBackupSuccess(directory: String, atMillis: Long)

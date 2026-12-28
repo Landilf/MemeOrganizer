@@ -23,6 +23,8 @@ enum class BackupMode {
     Scheduled,
 }
 
+const val DEFAULT_LOG_LOCATION = "app-logs://documents"
+const val DEFAULT_LOG_PATH = "Documents/MemeOrganizer/Logs"
 const val DEFAULT_BACKUP_LOCATION = "app-backup://documents"
 const val DEFAULT_BACKUP_PATH = "Documents/MemeOrganizer/Backups"
 
@@ -63,4 +65,6 @@ data class AppSettings(
     val useTrash: Boolean = true,
     val trashDays: Int = 30,
     val deleteOriginals: Boolean = false,
+    val logDirectoryUri: String? = null,
+    val logDirectoryName: String? = null,
 )

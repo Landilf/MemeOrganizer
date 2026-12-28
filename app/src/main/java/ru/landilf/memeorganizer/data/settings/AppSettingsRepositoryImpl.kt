@@ -75,6 +75,8 @@ constructor(@param:ApplicationContext private val context: Context) : AppSetting
                     values[AUTOMATIC_BACKUP_PERIOD_DAYS]?.let { days ->
                         AutomaticBackupPeriod.entries.firstOrNull { it.days == days.toLong() }
                     } ?: AutomaticBackupPeriod.Weekly,
+                logDirectoryUri = values[LOG_DIRECTORY_URI],
+                logDirectoryName = values[LOG_DIRECTORY_NAME],
                 automaticBackupDirectoryUri = values[AUTOMATIC_BACKUP_DIRECTORY_URI],
                 automaticBackupDirectoryName = values[AUTOMATIC_BACKUP_DIRECTORY_NAME],
                 automaticBackupLastSuccessAtMillis = values[AUTOMATIC_BACKUP_LAST_SUCCESS],
@@ -171,6 +173,13 @@ constructor(@param:ApplicationContext private val context: Context) : AppSetting
         context.appSettingsDataStore.edit { it[AUTOMATIC_BACKUP_PERIOD_DAYS] = period.days.toInt() }
     }
 
+    override suspend fun setLogDirectory(uri: String, name: String) {
+        context.appSettingsDataStore.edit {
+            it[LOG_DIRECTORY_URI] = uri
+            it[LOG_DIRECTORY_NAME] = name
+        }
+    }
+
     override suspend fun setAutomaticBackupDirectory(uri: String, name: String?, enable: Boolean) {
         context.appSettingsDataStore.edit {
             it[AUTOMATIC_BACKUP_DIRECTORY_URI] = uri
@@ -215,6 +224,8 @@ constructor(@param:ApplicationContext private val context: Context) : AppSetting
         val AFTER_CHANGES = booleanPreferencesKey("backup_after_changes")
         val AUTOMATIC_BACKUP_ENABLED = booleanPreferencesKey("automatic_backup_enabled")
         val AUTOMATIC_BACKUP_PERIOD_DAYS = intPreferencesKey("automatic_backup_period_days")
+        val LOG_DIRECTORY_URI = stringPreferencesKey("log_directory_uri")
+        val LOG_DIRECTORY_NAME = stringPreferencesKey("log_directory_name")
         val AUTOMATIC_BACKUP_DIRECTORY_NAME =
             stringPreferencesKey("automatic_backup_directory_name")
     }

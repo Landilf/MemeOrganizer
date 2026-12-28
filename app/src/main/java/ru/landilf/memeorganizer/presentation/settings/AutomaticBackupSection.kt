@@ -39,7 +39,7 @@ import ru.landilf.memeorganizer.presentation.common.OperationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 // Android 11+ disallows granting tree access to the primary volume root.
-private fun initialBackupFolder() =
+internal fun initialDocumentsFolder() =
     DocumentsContract.buildDocumentUri(
         "com.android.externalstorage.documents",
         "primary:${Environment.DIRECTORY_DOCUMENTS}",
@@ -83,7 +83,7 @@ internal fun FirstBackupSetup(viewModel: AutomaticBackupViewModel = hiltViewMode
                 enabled = !saving,
                 onClick = {
                     if (automaticFolder) viewModel.setMode(BackupMode.Changes)
-                    else picker.launch(initialBackupFolder())
+                    else picker.launch(initialDocumentsFolder())
                 },
             ) {
                 Text(
@@ -198,7 +198,7 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
         OutlinedButton(
             onClick = {
                 viewModel.clearNotice()
-                directoryPicker.launch(initialBackupFolder())
+                directoryPicker.launch(initialDocumentsFolder())
             },
             modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
         ) {

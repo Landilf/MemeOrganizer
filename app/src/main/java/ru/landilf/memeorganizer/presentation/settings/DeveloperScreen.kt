@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedButton
@@ -54,6 +53,7 @@ fun DeveloperScreen(
 ) {
     val context = LocalContext.current
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val exportedFile by viewModel.exportedFile.collectAsStateWithLifecycle()
     val testErrorDetails by viewModel.testErrorDetails.collectAsStateWithLifecycle()
     val cancelling by viewModel.cancelling.collectAsStateWithLifecycle()
     val reindexedCount by viewModel.reindexedCount.collectAsStateWithLifecycle()
@@ -73,14 +73,6 @@ fun DeveloperScreen(
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             viewModel.requestReindexAll()
-        }
-    val filePicker =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.CreateDocument(
-                if (includeMedia) "application/zip" else "application/gzip"
-            )
-        ) { uri ->
-            if (uri != null) viewModel.export(uri, includeMedia)
         }
     DeveloperModelReleaseDialog(
         state = modelReleaseState,
@@ -192,22 +184,13 @@ fun DeveloperScreen(
             }
             if (includeMedia)
                 SettingsCaption(stringResource(R.string.developer_include_media_warning))
-            Button(
-                onClick = {
-                    viewModel.clearStatus()
-                    filePicker.launch(
-                        if (includeMedia) {
-                            "meme-organizer-full-debug.zip"
-                        } else {
-                            "meme-organizer-events.jsonl.gz"
-                        }
-                    )
-                },
+            LogExportActions(
+                folderName = settings.logDirectoryName,
+                includeMedia = includeMedia,
                 enabled = !status.isBusy(),
-                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.section),
-            ) {
-                SettingsButtonLabel(stringResource(R.string.developer_export_logs))
-            }
+                onChooseFolder = viewModel::chooseLogFolder,
+                onExport = viewModel::export,
+            )
             OutlinedButton(
                 onClick = {
                     if (
@@ -284,6 +267,16 @@ fun DeveloperScreen(
                             if (cancelling) Text(stringResource(R.string.operation_cancelling))
                             else {
                                 when (status) {
+                                    DebugExportStatus.SavingLogFolder ->
+                                        DeveloperProgress(R.string.developer_log_folder_saving)
+
+                                    DebugExportStatus.LogFolderError ->
+                                        Text(
+                                            stringResource(
+                                                R.string.settings_automatic_backup_directory_error
+                                            )
+                                        )
+
                                     DebugExportStatus.Exporting ->
                                         DeveloperProgress(R.string.developer_export_in_progress)
 
@@ -306,7 +299,10 @@ fun DeveloperScreen(
 
                                     DebugExportStatus.ExportSuccess ->
                                         Text(
-                                            stringResource(R.string.developer_export_success),
+                                            stringResource(
+                                                R.string.developer_export_success,
+                                                exportedFile,
+                                            ),
                                             Modifier.padding(top = AppSpacing.section),
                                         )
 

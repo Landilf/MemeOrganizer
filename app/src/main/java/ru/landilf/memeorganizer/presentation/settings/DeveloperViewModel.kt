@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.core.logging.DebugLogExporter
+import ru.landilf.memeorganizer.core.logging.LogCleanupException
 import ru.landilf.memeorganizer.data.indexing.IndexingNotifier
 import ru.landilf.memeorganizer.data.ml.AsrSmokeTestResult
 import ru.landilf.memeorganizer.data.ml.AsrSmokeTestRunner
@@ -30,6 +31,8 @@ import ru.landilf.memeorganizer.data.ml.ModelUpdateOfflineException
 import ru.landilf.memeorganizer.data.ml.OcrSmokeTestResult
 import ru.landilf.memeorganizer.data.ml.OcrSmokeTestRunner
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
+import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_LOG_LOCATION
+import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_LOG_PATH
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
@@ -37,6 +40,8 @@ import ru.landilf.memeorganizer.domain.usecase.meme.ObserveMemesUseCase
 
 enum class DebugExportStatus {
     Idle,
+    SavingLogFolder,
+    LogFolderError,
     Exporting,
     ExportSuccess,
     ExportError,
@@ -148,23 +153,54 @@ constructor(
         viewModelScope.launch { settingsRepository.setVideoOcrFpsQuarters(value) }
     }
 
-    fun export(destination: Uri, includeMedia: Boolean) {
+    private val _exportedFile = MutableStateFlow("")
+    val exportedFile = _exportedFile.asStateFlow()
+
+    // A folder change alone must never start an export.
+    fun chooseLogFolder(tree: Uri?, exportMedia: Boolean?) {
         if (_status.value.isBusy()) return
-        _status.value = DebugExportStatus.Exporting
+        _status.value = DebugExportStatus.SavingLogFolder
         launchOperation(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                if (includeMedia) exporter.exportFullBundle(destination)
-                else exporter.exportLogs(destination)
-                _status.value = DebugExportStatus.ExportSuccess
-            } catch (error: CancellationException) {
-                if (!exporter.deleteCancelledExport(destination)) {
-                    _status.value = DebugExportStatus.ExportCleanupError
+            val directory = tree?.toString() ?: DEFAULT_LOG_LOCATION
+            val name =
+                try {
+                    val label = if (tree == null) DEFAULT_LOG_PATH else exporter.rememberLogTree(tree)
+                    settingsRepository.setLogDirectory(directory, label)
+                    label
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    AppLogger.app { "debug.folder.failed type=${error.javaClass.simpleName}" }
+                    _status.value = DebugExportStatus.LogFolderError
+                    return@launchOperation
                 }
-                throw error
-            } catch (error: Exception) {
-                AppLogger.app { "debug.export.failed type=${error.javaClass.simpleName}" }
-                _status.value = DebugExportStatus.ExportError
-            }
+            if (exportMedia == null) _status.value = DebugExportStatus.Idle
+            else writeLogs(directory, name, exportMedia)
+        }
+    }
+
+    fun export(includeMedia: Boolean) {
+        if (_status.value.isBusy()) return
+        val current = settings.value
+        val directory = current.logDirectoryUri ?: return
+        launchOperation(start = CoroutineStart.UNDISPATCHED) {
+            writeLogs(directory, current.logDirectoryName.orEmpty(), includeMedia)
+        }
+    }
+
+    private suspend fun writeLogs(directory: String, name: String, includeMedia: Boolean) {
+        _status.value = DebugExportStatus.Exporting
+        try {
+            val file = exporter.export(directory, includeMedia)
+            _exportedFile.value = "$name/$file"
+            _status.value = DebugExportStatus.ExportSuccess
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: LogCleanupException) {
+            _status.value = DebugExportStatus.ExportCleanupError
+        } catch (error: Exception) {
+            AppLogger.app { "debug.export.failed type=${error.javaClass.simpleName}" }
+            _status.value = DebugExportStatus.ExportError
         }
     }
 
@@ -473,6 +509,7 @@ constructor(
 internal fun DebugExportStatus.isBusy(): Boolean =
     this in
         setOf(
+            DebugExportStatus.SavingLogFolder,
             DebugExportStatus.Exporting,
             DebugExportStatus.Reindexing,
             DebugExportStatus.TestingFusion,
