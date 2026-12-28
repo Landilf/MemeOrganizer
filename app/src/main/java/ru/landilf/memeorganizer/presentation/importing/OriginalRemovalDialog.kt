@@ -9,6 +9,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -34,6 +37,7 @@ import ru.landilf.memeorganizer.domain.model.importing.Original
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 @HiltViewModel
 internal class RemovalViewModel
@@ -45,6 +49,8 @@ constructor(
     private val imports: ru.landilf.memeorganizer.domain.usecase.meme.ImportMemesUseCase,
 ) : ViewModel() {
     val backupSettings = settings.observeSettings()
+    var permissionDenied by mutableStateOf(false)
+        private set
     var backupFirst = true
     var backupFailed by mutableStateOf(false)
     var saving by mutableStateOf(false)
@@ -66,6 +72,7 @@ constructor(
     }
 
     fun denied() {
+        permissionDenied = true
         started = true
         result = emptySet()
     }
@@ -111,6 +118,7 @@ constructor(
 
     fun reset() {
         operation?.cancel()
+        permissionDenied = false
         backupFirst = true
         backupFailed = false
         active = null
@@ -175,9 +183,7 @@ internal fun OriginalRemovalDialog(
                     when {
                         backupSettings == null -> ""
                         !configured ->
-                            stringResource(R.string.settings_automatic_backup_directory_required)
-                        backupSettings?.automaticBackupLastError != null ->
-                            stringResource(R.string.backup_failed_notice)
+                            stringResource(R.string.originals_backup_setup)
                         else ->
                             stringResource(
                                 R.string.backup_originals_location,
@@ -185,14 +191,19 @@ internal fun OriginalRemovalDialog(
                                     ?: stringResource(R.string.settings_tab_backup),
                             )
                     }
-                Text(
-                    summary +
-                        stringResource(R.string.originals_confirm) +
-                        note +
-                        "\n\n" +
-                        backupNote,
+                Column(
                     Modifier.verticalScroll(rememberScrollState()),
-                )
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.subsection),
+                ) {
+                    Text(summary + stringResource(R.string.originals_confirm) + note)
+                    if (backupNote.isNotEmpty()) Text(backupNote)
+                    if (configured && backupSettings?.automaticBackupLastError != null) {
+                        Text(
+                            stringResource(R.string.originals_previous_backup_error),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(enabled = configured, onClick = { proceed(true) }) {
@@ -221,19 +232,41 @@ internal fun OriginalRemovalDialog(
         }
         AlertDialog(
             onDismissRequest = ::finish,
-            title = { Text(stringResource(R.string.originals_title)) },
+            title = {
+                val title =
+                    when {
+                        vm.permissionDenied || vm.backupFailed -> R.string.originals_not_started
+                        result != null -> R.string.originals_result_title
+                        vm.saving -> R.string.settings_library_backup_creating
+                        else -> R.string.originals_title
+                    }
+                Text(stringResource(title))
+            },
             text = {
-                if (vm.backupFailed) Text(stringResource(R.string.backup_first_error))
-                else if (vm.saving) Text(stringResource(R.string.settings_library_backup_creating))
-                else if (result == null) AppLinearProgressIndicator()
-                else
-                    Text(
-                        stringResource(
-                            R.string.originals_result,
-                            result.size,
-                            items.size - result.size,
-                        )
-                    )
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.subsection),
+                ) {
+                    when {
+                        vm.permissionDenied -> Text(stringResource(R.string.originals_denied))
+                        vm.backupFailed -> Text(stringResource(R.string.backup_first_error))
+                        result == null -> {
+                            Text(
+                                stringResource(
+                                    if (vm.saving) R.string.originals_saving
+                                    else R.string.originals_removing
+                                )
+                            )
+                            AppLinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                        else -> {
+                            val skipped = items.size - result.size
+                            Text(stringResource(R.string.originals_result, result.size, skipped))
+                            if (skipped > 0) Text(stringResource(R.string.originals_result_note))
+                            if (vm.backupFirst) Text(stringResource(R.string.originals_backup_saved))
+                        }
+                    }
+                }
             },
             confirmButton = {
                 if (result != null)
