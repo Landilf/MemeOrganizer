@@ -12,6 +12,9 @@ interface MemeDao {
     @Query("SELECT * FROM memes ORDER BY id")
     suspend fun includingTrash(): List<MemeEntity>
 
+    @Query("UPDATE memes SET storedFileName = :name WHERE id = :id AND storedFileName = :previous")
+    suspend fun replaceMediaFile(id: Long, previous: String, name: String): Int
+
     @Query("SELECT EXISTS(SELECT 1 FROM memes WHERE trashedAtMillis IS NULL)")
     fun observeHasActiveMedia(): Flow<Boolean>
 

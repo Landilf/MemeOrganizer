@@ -18,6 +18,8 @@ interface AppSettingsRepository {
 
     fun observeSettings(): Flow<AppSettings>
 
+    suspend fun setSearchAsYouType(enabled: Boolean)
+
     suspend fun setExpandableSortMenu(enabled: Boolean)
 
     suspend fun setAlternativeDropdownMenus(enabled: Boolean)

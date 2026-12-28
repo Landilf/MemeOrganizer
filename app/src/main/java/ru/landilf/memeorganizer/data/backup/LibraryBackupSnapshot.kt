@@ -256,10 +256,11 @@ private fun File.sha256(): String = inputStream().buffered().use { it.digestByte
 
 internal fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 
-internal fun java.io.InputStream.digestBytes(): ByteArray {
+internal fun java.io.InputStream.digestBytes(checkActive: () -> Unit = {}): ByteArray {
     val digest = MessageDigest.getInstance("SHA-256")
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
     while (true) {
+        checkActive()
         val count = read(buffer)
         if (count < 0) break
         digest.update(buffer, 0, count)

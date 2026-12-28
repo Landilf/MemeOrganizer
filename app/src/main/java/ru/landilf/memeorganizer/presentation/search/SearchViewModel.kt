@@ -77,7 +77,7 @@ internal constructor(
         _state.update { state -> state.copy(results = state.results.filterNot { it.meme.id in ids }) }
     }
 
-    fun updateQuery(query: String) {
+    fun updateQuery(query: String, searchAsYouType: Boolean = false) {
         if (query == state.value.query) return
         _state.value.results
             .firstOrNull()
@@ -103,10 +103,12 @@ internal constructor(
             )
         }
         queryJob?.cancel()
+        if (searchAsYouType) submitQuery()
     }
 
     fun submitQuery() {
         val current = state.value
+        if (current.submitted && current.preparing) return
         if (current.query.isBlank() || (!current.modelAvailable && !current.preparing)) return
         if (!current.modelAvailable) {
             _state.update { it.copy(submitted = true) }

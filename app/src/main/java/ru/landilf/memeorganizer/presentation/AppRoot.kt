@@ -241,7 +241,9 @@ fun AppRoot(
                         val searchState by searchViewModel.state.collectAsStateWithLifecycle()
                         SearchScreen(
                             state = searchState,
-                            onQueryChanged = searchViewModel::updateQuery,
+                            onQueryChanged = { query ->
+                                searchViewModel.updateQuery(query, rootSettings.searchAsYouType)
+                            },
                             historyState = historyState,
                             onConfirmQuery = {
                                 searchViewModel.submitQuery()

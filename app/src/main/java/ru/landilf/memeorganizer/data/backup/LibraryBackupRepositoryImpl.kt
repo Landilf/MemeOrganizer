@@ -8,6 +8,8 @@ import ru.landilf.memeorganizer.domain.model.backup.RestorePreview
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipEntry
@@ -98,12 +100,39 @@ constructor(
         )
     }
 
-    override suspend fun preview(source: Uri): RestorePreview = withContext(Dispatchers.IO) {
+    // Only read files shared with the archive. Never hash a library inside a Room transaction.
+    private suspend fun damagedFiles(
+        archive: LibraryBackupSnapshot,
+        local: Map<String, String>,
+    ): Map<String, String> {
+        val job = currentCoroutineContext()
+        val damaged = mutableMapOf<String, String>()
+        for (meme in archive.memes) {
+            job.ensureActive()
+            val name = local[meme.contentHash] ?: continue
+            val file = File(mediaDirectory, name)
+            if (Files.notExists(file.toPath(), NOFOLLOW_LINKS) ||
+                file.inputStream().use { it.digestBytes { job.ensureActive() }.hex() } != meme.contentHash
+            ) {
+                damaged[meme.contentHash] = name
+            }
+        }
+        return damaged
+    }
+
+    override suspend fun preview(source: Uri): RestorePreview = automaticBackupMutex.withLock {
+        inspectArchive(source)
+    }
+
+    private suspend fun inspectArchive(source: Uri): RestorePreview = withContext(Dispatchers.IO) {
         val archive = copyArchiveToCache(source)
         try {
             var date = 0L
             val snapshot = ZipFile(archive).use { zip -> readSnapshot(zip) { date = it } }
-            database.withTransaction { describe(snapshot, date) }
+            val (preview, local) = database.withTransaction {
+                describe(snapshot, date) to memeDao.includingTrash().associate { it.contentHash to it.storedFileName }
+            }
+            preview.copy(repairable = damagedFiles(snapshot, local).size)
         } finally {
             archive.delete()
         }
@@ -176,17 +205,21 @@ constructor(
                 try {
                     val candidate = File(stagingRoot, "memes")
                     val job = currentCoroutineContext()
-                    val snapshot = ZipFile(archive).use { zip ->
+                    val local = if (merge) memeDao.includingTrash().associate { it.contentHash to it.storedFileName }
+                        else emptyMap()
+                    val (snapshot, repairs) = ZipFile(archive).use { zip ->
                         val original = readSnapshot(zip)
                         if (preview != null) require(original.revision() == preview.archiveRevision)
-                        val known = if (merge) memeDao.includingTrash().mapTo(hashSetOf()) { it.contentHash }
-                            else emptySet()
-                        stageBackup(zip, candidate, original, known) { job.ensureActive() }
+                        val damaged = damagedFiles(original, local)
+                        val known = local.keys - damaged.keys
+                        stageBackup(zip, candidate, original, known) { job.ensureActive() } to damaged
                     }
                     val result = libraryFiles.withLock {
                         currentCoroutineContext().ensureActive()
+                        val recovery = LibraryMergeRecovery(context.filesDir)
+                        recovery.recover(database.openHelper.writableDatabase)
                         if (merge) {
-                            mergeLibrary(snapshot, candidate)
+                            mergeLibrary(snapshot, candidate, repairs, recovery)
                         } else {
                             require(snapshot.memes.isNotEmpty())
                             val before = database.withTransaction {
@@ -215,29 +248,35 @@ constructor(
             }
         }
 
-    private suspend fun mergeLibrary(snapshot: LibraryBackupSnapshot, candidate: File): LibraryRestoreSummary =
-        withContext(NonCancellable) {
-            val moved = mutableListOf<File>()
-            try {
-                database.withTransaction {
-                    val existing = memeDao.includingTrash().mapTo(hashSetOf()) { it.contentHash }
-                    val additions = snapshot.onlyMissing(existing)
-                    check(mediaDirectory.isDirectory || mediaDirectory.mkdirs())
-                    for (meme in additions.memes) {
-                        val target = File(mediaDirectory, meme.storedFileName)
-                        check(!target.exists() && File(candidate, meme.storedFileName).renameTo(target))
-                        moved.add(target)
-                    }
-                    insertSnapshot(additions)
-                    LibraryRestoreSummary(additions.memes.size, additions.albums.size)
+    private suspend fun mergeLibrary(
+        snapshot: LibraryBackupSnapshot,
+        candidate: File,
+        repairs: Map<String, String>,
+        recovery: LibraryMergeRecovery,
+    ): LibraryRestoreSummary = withContext(NonCancellable) {
+        val sqlite = database.openHelper.writableDatabase
+        try {
+            database.withTransaction {
+                val existing = memeDao.includingTrash().associateBy { it.contentHash }
+                val additions = snapshot.onlyMissing(existing.keys)
+                val replacements = snapshot.memes.filter { meme ->
+                    val previous = repairs[meme.contentHash]
+                    previous != null && existing[meme.contentHash]?.storedFileName == previous
                 }
-            } catch (error: Exception) {
-                // Never delete files if the transaction outcome cannot be established.
-                val referenced = memeDao.includingTrash().mapTo(hashSetOf()) { it.storedFileName }
-                moved.filterNot { it.name in referenced }.forEach { it.delete() }
-                throw error
+                val moves = additions.memes.map { LibraryMergeRecovery.Move(it.storedFileName, it.contentHash) } +
+                    replacements.map { LibraryMergeRecovery.Move(it.storedFileName, it.contentHash, repairs[it.contentHash]) }
+                recovery.publish(candidate, moves)
+                for (meme in replacements) {
+                    val row = existing.getValue(meme.contentHash)
+                    check(memeDao.replaceMediaFile(row.id, row.storedFileName, meme.storedFileName) == 1)
+                }
+                insertSnapshot(additions)
+                LibraryRestoreSummary(additions.memes.size, additions.albums.size, replacements.size)
             }
+        } finally {
+            recovery.tryCleanup(sqlite)
         }
+    }
 
     private suspend fun createSnapshot(includeTrash: Boolean = false): LibraryBackupSnapshot {
         val memes = if (includeTrash) memeDao.includingTrash() else memeDao.getAll()

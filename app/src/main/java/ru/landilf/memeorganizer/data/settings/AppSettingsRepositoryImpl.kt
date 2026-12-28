@@ -37,6 +37,7 @@ constructor(@param:ApplicationContext private val context: Context) : AppSetting
                 trashDays = values[TRASH_DAYS] ?: 30,
                 useTrash = values[USE_TRASH] ?: true,
                 alternativeDropdownMenus = values[ALTERNATIVE_DROPDOWN_MENUS] ?: false,
+                searchAsYouType = values[SEARCH_AS_YOU_TYPE] ?: false,
                 expandableSortMenu = values[EXPANDABLE_SORT_MENU] ?: false,
                 themeMode =
                     values[THEME_MODE]?.let { name ->
@@ -89,6 +90,10 @@ constructor(@param:ApplicationContext private val context: Context) : AppSetting
 
     override suspend fun setDeleteOriginals(value: Boolean) {
         context.appSettingsDataStore.edit { it[DELETE_ORIGINALS] = value }
+    }
+
+    override suspend fun setSearchAsYouType(enabled: Boolean) {
+        context.appSettingsDataStore.edit { it[SEARCH_AS_YOU_TYPE] = enabled }
     }
 
     override suspend fun setExpandableSortMenu(enabled: Boolean) {
@@ -190,6 +195,7 @@ constructor(@param:ApplicationContext private val context: Context) : AppSetting
         val DELETE_ORIGINALS = booleanPreferencesKey("delete_originals")
         val TRASH_DAYS = intPreferencesKey("trash_days")
         val USE_TRASH = booleanPreferencesKey("use_trash")
+        val SEARCH_AS_YOU_TYPE = booleanPreferencesKey("search_as_you_type")
         val EXPANDABLE_SORT_MENU = booleanPreferencesKey("expandable_sort_menu")
         val ALTERNATIVE_DROPDOWN_MENUS = booleanPreferencesKey("alternative_dropdown_menus")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")

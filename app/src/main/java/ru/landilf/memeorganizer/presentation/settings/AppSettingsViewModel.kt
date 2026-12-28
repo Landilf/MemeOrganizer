@@ -39,6 +39,10 @@ class AppSettingsViewModel @Inject constructor(private val repository: AppSettin
         viewModelScope.launch { repository.setDeleteOriginals(value) }
     }
 
+    fun setSearchAsYouType(enabled: Boolean) {
+        viewModelScope.launch { repository.setSearchAsYouType(enabled) }
+    }
+
     fun setExpandableSortMenu(enabled: Boolean) {
         viewModelScope.launch { repository.setExpandableSortMenu(enabled) }
     }

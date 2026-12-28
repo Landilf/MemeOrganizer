@@ -58,18 +58,27 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 val date = if (info.createdAt > 0) {
                     java.text.DateFormat.getDateTimeInstance().format(java.util.Date(info.createdAt)) + "\n"
                 } else ""
+                val repair = if (info.repairable > 0) {
+                    "\n\n" + stringResource(R.string.restore_preview_repair, info.repairable)
+                } else ""
                 Text(date + stringResource(R.string.restore_preview, info.archive.memeCount,
                     info.archive.albumCount, info.current.memeCount, info.current.albumCount,
-                    info.trash, info.missing), Modifier.verticalScroll(rememberScrollState()))
+                    info.trash, info.missing) + repair, Modifier.verticalScroll(rememberScrollState()))
             },
             confirmButton = {
-                TextButton(enabled = info.missing > 0, onClick = { viewModel.restore(selected, true) }) {
-                    Text(stringResource(R.string.backup_merge))
+                val label = when {
+                    info.repairable == 0 -> R.string.backup_merge
+                    info.missing == 0 -> R.string.backup_repair
+                    else -> R.string.backup_merge_repair
+                }
+                TextButton(enabled = info.missing > 0 || info.repairable > 0,
+                    onClick = { viewModel.restore(selected, true) }) {
+                    Text(stringResource(label))
                 }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::clearStatus) { Text(stringResource(R.string.cancel_button)) }
-                if (info.archive.memeCount > 0 && selected.source != safety) {
+                if (info.archive.memeCount > 0 && info.repairable == 0 && selected.source != safety) {
                     TextButton(onClick = { replace = true }) {
                         Text(stringResource(R.string.backup_replace), color = MaterialTheme.colorScheme.error)
                     }
@@ -127,15 +136,25 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                     modifier = Modifier.padding(top = AppSpacing.subsection),
                 )
 
-            is LibraryBackupStatus.RestoreSuccess ->
-                SettingsDescription(
-                    stringResource(
-                        if (current.merge) R.string.backup_merged else R.string.settings_library_backup_restored,
-                        current.summary.memeCount,
-                        current.summary.albumCount,
-                    ),
-                    modifier = Modifier.padding(top = AppSpacing.subsection),
-                )
+            is LibraryBackupStatus.RestoreSuccess -> {
+                val summary = current.summary
+                if (summary.repaired > 0) {
+                    SettingsDescription(
+                        stringResource(R.string.backup_repaired, summary.repaired),
+                        modifier = Modifier.padding(top = AppSpacing.subsection),
+                    )
+                }
+                if (summary.memeCount > 0 || summary.repaired == 0) {
+                    SettingsDescription(
+                        stringResource(
+                            if (current.merge) R.string.backup_merged else R.string.settings_library_backup_restored,
+                            summary.memeCount,
+                            summary.albumCount,
+                        ),
+                        modifier = Modifier.padding(top = AppSpacing.subsection),
+                    )
+                }
+            }
 
             LibraryBackupStatus.CreateError ->
                 SettingsDescription(

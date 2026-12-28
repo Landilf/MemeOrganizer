@@ -269,10 +269,14 @@
     <string name="backup_safety">Добавить из копии перед последней заменой</string>
     <string name="backup_inspecting">Чтение архива…</string>
     <string name="backup_replace">Заменить библиотеку</string>
+    <string name="backup_repair">Восстановить файлы</string>
+    <string name="backup_merge_repair">Добавить и восстановить</string>
+    <string name="backup_repaired">Восстановлено файлов — %1$d. Локальные правки и статус корзины сохранены.</string>
     <string name="backup_merge">Добавить недостающие</string>
     <string name="backup_merged">Добавлено мемов — %1$d, затронуто альбомов — %2$d. Запусти обработку новых мемов для поиска.</string>
     <string name="restore_preview_title">Восстановление из архива</string>
-    <string name="restore_preview">В архиве — %1$d мемов, %2$d альбомов.\nВ библиотеке — %3$d мемов, %4$d альбомов. В корзине — %5$d.\n\nМожно добавить — %6$d. Совпадения по содержимому, включая корзину, будут пропущены. Новые мемы попадут в альбомы из архива.</string>
+    <string name="restore_preview">В архиве — %1$d мемов, %2$d альбомов.\nВ библиотеке — %3$d мемов, %4$d альбомов. В корзине — %5$d.\n\nМожно добавить — %6$d. Исправные копии, включая корзину, будут пропущены. Новые мемы попадут в альбомы из архива.</string>
+    <string name="restore_preview_repair">Можно восстановить отсутствующих или повреждённых файлов — %1$d. Описания, теги, альбомы и статус корзины сохранятся. Повреждённые копии останутся в памяти приложения.</string>
     <string name="settings_library_backup">Резервная копия библиотеки</string>
     <string name="settings_library_backup_description">Архив включает мемы, описания, теги, альбомы, избранное и статистику использования. Модели, поисковые индексы и журналы в него не входят.</string>
     <string name="settings_create_library_backup">Создать архив библиотеки</string>
@@ -385,6 +389,8 @@
     <string name="update_notification_model_ready">Модель установлена</string>
     <string name="indexing_notification_failed_message">Не удалось обработать мем после нескольких попыток. Вы сможете повторить обработку позже.</string>
     <string name="search_open">Поиск</string>
+    <string name="settings_search_as_you_type">Автоматический поиск при вводе</string>
+    <string name="settings_search_as_you_type_description">Результаты обновляются после короткой паузы в наборе текста. Если отключить эту настройку, для запуска поиска нужно нажать на лупу или кнопку поиска на клавиатуре.</string>
     <string name="search_history_enabled">Сохранять историю поиска</string>
     <string name="search_history_clear">Очистить историю поиска</string>
     <string name="search_history_confirm">Удалить все сохранённые запросы с устройства? Диагностические журналы сохранятся.</string>

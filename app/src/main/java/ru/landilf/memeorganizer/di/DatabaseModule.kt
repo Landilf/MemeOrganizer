@@ -11,6 +11,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
 import javax.inject.Singleton
+import ru.landilf.memeorganizer.data.backup.LibraryMergeRecovery
 import ru.landilf.memeorganizer.data.backup.LibraryRestoreRecovery
 import ru.landilf.memeorganizer.data.storage.dao.AlbumDao
 import ru.landilf.memeorganizer.data.storage.dao.ExtractedTextChunkDao
@@ -36,6 +37,7 @@ object DatabaseModule {
                         super.onOpen(db)
                         LibraryRestoreRecovery(context).recover(db)
                         recoverDeletions(File(context.filesDir, "memes"), db)
+                        LibraryMergeRecovery(context.filesDir).tryCleanup(db)
                         repairIndexingRuns(db, System.currentTimeMillis())
                     }
                 }

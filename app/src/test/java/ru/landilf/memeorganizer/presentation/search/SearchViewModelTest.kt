@@ -148,6 +148,41 @@ class SearchViewModelTest {
         }
 
     @Test
+    fun typingSearchesOnlyTheLatestQueryAfterAPause() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = create()
+            runCurrent()
+            vm.updateQuery("ко", searchAsYouType = true)
+            advanceTimeBy(150)
+            vm.updateQuery("кот", searchAsYouType = true)
+            advanceTimeBy(199)
+            runCurrent()
+            assertTrue(queries.isEmpty())
+            vm.submitQuery()
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(listOf("кот"), queries)
+            assertEquals(listOf(result("кот")), vm.state.value.results)
+        }
+
+    @Test
+    fun automaticSearchUsesLatestInputDuringPreparationAndStopsOnBlankInput() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = create()
+            vm.updateQuery("ко", searchAsYouType = true)
+            vm.updateQuery("кот", searchAsYouType = true)
+            advanceUntilIdle()
+            assertEquals(listOf("кот"), queries)
+            vm.updateQuery("коты", searchAsYouType = true)
+            vm.updateQuery("  ", searchAsYouType = true)
+            advanceUntilIdle()
+            assertEquals(listOf("кот"), queries)
+            assertTrue(vm.state.value.results.isEmpty())
+            assertFalse(vm.state.value.submitted)
+            assertFalse(vm.state.value.preparing)
+        }
+
+    @Test
     fun whitespaceCancelsPendingQuery() =
         runTest(mainDispatcher.dispatcher) {
             val vm = create()

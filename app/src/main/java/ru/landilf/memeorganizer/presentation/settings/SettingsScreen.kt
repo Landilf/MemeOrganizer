@@ -211,6 +211,16 @@ internal fun SettingsScreen(
                             onCheckedChange = appSettingsViewModel::setRecentlyUsedAlbumVisible,
                         )
                         SettingsSectionDivider()
+                        SettingsSectionTitle(stringResource(R.string.search_title))
+                        SettingsSwitchRow(
+                            label = stringResource(R.string.settings_search_as_you_type),
+                            checked = appSettings.searchAsYouType,
+                            onCheckedChange = appSettingsViewModel::setSearchAsYouType,
+                        )
+                        SettingsDescription(
+                            stringResource(R.string.settings_search_as_you_type_description),
+                            modifier = Modifier.padding(top = AppSpacing.caption),
+                        )
                         SearchHistorySettings()
                     }
                     SettingsTab.Updates -> {
@@ -364,7 +374,6 @@ internal fun SettingsScreen(
 private fun SearchHistorySettings(viewModel: SearchHistoryViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmClear by rememberSaveable { mutableStateOf(false) }
-    SettingsSectionTitle(stringResource(R.string.search_title))
     if (state.historyError) {
         Text(stringResource(R.string.search_history_error), color = MaterialTheme.colorScheme.error)
     }
