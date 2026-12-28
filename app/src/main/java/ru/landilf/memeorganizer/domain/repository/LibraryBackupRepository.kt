@@ -7,6 +7,7 @@ import ru.landilf.memeorganizer.domain.model.backup.RestorePreview
 
 interface LibraryBackupRepository {
     suspend fun preview(source: Uri): RestorePreview
+
     suspend fun safetyCopy(): Uri?
 
     suspend fun create(destination: Uri): LibraryBackupSummary
@@ -23,5 +24,9 @@ interface LibraryBackupRepository {
         progress: suspend (Long) -> Unit = {},
     ): LibraryBackupSummary?
 
-    suspend fun restore(source: Uri, merge: Boolean = true, preview: RestorePreview? = null): LibraryRestoreSummary
+    suspend fun restore(
+        source: Uri,
+        merge: Boolean = true,
+        preview: RestorePreview? = null,
+    ): LibraryRestoreSummary
 }

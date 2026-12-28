@@ -107,7 +107,7 @@ constructor(
                             modelReleaseTag = modelPackage.releaseTag,
                             createdAtMillis = System.currentTimeMillis(),
                         )
-                    }
+                    },
                 )
                 return true
             } finally {

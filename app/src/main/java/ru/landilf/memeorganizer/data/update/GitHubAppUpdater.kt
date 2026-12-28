@@ -212,7 +212,6 @@ constructor(
             throw AppUpdateIncompatibleException()
     }
 
-
     private companion object {
         const val LATEST_URL = "https://api.github.com/repos/Landilf/MemeOrganizer/releases/latest"
         const val MAX_APK_BYTES = 512L * 1024 * 1024

@@ -26,7 +26,8 @@ class SaveMemeDetailsUseCaseTest {
 
                 override suspend fun markUsed(memeId: Long) = error("Unexpected usage change")
 
-                override suspend fun delete(memeIds: Set<Long>, toTrash: Boolean) = error("Unexpected deletion")
+                override suspend fun delete(memeIds: Set<Long>, toTrash: Boolean) =
+                    error("Unexpected deletion")
             }
         )
 

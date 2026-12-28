@@ -49,7 +49,12 @@ import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, deleteOriginals: Boolean, onClose: () -> Unit) {
+fun ImportScreen(
+    state: ImportUiState,
+    viewModel: ImportViewModel,
+    deleteOriginals: Boolean,
+    onClose: () -> Unit,
+) {
     var confirmCancel by rememberSaveable { mutableStateOf(false) }
     var fullScreenSource by rememberSaveable { mutableStateOf<String?>(null) }
     var viewerControlsVisible by rememberSaveable { mutableStateOf(true) }
@@ -118,13 +123,17 @@ fun ImportScreen(state: ImportUiState, viewModel: ImportViewModel, deleteOrigina
     }
     editingSource?.let { source ->
         val savedDetails = state.detailsBySource[source] ?: MemeDetails("", emptyList())
-        var draftDetails by rememberSaveable(
-            source,
-            stateSaver = androidx.compose.runtime.saveable.Saver<MemeDetails, ArrayList<String>>(
-                save = { ArrayList(listOf(it.description) + it.tags) },
-                restore = { MemeDetails(it.first(), it.drop(1)) },
-            ),
-        ) { mutableStateOf(savedDetails) }
+        var draftDetails by
+            rememberSaveable(
+                source,
+                stateSaver =
+                    androidx.compose.runtime.saveable.Saver<MemeDetails, ArrayList<String>>(
+                        save = { ArrayList(listOf(it.description) + it.tags) },
+                        restore = { MemeDetails(it.first(), it.drop(1)) },
+                    ),
+            ) {
+                mutableStateOf(savedDetails)
+            }
         MemeDetailsEditorDialog(
             editorKey = "import:$source",
             description = draftDetails.description,

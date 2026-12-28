@@ -1,9 +1,9 @@
 package ru.landilf.memeorganizer.domain.repository
 
 import kotlinx.coroutines.flow.Flow
-import ru.landilf.memeorganizer.domain.model.settings.BackupMode
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
+import ru.landilf.memeorganizer.domain.model.settings.BackupMode
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
@@ -55,5 +55,4 @@ interface AppSettingsRepository {
     suspend fun recordAutomaticBackupSuccess(directory: String, atMillis: Long)
 
     suspend fun recordAutomaticBackupError(directory: String, error: String)
-
 }

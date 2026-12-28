@@ -146,7 +146,10 @@ fun DeveloperScreen(
                 SettingsButtonLabel(stringResource(R.string.developer_mode_disable))
             }
             SettingsSectionTitle(
-                stringResource(R.string.developer_indexing_parallelism, parallelism.value.roundToInt())
+                stringResource(
+                    R.string.developer_indexing_parallelism,
+                    parallelism.value.roundToInt(),
+                )
             )
             Slider(
                 state = parallelism,
@@ -434,7 +437,10 @@ fun DeveloperScreen(
                     },
                 )
             }
-            if (!modelReleaseState.visible && modelReleaseState.notice == ModelUpdateNotice.Installed) {
+            if (
+                !modelReleaseState.visible &&
+                    modelReleaseState.notice == ModelUpdateNotice.Installed
+            ) {
                 AlertDialog(
                     onDismissRequest = viewModel::dismissModelReleasePicker,
                     title = { Text(stringResource(R.string.developer_model_release_picker_title)) },

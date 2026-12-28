@@ -22,15 +22,17 @@ class ImportMemesUseCaseTest {
     fun waitsForRegistrationBeforeFirstSuccessAndRequestsOncePerBatch() = runTest {
         val registered = CompletableDeferred<Unit>()
         var requests = 0
-        val imports = ImportMemesUseCase(FakeMemeRepository { ImportResult.Imported(imageMeme()) }) {
-            requests++
-            registered.await()
-        }
+        val imports =
+            ImportMemesUseCase(FakeMemeRepository { ImportResult.Imported(imageMeme()) }) {
+                requests++
+                registered.await()
+            }
         val completed = mutableListOf<Int>()
         val batch = imports(listOf(ImportSource("a"), ImportSource("b")))
-        val job = launch(start = CoroutineStart.UNDISPATCHED) {
-            batch.collect { completed += it.completed }
-        }
+        val job =
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                batch.collect { completed += it.completed }
+            }
         assertEquals(1, requests)
         assertEquals(listOf(0), completed)
         registered.complete(Unit)
@@ -53,7 +55,8 @@ class ImportMemesUseCaseTest {
 
     @Test
     fun backupWaitsUntilTheLastItemHasBeenHandled() = runTest {
-        val imports = ImportMemesUseCase(FakeMemeRepository { ImportResult.Imported(imageMeme()) }, {})
+        val imports =
+            ImportMemesUseCase(FakeMemeRepository { ImportResult.Imported(imageMeme()) }, {})
         lateinit var waiter: Job
         imports(listOf(ImportSource("a"), ImportSource("b"))).collect { progress ->
             if (progress.completed == 1) {
@@ -76,11 +79,10 @@ class ImportMemesUseCaseTest {
             )
         val sources = (1..3).map { ImportSource("source-$it") }
         val received = mutableListOf<ImportSource>()
-        val repository =
-            FakeMemeRepository { source ->
-                received.add(source)
-                results[received.lastIndex]
-            }
+        val repository = FakeMemeRepository { source ->
+            received.add(source)
+            results[received.lastIndex]
+        }
 
         val progress = ImportMemesUseCase(repository, {})(sources).toList()
 
@@ -106,11 +108,10 @@ class ImportMemesUseCaseTest {
     fun `cancellation stops the batch and is propagated`() = runTest {
         val sources = listOf(ImportSource("first"), ImportSource("second"))
         val received = mutableListOf<ImportSource>()
-        val repository =
-            FakeMemeRepository { source ->
-                received.add(source)
-                throw CancellationException("Import cancelled")
-            }
+        val repository = FakeMemeRepository { source ->
+            received.add(source)
+            throw CancellationException("Import cancelled")
+        }
 
         try {
             ImportMemesUseCase(repository, {})(sources).toList()
@@ -128,11 +129,10 @@ class ImportMemesUseCaseTest {
             val original = listOf(ImportSource("a"), ImportSource("b"))
             val selection = original.toMutableList()
             val received = mutableListOf<ImportSource>()
-            val repository =
-                FakeMemeRepository { source ->
-                    received += source
-                    ImportResult.Failed(ImportFailure.SourceUnavailable)
-                }
+            val repository = FakeMemeRepository { source ->
+                received += source
+                ImportResult.Failed(ImportFailure.SourceUnavailable)
+            }
             val batch = ImportMemesUseCase(repository, {})(selection)
             selection.clear()
             assertEquals(emptyList<ImportSource>(), received)

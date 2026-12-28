@@ -14,17 +14,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -163,17 +163,18 @@ fun SearchScreen(
                         )
                     },
                     modifier =
-                        Modifier.weight(1f)
-                            .focusRequester(queryFocus)
-                            .onFocusChanged {
-                                queryFocused = it.isFocused
-                                if (it.isFocused) initialFocusPending = false
-                            },
+                        Modifier.weight(1f).focusRequester(queryFocus).onFocusChanged {
+                            queryFocused = it.isFocused
+                            if (it.isFocused) initialFocusPending = false
+                        },
                     singleLine = true,
                     trailingIcon = {
                         if (state.query.isNotEmpty()) {
                             IconButton(onClick = { onQueryChanged("") }) {
-                                Icon(Icons.Default.Close, stringResource(R.string.search_query_clear))
+                                Icon(
+                                    Icons.Default.Close,
+                                    stringResource(R.string.search_query_clear),
+                                )
                             }
                         }
                     },
@@ -251,10 +252,7 @@ fun SearchScreen(
                         )
                     }
                 if (
-                    !state.preparing &&
-                        !state.error &&
-                        state.submitted &&
-                        state.results.isEmpty()
+                    !state.preparing && !state.error && state.submitted && state.results.isEmpty()
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         EmptyState(

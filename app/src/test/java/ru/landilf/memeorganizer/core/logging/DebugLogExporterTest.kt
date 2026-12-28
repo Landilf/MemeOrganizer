@@ -33,7 +33,8 @@ class DebugLogExporterTest {
     @Test
     fun missingTimestampIsExplicitlyNullForBothSources() {
         for (source in listOf("ocr", "asr")) {
-            val json = JSONObject(speech.copy(source = source, timestampMs = null).exportLine("hash"))
+            val json =
+                JSONObject(speech.copy(source = source, timestampMs = null).exportLine("hash"))
             assertTrue(json.has("timestamp_ms") && json.isNull("timestamp_ms"))
             assertEquals(source, json.getString("source"))
         }

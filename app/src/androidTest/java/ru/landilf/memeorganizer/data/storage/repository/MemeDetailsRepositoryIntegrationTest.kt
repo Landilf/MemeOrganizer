@@ -114,7 +114,9 @@ class MemeDetailsRepositoryIntegrationTest {
         val source = File(root, "image.png")
         val target = File(root, "thumbnail.webp").apply { writeText("broken") }
         val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-        source.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        source.outputStream().use {
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
         bitmap.recycle()
         List(4) { async { ThumbnailCache.loadVisible(source, target, false) } }
             .awaitAll()

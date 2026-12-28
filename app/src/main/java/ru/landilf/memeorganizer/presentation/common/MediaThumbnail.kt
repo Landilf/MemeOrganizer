@@ -31,8 +31,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.io.File
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -56,17 +56,17 @@ private suspend fun loadVideoDuration(context: android.content.Context, uri: Uri
             ?: videoMetadataSemaphore.withPermit {
                 videoDurations.get(key)
                     ?: runCatching {
-                            val retriever = MediaMetadataRetriever()
-                            try {
-                                retriever.setDataSource(context, uri)
-                                retriever
-                                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                                    ?.toLongOrNull()
-                                    ?.takeIf { it > 0 }
-                            } finally {
-                                retriever.release()
-                            }
+                        val retriever = MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(context, uri)
+                            retriever
+                                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                                ?.toLongOrNull()
+                                ?.takeIf { it > 0 }
+                        } finally {
+                            retriever.release()
                         }
+                    }
                         .getOrNull()
                         ?.also { videoDurations.put(key, it) }
             }
@@ -180,8 +180,9 @@ fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
                                 if (source.parentFile != File(context.filesDir, "memes")) {
                                     return@withContext null
                                 }
-                                ThumbnailCache.loadVisible(source, generatedFile, video)
-                                    ?.also { thumbnails.put(generatedKey, it) }
+                                ThumbnailCache.loadVisible(source, generatedFile, video)?.also {
+                                    thumbnails.put(generatedKey, it)
+                                }
                             }
                         } catch (error: CancellationException) {
                             throw error

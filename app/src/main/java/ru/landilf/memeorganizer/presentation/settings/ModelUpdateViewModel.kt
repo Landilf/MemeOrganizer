@@ -76,50 +76,48 @@ constructor(
     fun checkForUpdates(manual: Boolean = true) {
         if (_state.value.checking || _state.value.progress != null) return
         _state.update { it.copy(checking = true, notice = ModelUpdateNotice.None) }
-        checkJob =
-            viewModelScope.launch {
-                try {
-                    val period = settingsRepository.observeSettings().first().updateCheckPeriod
-                    when (
-                        val result =
-                            updater.checkForUpdate(manual, period.days * 24 * 60 * 60 * 1_000)
-                    ) {
-                        is ModelUpdateCheck.Available ->
-                            _state.update { it.copy(checking = false, available = result.release) }
+        checkJob = viewModelScope.launch {
+            try {
+                val period = settingsRepository.observeSettings().first().updateCheckPeriod
+                when (
+                    val result = updater.checkForUpdate(manual, period.days * 24 * 60 * 60 * 1_000)
+                ) {
+                    is ModelUpdateCheck.Available ->
+                        _state.update { it.copy(checking = false, available = result.release) }
 
-                        ModelUpdateCheck.UpToDate ->
-                            _state.update {
-                                it.copy(
-                                    checking = false,
-                                    notice =
-                                        if (manual) ModelUpdateNotice.UpToDate
-                                        else ModelUpdateNotice.None,
-                                )
-                            }
+                    ModelUpdateCheck.UpToDate ->
+                        _state.update {
+                            it.copy(
+                                checking = false,
+                                notice =
+                                    if (manual) ModelUpdateNotice.UpToDate
+                                    else ModelUpdateNotice.None,
+                            )
+                        }
 
-                        ModelUpdateCheck.Offline ->
-                            _state.update {
-                                it.copy(
-                                    checking = false,
-                                    notice =
-                                        if (manual) ModelUpdateNotice.Offline
-                                        else ModelUpdateNotice.None,
-                                )
-                            }
-                    }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    AppLogger.mlError(error) { "update.check.failed" }
-                    val notice = error.modelCheckNotice()
-                    _state.update {
-                        it.copy(
-                            checking = false,
-                            notice = if (manual) notice else ModelUpdateNotice.None,
-                        )
-                    }
+                    ModelUpdateCheck.Offline ->
+                        _state.update {
+                            it.copy(
+                                checking = false,
+                                notice =
+                                    if (manual) ModelUpdateNotice.Offline
+                                    else ModelUpdateNotice.None,
+                            )
+                        }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLogger.mlError(error) { "update.check.failed" }
+                val notice = error.modelCheckNotice()
+                _state.update {
+                    it.copy(
+                        checking = false,
+                        notice = if (manual) notice else ModelUpdateNotice.None,
+                    )
                 }
             }
+        }
     }
 
     fun postpone(release: ModelRelease) {
@@ -137,33 +135,32 @@ constructor(
                 errorDetails = null,
             )
         }
-        installJob =
-            viewModelScope.launch {
-                val result =
-                    try {
-                        updater.installModel(
-                            release,
-                            mediaIndexingRepository,
-                            InstallSource.Update,
-                        ) { progress ->
-                            _state.update { it.copy(progress = progress) }
-                        }
-                    } catch (error: CancellationException) {
-                        _state.update {
-                            it.copy(available = null, progress = null, notice = ModelUpdateNotice.None)
-                        }
-                        throw error
+        installJob = viewModelScope.launch {
+            val result =
+                try {
+                    updater.installModel(
+                        release,
+                        mediaIndexingRepository,
+                        InstallSource.Update,
+                    ) { progress ->
+                        _state.update { it.copy(progress = progress) }
                     }
-                _state.update {
-                    it.copy(
-                        available = release.takeIf { result.notice.canRetry },
-                        progress = null,
-                        resultVisible = true,
-                        notice = result.notice,
-                        httpStatus = result.httpStatus,
-                        errorDetails = result.errorDetails,
-                    )
+                } catch (error: CancellationException) {
+                    _state.update {
+                        it.copy(available = null, progress = null, notice = ModelUpdateNotice.None)
+                    }
+                    throw error
                 }
+            _state.update {
+                it.copy(
+                    available = release.takeIf { result.notice.canRetry },
+                    progress = null,
+                    resultVisible = true,
+                    notice = result.notice,
+                    httpStatus = result.httpStatus,
+                    errorDetails = result.errorDetails,
+                )
             }
+        }
     }
 }

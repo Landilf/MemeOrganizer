@@ -85,7 +85,10 @@ class MemeDetailsRepositoryImplTest {
         val details = MemeDetails("Описание", listOf("Кот"))
         repository.save(id, details)
         repository.setFavorite(id, true)
-        val album = database.albumDao().insert(AlbumEntity(name = "A", normalizedName = "a", createdAtMillis = 1))
+        val album =
+            database
+                .albumDao()
+                .insert(AlbumEntity(name = "A", normalizedName = "a", createdAtMillis = 1))
         database.albumDao().addMemes(album, setOf(id))
         database.mediaIndexingDao().upsert(MediaIndexingEntity(id, "done", 0, null, 1))
         repository.delete(setOf(id), toTrash = true)
@@ -109,7 +112,8 @@ class MemeDetailsRepositoryImplTest {
 
     @Test
     fun trashExportLookupExcludesRestoredMedia() = runBlocking {
-        val trash = TrashRepositoryImpl(context, database.memeDao(), MemeStorageMapper(), repository)
+        val trash =
+            TrashRepositoryImpl(context, database.memeDao(), MemeStorageMapper(), repository)
         repository.delete(setOf(id), toTrash = true)
         val item = trash.observeTrash().first().single()
         assertEquals(id, item.trashId)

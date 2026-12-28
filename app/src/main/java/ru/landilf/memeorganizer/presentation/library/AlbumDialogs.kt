@@ -78,7 +78,7 @@ fun AlbumNameDialog(
                 onClick = {
                     if (name.isNotBlank()) hideKeyboard()
                     onConfirm()
-                }
+                },
             ) {
                 Text(stringResource(confirmLabel))
             }
@@ -89,7 +89,7 @@ fun AlbumNameDialog(
                 onClick = {
                     hideKeyboard()
                     onDismiss()
-                }
+                },
             ) {
                 Text(stringResource(R.string.cancel_button))
             }

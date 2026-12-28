@@ -20,8 +20,7 @@ import ru.landilf.memeorganizer.presentation.AppRoot
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    private val sharedMediaSources =
-        Channel<List<String>>(Channel.UNLIMITED)
+    private val sharedMediaSources = Channel<List<String>>(Channel.UNLIMITED)
     private val sharedMediaRequests = sharedMediaSources.receiveAsFlow()
     private val openOperationHistory = Channel<Unit>(Channel.BUFFERED)
     private val operationHistoryRequests = openOperationHistory.receiveAsFlow()
@@ -82,25 +81,24 @@ class MainActivity : ComponentActivity() {
     private fun Intent.sharedMediaUris(): List<Uri> {
         if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE)
             return emptyList()
-        val streamUris =
-            buildList {
-                    IntentCompat.getParcelableExtra(
-                            this@sharedMediaUris,
-                            Intent.EXTRA_STREAM,
-                            Uri::class.java,
-                        )
-                        ?.let(::add)
-                    IntentCompat.getParcelableArrayListExtra(
-                            this@sharedMediaUris,
-                            Intent.EXTRA_STREAM,
-                            Uri::class.java,
-                        )
-                        ?.let(::addAll)
-                    clipData?.let { clip ->
-                        repeat(clip.itemCount) { index -> clip.getItemAt(index).uri?.let(::add) }
-                    }
-                }
-                .distinct()
+        val streamUris = buildList {
+            IntentCompat.getParcelableExtra(
+                    this@sharedMediaUris,
+                    Intent.EXTRA_STREAM,
+                    Uri::class.java,
+                )
+                ?.let(::add)
+            IntentCompat.getParcelableArrayListExtra(
+                    this@sharedMediaUris,
+                    Intent.EXTRA_STREAM,
+                    Uri::class.java,
+                )
+                ?.let(::addAll)
+            clipData?.let { clip ->
+                repeat(clip.itemCount) { index -> clip.getItemAt(index).uri?.let(::add) }
+            }
+        }
+            .distinct()
         return streamUris.filter { uri ->
             contentResolver.getType(uri)?.let(::isSupportedMediaType)
                 ?: type?.let(::isSupportedMediaType)

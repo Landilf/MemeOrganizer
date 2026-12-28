@@ -37,8 +37,8 @@ import kotlinx.coroutines.withContext
 private suspend fun loadOriginalImage(context: android.content.Context, uri: Uri): Bitmap? =
     withContext(Dispatchers.IO) {
         runCatching {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-            }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        }
             .getOrNull()
     }
 
@@ -71,10 +71,10 @@ fun FullMedia(
                 value =
                     withContext(Dispatchers.IO) {
                         runCatching {
-                                ImageDecoder.decodeDrawable(
-                                    ImageDecoder.createSource(context.contentResolver, uri)
-                                )
-                            }
+                            ImageDecoder.decodeDrawable(
+                                ImageDecoder.createSource(context.contentResolver, uri)
+                            )
+                        }
                             .getOrNull()
                     }
             }

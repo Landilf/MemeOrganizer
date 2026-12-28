@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import kotlin.math.sqrt
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -13,8 +15,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
-import java.io.File
-import kotlin.math.sqrt
 
 @RunWith(AndroidJUnit4::class)
 class OnnxTextEncoderTest {
@@ -36,7 +36,10 @@ class OnnxTextEncoderTest {
     private fun smokePack(model: TextModelPackage) =
         JSONObject(File(model.modelFile.parentFile, "smoke_test_pack.json").readText())
 
-    private suspend fun assertTokenization(tokenizer: HuggingFaceTextTokenizer, sample: JSONObject) {
+    private suspend fun assertTokenization(
+        tokenizer: HuggingFaceTextTokenizer,
+        sample: JSONObject,
+    ) {
         val input = sample.getJSONArray("input_ids")
         val mask = sample.getJSONArray("attention_mask")
         val text = sample.getString("raw_text")

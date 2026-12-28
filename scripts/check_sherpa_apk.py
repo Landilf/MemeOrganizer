@@ -17,7 +17,10 @@ def check_apk(path):
                     raise SystemExit(f"Expected exactly one {entry} in {path}")
                 data = apk.read(entry)
                 # ELF little-endian e_machine identifies the actual instruction set.
-                if data[:4] != b"\x7fELF" or int.from_bytes(data[18:20], "little") != machine:
+                if (
+                    data[:4] != b"\x7fELF"
+                    or int.from_bytes(data[18:20], "little") != machine
+                ):
                     raise SystemExit(f"Wrong ELF architecture in {entry}")
                 library = Path(work) / name
                 library.write_bytes(data)

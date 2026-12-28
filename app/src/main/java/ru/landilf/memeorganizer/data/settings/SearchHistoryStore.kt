@@ -25,10 +25,15 @@ data class SearchHistory(val enabled: Boolean = true, val queries: List<String> 
     }
 }
 
-class SearchHistoryStore @Inject constructor(@param:ApplicationContext private val context: Context) {
+class SearchHistoryStore
+@Inject
+constructor(@param:ApplicationContext private val context: Context) {
     private fun decode(values: androidx.datastore.preferences.core.Preferences): SearchHistory {
         val array = JSONArray(values[queriesKey] ?: "[]")
-        return SearchHistory(values[enabledKey] ?: true, List(array.length()) { array.getString(it) })
+        return SearchHistory(
+            values[enabledKey] ?: true,
+            List(array.length()) { array.getString(it) },
+        )
     }
 
     val history = context.searchHistory.data.map(::decode).flowOn(Dispatchers.IO)

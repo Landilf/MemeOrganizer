@@ -33,8 +33,7 @@ import ru.landilf.memeorganizer.domain.repository.TrashRepository
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
-    @Binds
-    internal abstract fun bindDeviceMedia(implementation: DeviceMedia): DeviceMediaRepository
+    @Binds internal abstract fun bindDeviceMedia(implementation: DeviceMedia): DeviceMediaRepository
 
     @Binds
     internal abstract fun bindTrashRepository(implementation: TrashRepositoryImpl): TrashRepository

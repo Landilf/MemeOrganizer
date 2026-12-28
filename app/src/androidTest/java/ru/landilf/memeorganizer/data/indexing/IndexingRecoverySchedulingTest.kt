@@ -42,28 +42,39 @@ class IndexingRecoverySchedulingTest {
             database.close()
             database = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
             val reopened = database
-            val testManager = indexingTestManager(context) { itemId, currentRun ->
-                val dao = reopened.mediaIndexingDao()
-                val current =
-                    dao.getByMemeId(itemId)
-                        ?: return@indexingTestManager ListenableWorker.Result.failure()
-                if (current.runId != currentRun || !recoverInterruptedIndexing(dao, current, 20)) {
-                    return@indexingTestManager ListenableWorker.Result.failure()
-                }
-                if (dao.startIfPending(itemId, currentRun, "pending", "running", 21) != 1) {
-                    return@indexingTestManager ListenableWorker.Result.failure()
-                }
-                reopened.withTransaction {
-                    val updated =
-                        dao.finishIfRunning(itemId, currentRun, "running", "partial", 1, null, 30)
-                    if (updated > 0) {
-                        reopened
-                            .mediaIndexingRunDao()
-                            .recordTerminalResult(currentRun, 1, 0, 9, 30)
+            val testManager =
+                indexingTestManager(context) { itemId, currentRun ->
+                    val dao = reopened.mediaIndexingDao()
+                    val current =
+                        dao.getByMemeId(itemId)
+                            ?: return@indexingTestManager ListenableWorker.Result.failure()
+                    if (
+                        current.runId != currentRun || !recoverInterruptedIndexing(dao, current, 20)
+                    ) {
+                        return@indexingTestManager ListenableWorker.Result.failure()
                     }
+                    if (dao.startIfPending(itemId, currentRun, "pending", "running", 21) != 1) {
+                        return@indexingTestManager ListenableWorker.Result.failure()
+                    }
+                    reopened.withTransaction {
+                        val updated =
+                            dao.finishIfRunning(
+                                itemId,
+                                currentRun,
+                                "running",
+                                "partial",
+                                1,
+                                null,
+                                30,
+                            )
+                        if (updated > 0) {
+                            reopened
+                                .mediaIndexingRunDao()
+                                .recordTerminalResult(currentRun, 1, 0, 9, 30)
+                        }
+                    }
+                    ListenableWorker.Result.success()
                 }
-                ListenableWorker.Result.success()
-            }
             manager = testManager
             IndexingWorkScheduler(testManager)
                 .enqueue(memeId, runId)

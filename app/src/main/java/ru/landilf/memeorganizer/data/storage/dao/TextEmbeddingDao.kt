@@ -45,10 +45,14 @@ interface TextEmbeddingDao {
     @Query("SELECT * FROM text_embeddings WHERE memeId = :memeId")
     suspend fun getByMemeId(memeId: Long): TextEmbeddingEntity?
 
-    @Query("SELECT memeId FROM text_embeddings WHERE modelSha256 = :modelSha256 AND memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL)")
+    @Query(
+        "SELECT memeId FROM text_embeddings WHERE modelSha256 = :modelSha256 AND memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL)"
+    )
     suspend fun idsByModel(modelSha256: String): List<Long>
 
-    @Query("SELECT * FROM text_embeddings WHERE modelSha256 = :modelSha256 AND memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL)")
+    @Query(
+        "SELECT * FROM text_embeddings WHERE modelSha256 = :modelSha256 AND memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL)"
+    )
     suspend fun getByModel(modelSha256: String): List<TextEmbeddingEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(entity: TextEmbeddingEntity)

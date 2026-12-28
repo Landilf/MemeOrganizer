@@ -13,8 +13,6 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
 import javax.inject.Inject
-import kotlinx.coroutines.sync.withLock
-import ru.landilf.memeorganizer.data.backup.libraryFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -22,9 +20,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.core.media.playbackCopyFile
 import ru.landilf.memeorganizer.core.media.preparePlaybackCopy
+import ru.landilf.memeorganizer.data.backup.libraryFiles
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
@@ -54,9 +54,9 @@ constructor(
                     try {
                         resolver
                             .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-                            ?: uri.lastPathSegment
-                            ?: "meme"
+                            ?.use { cursor ->
+                                if (cursor.moveToFirst()) cursor.getString(0) else null
+                            } ?: uri.lastPathSegment ?: "meme"
                     } catch (_: Exception) {
                         uri.lastPathSegment ?: "meme"
                     }
@@ -67,7 +67,9 @@ constructor(
                         return@withLock ImportResult.Failed(ImportFailure.SourceUnavailable)
                     }
                         ?: MimeTypeMap.getSingleton()
-                            .getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase())
+                            .getMimeTypeFromExtension(
+                                fileName.substringAfterLast('.', "").lowercase()
+                            )
                         ?: return@withLock ImportResult.Failed(ImportFailure.UnsupportedMedia)
                 val mediaType =
                     when {
@@ -91,7 +93,9 @@ constructor(
                 var committed = false
                 try {
                     input.use { stream ->
-                        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+                        if (
+                            !directory.isDirectory && !directory.mkdirs() && !directory.isDirectory
+                        ) {
                             throw IOException("Cannot create media directory")
                         }
                         val digest = MessageDigest.getInstance("SHA-256")
@@ -142,7 +146,10 @@ constructor(
                                 val existing =
                                     memeDao.findByHash(hash)
                                         ?: throw IOException("Conflicting meme was not found")
-                                ImportResult.Duplicate(mapper.toDomain(existing), existing.trashedAtMillis != null)
+                                ImportResult.Duplicate(
+                                    mapper.toDomain(existing),
+                                    existing.trashedAtMillis != null,
+                                )
                             }
                         }
                     }
@@ -155,7 +162,8 @@ constructor(
                                 .filterIsInstance<ErrnoException>()
                                 .any { it.errno == OsConstants.ENOSPC }
                     ImportResult.Failed(
-                        if (noSpace) ImportFailure.InsufficientStorage else ImportFailure.StorageError
+                        if (noSpace) ImportFailure.InsufficientStorage
+                        else ImportFailure.StorageError
                     )
                 } finally {
                     if (!committed) {

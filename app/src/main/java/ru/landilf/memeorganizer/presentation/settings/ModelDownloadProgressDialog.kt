@@ -108,7 +108,12 @@ private fun retryMessage(retry: ModelDownloadRetry): String {
             }
         }
     return if (seconds > 0) {
-        stringResource(R.string.model_update_retry_wait, retry.attempt, retry.totalAttempts, seconds)
+        stringResource(
+            R.string.model_update_retry_wait,
+            retry.attempt,
+            retry.totalAttempts,
+            seconds,
+        )
     } else {
         stringResource(R.string.model_update_downloading)
     }

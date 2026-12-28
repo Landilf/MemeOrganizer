@@ -10,12 +10,13 @@ import org.junit.rules.TemporaryFolder
 class StorageFilesTest {
     @get:Rule val folder = TemporaryFolder()
 
-    private fun storage() = StorageFiles(
-        folder.root.resolve("files"),
-        folder.root.resolve("cache"),
-        folder.root.resolve("db"),
-        100000L,
-    )
+    private fun storage() =
+        StorageFiles(
+            folder.root.resolve("files"),
+            folder.root.resolve("cache"),
+            folder.root.resolve("db"),
+            100000L,
+        )
 
     private fun create(name: String, size: Int = 1): File =
         folder.root.resolve(name).apply {

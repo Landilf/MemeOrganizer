@@ -34,19 +34,30 @@ internal class PublishedBackup(
     private fun owned(uri: Uri, name: String): Uri? {
         val fields = arrayOf(MediaColumns.DISPLAY_NAME, MediaColumns.RELATIVE_PATH)
         return resolver.query(uri, fields, null, null, null)?.use {
-            if (it.moveToFirst() && it.getString(0) == name &&
-                it.getString(1).trimEnd('/') == DEFAULT_BACKUP_PATH) uri else null
+            if (
+                it.moveToFirst() &&
+                    it.getString(0) == name &&
+                    it.getString(1).trimEnd('/') == DEFAULT_BACKUP_PATH
+            )
+                uri
+            else null
         }
     }
 
-    fun publish(keep: Int = 1, count: Int = 0, revision: String? = null, write: (OutputStream) -> Unit) {
+    fun publish(
+        keep: Int = 1,
+        count: Int = 0,
+        revision: String? = null,
+        write: (OutputStream) -> Unit,
+    ) {
         val name = "MemeOrganizer-" + UUID.randomUUID() + ".zip"
-        val values = ContentValues().apply {
-            put(MediaColumns.DISPLAY_NAME, name)
-            put(MediaColumns.MIME_TYPE, "application/zip")
-            put(MediaColumns.RELATIVE_PATH, "$DEFAULT_BACKUP_PATH/")
-            put(MediaColumns.IS_PENDING, 1)
-        }
+        val values =
+            ContentValues().apply {
+                put(MediaColumns.DISPLAY_NAME, name)
+                put(MediaColumns.MIME_TYPE, "application/zip")
+                put(MediaColumns.RELATIVE_PATH, "$DEFAULT_BACKUP_PATH/")
+                put(MediaColumns.IS_PENDING, 1)
+            }
         val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val uri = resolver.insert(collection, values) ?: throw IOException("Cannot create backup")
         val digest: String
@@ -54,7 +65,8 @@ internal class PublishedBackup(
             digest = resolver.writeVerifiedBackup(uri, write)
             values.clear()
             values.put(MediaColumns.IS_PENDING, 0)
-            if (resolver.update(uri, values, null, null) != 1) throw IOException("Cannot publish backup")
+            if (resolver.update(uri, values, null, null) != 1)
+                throw IOException("Cannot publish backup")
         } catch (error: Exception) {
             runCatching { resolver.delete(uri, null, null) }
             throw error

@@ -43,8 +43,10 @@ class AutomaticBackupPolicyTest {
         assertEquals(AutomaticBackupStatus.Running, status(retry, running))
         assertEquals(AutomaticBackupStatus.Retrying, status(retry, waiting))
         assertEquals(AutomaticBackupStatus.Waiting, status(waiting))
-        assertEquals(AutomaticBackupStatus.Scheduled,
-            automaticBackupStatus(listOf(waiting), BackupMode.Scheduled))
+        assertEquals(
+            AutomaticBackupStatus.Scheduled,
+            automaticBackupStatus(listOf(waiting), BackupMode.Scheduled),
+        )
         assertNull(automaticBackupStatus(listOf(running), BackupMode.Manual))
         assertNull(status(job(WorkInfo.State.SUCCEEDED), job(WorkInfo.State.CANCELLED)))
     }

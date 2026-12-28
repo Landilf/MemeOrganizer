@@ -180,22 +180,21 @@ class MediaIndexingRunDaoTest {
             val indexing = database.mediaIndexingDao()
             val runId = runs.insert(MediaIndexingRunEntity(startedAtMillis = 1, totalCount = 1))
             indexing.upsert(MediaIndexingEntity(id, "running", 0, null, 10, runId, 10))
-            suspend fun complete() =
-                database.withTransaction {
-                    val changed =
-                        indexing.finishIfRunning(
-                            id,
-                            runId,
-                            "running",
-                            "partial",
-                            1,
-                            null,
-                            20,
-                            "v1.0.1-mobile",
-                        )
-                    if (changed > 0) runs.recordTerminalResult(runId, 1, 0, 10, 20)
-                    changed
-                }
+            suspend fun complete() = database.withTransaction {
+                val changed =
+                    indexing.finishIfRunning(
+                        id,
+                        runId,
+                        "running",
+                        "partial",
+                        1,
+                        null,
+                        20,
+                        "v1.0.1-mobile",
+                    )
+                if (changed > 0) runs.recordTerminalResult(runId, 1, 0, 10, 20)
+                changed
+            }
             assertEquals(1, complete())
             assertEquals(0, complete())
             assertEquals(1, runs.getById(runId)?.completedCount)

@@ -1,29 +1,29 @@
 package ru.landilf.memeorganizer
 
 import android.app.Application
+import androidx.core.net.toUri
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import javax.inject.Provider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.CancellationException
-import androidx.core.net.toUri
-import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
-import ru.landilf.memeorganizer.data.storage.database.AppDatabase
-import ru.landilf.memeorganizer.domain.usecase.meme.ImportMemesUseCase
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import ru.landilf.memeorganizer.data.storage.dao.MemeDao
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.backup.AutomaticBackupScheduler
 import ru.landilf.memeorganizer.data.indexing.MediaIndexingRepositoryImpl
+import ru.landilf.memeorganizer.data.storage.dao.MemeDao
+import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.domain.model.settings.BackupMode
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
+import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
+import ru.landilf.memeorganizer.domain.usecase.meme.ImportMemesUseCase
 
 @HiltAndroidApp
 class MemeOrganizerApplication : Application() {
@@ -48,9 +48,14 @@ class MemeOrganizerApplication : Application() {
             }
         }
         scope.launch {
-            ru.landilf.memeorganizer.data.storage.TrashCleanupWorker.schedule(this@MemeOrganizerApplication)
-            settingsRepository.observeSettings()
-                .map { Triple(it.backupMode, it.automaticBackupDirectoryUri, it.automaticBackupPeriod) }
+            ru.landilf.memeorganizer.data.storage.TrashCleanupWorker.schedule(
+                this@MemeOrganizerApplication
+            )
+            settingsRepository
+                .observeSettings()
+                .map {
+                    Triple(it.backupMode, it.automaticBackupDirectoryUri, it.automaticBackupPeriod)
+                }
                 .distinctUntilChanged()
                 .collectLatest { (mode, directory, period) ->
                     if (mode != BackupMode.Scheduled) automaticBackupScheduler.cancelPeriodic()
@@ -70,19 +75,22 @@ class MemeOrganizerApplication : Application() {
 
     private suspend fun watchChanges(directory: String) {
         automaticBackupScheduler.scheduleIntegrityCheck()
-        database.get().invalidationTracker
+        database
+            .get()
+            .invalidationTracker
             .createFlow("memes", "tags", "meme_tags", "albums", "album_memes")
             .collectLatest {
                 delay(1500)
                 imports.get().awaitIdle()
-                val changed = try {
-                    backups.get().needsBackup(directory.toUri())
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    AppLogger.app { "backup.observe.failed type=${e.javaClass.simpleName}" }
-                    true
-                }
+                val changed =
+                    try {
+                        backups.get().needsBackup(directory.toUri())
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLogger.app { "backup.observe.failed type=${e.javaClass.simpleName}" }
+                        true
+                    }
                 if (changed) automaticBackupScheduler.afterChanges()
             }
     }

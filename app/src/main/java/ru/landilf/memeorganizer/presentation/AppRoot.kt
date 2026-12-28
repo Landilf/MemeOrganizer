@@ -26,12 +26,12 @@ import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
 import ru.landilf.memeorganizer.presentation.importing.ImportScreen
-import ru.landilf.memeorganizer.presentation.media.MediaBrowser
-import ru.landilf.memeorganizer.presentation.media.BrowserMode
 import ru.landilf.memeorganizer.presentation.importing.ImportViewModel
 import ru.landilf.memeorganizer.presentation.indexing.IndexingHistoryScreen
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
 import ru.landilf.memeorganizer.presentation.library.LibraryViewer
+import ru.landilf.memeorganizer.presentation.media.BrowserMode
+import ru.landilf.memeorganizer.presentation.media.MediaBrowser
 import ru.landilf.memeorganizer.presentation.search.SearchHistoryViewModel
 import ru.landilf.memeorganizer.presentation.search.SearchScreen
 import ru.landilf.memeorganizer.presentation.search.SearchViewModel
@@ -59,7 +59,7 @@ fun AppRoot(
     val navController = rememberNavController()
     fun backFrom(entry: NavBackStackEntry): Boolean {
         return !(navController.currentBackStackEntry !== entry ||
-                navController.previousBackStackEntry == null) && navController.popBackStack()
+            navController.previousBackStackEntry == null) && navController.popBackStack()
     }
     val rootSettingsViewModel: AppSettingsViewModel = hiltViewModel()
     val rootSettings =
@@ -110,8 +110,12 @@ fun AppRoot(
         }
     }
     MemeOrganizerTheme(darkTheme = darkTheme) {
-        if (rootSettings.offerBackupSetup && !importState.importing && importState.sources.isEmpty() &&
-            importState.summary == null && navController.currentBackStackEntryAsState().value?.destination?.route == "library"
+        if (
+            rootSettings.offerBackupSetup &&
+                !importState.importing &&
+                importState.sources.isEmpty() &&
+                importState.summary == null &&
+                navController.currentBackStackEntryAsState().value?.destination?.route == "library"
         ) {
             ru.landilf.memeorganizer.presentation.settings.FirstBackupSetup()
         } else if (
@@ -135,7 +139,8 @@ fun AppRoot(
         }
         CompositionLocalProvider(
             LocalAlternativeDropdownMenus provides rootSettings.alternativeDropdownMenus,
-            ru.landilf.memeorganizer.presentation.library.LocalUseTrash provides rootSettings.useTrash,
+            ru.landilf.memeorganizer.presentation.library.LocalUseTrash provides
+                rootSettings.useTrash,
         ) {
             ThemeTransition(themeTransition, darkTheme) {
                 NavHost(navController = navController, startDestination = "library") {
@@ -223,11 +228,13 @@ fun AppRoot(
                     composable("search") { entry ->
                         val searchViewModel: SearchViewModel = hiltViewModel()
                         LaunchedEffect(entry) {
-                            entry.savedStateHandle.getStateFlow(REMOVED_IDS_KEY, arrayListOf<Long>())
+                            entry.savedStateHandle
+                                .getStateFlow(REMOVED_IDS_KEY, arrayListOf<Long>())
                                 .collect { removed ->
                                     if (removed.isNotEmpty()) {
                                         searchViewModel.removeResults(removed.toSet())
-                                        entry.savedStateHandle[REMOVED_IDS_KEY] = arrayListOf<Long>()
+                                        entry.savedStateHandle[REMOVED_IDS_KEY] =
+                                            arrayListOf<Long>()
                                     }
                                 }
                         }
@@ -311,8 +318,9 @@ fun AppRoot(
                                     ?.toList()
                             }
                         val memesById = memes.associateBy(Meme::id)
-                        val candidateMemes =
-                            searchCandidateIds?.mapNotNull { candidateId -> memesById[candidateId] }
+                        val candidateMemes = searchCandidateIds?.mapNotNull { candidateId ->
+                            memesById[candidateId]
+                        }
                         val searchRankByMemeId =
                             searchCandidateIds
                                 ?.mapIndexed { index, candidateId -> candidateId to index + 1 }
@@ -322,8 +330,10 @@ fun AppRoot(
                                 memes = if (searchId != null) candidateMemes.orEmpty() else memes,
                                 initialId = memeId,
                                 onDeleted = { id ->
-                                    navController.previousBackStackEntry?.savedStateHandle?.let { state ->
-                                        val old = state.get<ArrayList<Long>>(REMOVED_IDS_KEY).orEmpty()
+                                    navController.previousBackStackEntry?.savedStateHandle?.let {
+                                        state ->
+                                        val old =
+                                            state.get<ArrayList<Long>>(REMOVED_IDS_KEY).orEmpty()
                                         state[REMOVED_IDS_KEY] = ArrayList(old + id)
                                     }
                                 },
@@ -455,7 +465,8 @@ private fun LibraryActionErrors(viewModel: LibraryViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(viewModel, context) {
         viewModel.errors.collect { message ->
-            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT)
+                .show()
         }
     }
 }

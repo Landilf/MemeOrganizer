@@ -32,11 +32,10 @@ class ImportViewModelTest {
     private var importFile: (String) -> ImportResult = {
         ImportResult.Failed(ImportFailure.SourceUnavailable)
     }
-    private val repository =
-        FakeMemeRepository { source ->
-            attempts.add(source.identifier)
-            importFile(source.identifier)
-        }
+    private val repository = FakeMemeRepository { source ->
+        attempts.add(source.identifier)
+        importFile(source.identifier)
+    }
     private val detailsRepository =
         object : MemeDetailsRepository {
             override fun observeTags() = flowOf(emptyList<TagSuggestion>())
@@ -124,40 +123,42 @@ class ImportViewModelTest {
         }
 
     @Test
-    fun removalOnlyOfferedForSuccessfulExplicitPicks() = runTest(mainDispatcher.dispatcher) {
-        importFile = {
-            when (it) {
-                "ok" -> ImportResult.Imported(meme)
-                "trash" -> ImportResult.Duplicate(meme, inTrash = true)
-                "duplicate" -> ImportResult.Duplicate(meme)
-                else -> ImportResult.Failed(ImportFailure.SourceUnavailable)
+    fun removalOnlyOfferedForSuccessfulExplicitPicks() =
+        runTest(mainDispatcher.dispatcher) {
+            importFile = {
+                when (it) {
+                    "ok" -> ImportResult.Imported(meme)
+                    "trash" -> ImportResult.Duplicate(meme, inTrash = true)
+                    "duplicate" -> ImportResult.Duplicate(meme)
+                    else -> ImportResult.Failed(ImportFailure.SourceUnavailable)
+                }
             }
+            val vm = createViewModel(SavedStateHandle())
+            vm.setSources(listOf("trash", "duplicate", "bad", "ok"), explicitPick = true)
+            vm.startImport(deleteOriginals = true)
+            testScheduler.advanceUntilIdle()
+            val summary = vm.state.value.summary as ImportSummary.Completed
+            assertEquals(1, summary.trashed)
+            assertEquals("ok", summary.originals.single().source)
+            assertEquals(meme.contentHash, summary.originals.single().hash)
         }
-        val vm = createViewModel(SavedStateHandle())
-        vm.setSources(listOf("trash", "duplicate", "bad", "ok"), explicitPick = true)
-        vm.startImport(deleteOriginals = true)
-        testScheduler.advanceUntilIdle()
-        val summary = vm.state.value.summary as ImportSummary.Completed
-        assertEquals(1, summary.trashed)
-        assertEquals("ok", summary.originals.single().source)
-        assertEquals(meme.contentHash, summary.originals.single().hash)
-    }
 
     @Test
-    fun sharesAndRestoredDraftsCannotAuthorizeRemoval() = runTest(mainDispatcher.dispatcher) {
-        importFile = { ImportResult.Imported(meme) }
-        val state = SavedStateHandle()
-        val picked = createViewModel(state)
-        picked.setSources(listOf("picked"), explicitPick = true)
-        val restored = createViewModel(state)
-        val shared = createViewModel(SavedStateHandle())
-        shared.setSources(listOf("shared"))
-        for (vm in listOf(restored, shared, picked)) {
-            vm.startImport(deleteOriginals = vm !== picked)
-            testScheduler.advanceUntilIdle()
-            assertTrue((vm.state.value.summary as ImportSummary.Completed).originals.isEmpty())
+    fun sharesAndRestoredDraftsCannotAuthorizeRemoval() =
+        runTest(mainDispatcher.dispatcher) {
+            importFile = { ImportResult.Imported(meme) }
+            val state = SavedStateHandle()
+            val picked = createViewModel(state)
+            picked.setSources(listOf("picked"), explicitPick = true)
+            val restored = createViewModel(state)
+            val shared = createViewModel(SavedStateHandle())
+            shared.setSources(listOf("shared"))
+            for (vm in listOf(restored, shared, picked)) {
+                vm.startImport(deleteOriginals = vm !== picked)
+                testScheduler.advanceUntilIdle()
+                assertTrue((vm.state.value.summary as ImportSummary.Completed).originals.isEmpty())
+            }
         }
-    }
 
     @Test
     fun mixedBatchOnlyIndexesNewMediaAndRetainsFailedDrafts() =
@@ -234,18 +235,19 @@ class ImportViewModelTest {
     }
 
     @Test
-    fun incomingShareWaitsForNextBatch() = runTest(mainDispatcher.dispatcher) {
-        val handle = SavedStateHandle()
-        val vm = createViewModel(handle)
-        importFile = { ImportResult.Imported(meme) }
-        vm.setSources(listOf("first"))
-        vm.startImport()
-        vm.setSources(listOf("first", "second"))
-        assertTrue(vm.state.value.importing)
-        testScheduler.advanceUntilIdle()
-        assertEquals(listOf("first"), attempts)
-        assertEquals(listOf("second"), createViewModel(handle).state.value.sources)
-    }
+    fun incomingShareWaitsForNextBatch() =
+        runTest(mainDispatcher.dispatcher) {
+            val handle = SavedStateHandle()
+            val vm = createViewModel(handle)
+            importFile = { ImportResult.Imported(meme) }
+            vm.setSources(listOf("first"))
+            vm.startImport()
+            vm.setSources(listOf("first", "second"))
+            assertTrue(vm.state.value.importing)
+            testScheduler.advanceUntilIdle()
+            assertEquals(listOf("first"), attempts)
+            assertEquals(listOf("second"), createViewModel(handle).state.value.sources)
+        }
 
     @Test
     fun recreationKeepsOnlyRemainingDrafts() {
@@ -256,6 +258,9 @@ class ImportViewModelTest {
         vm.updateDetails("first", details)
         vm.updateDetails("second", details)
         vm.remove(setOf("first"))
-        assertEquals(mapOf("second" to details), createViewModel(handle).state.value.detailsBySource)
+        assertEquals(
+            mapOf("second" to details),
+            createViewModel(handle).state.value.detailsBySource,
+        )
     }
 }

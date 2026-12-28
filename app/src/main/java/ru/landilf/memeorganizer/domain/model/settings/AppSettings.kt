@@ -17,7 +17,11 @@ enum class ThemeMode {
     Dark,
 }
 
-enum class BackupMode { Manual, Changes, Scheduled }
+enum class BackupMode {
+    Manual,
+    Changes,
+    Scheduled,
+}
 
 const val DEFAULT_BACKUP_LOCATION = "app-backup://documents"
 const val DEFAULT_BACKUP_PATH = "Documents/MemeOrganizer/Backups"

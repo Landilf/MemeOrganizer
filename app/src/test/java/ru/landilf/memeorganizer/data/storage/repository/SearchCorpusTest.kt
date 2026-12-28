@@ -3,10 +3,10 @@ package ru.landilf.memeorganizer.data.storage.repository
 import org.junit.Assert.*
 import org.junit.Test
 import ru.landilf.memeorganizer.data.search.EmbeddingCodec
-import ru.landilf.memeorganizer.data.search.SimpleBm25
 import ru.landilf.memeorganizer.data.search.LexicalFallback
-import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
+import ru.landilf.memeorganizer.data.search.SimpleBm25
 import ru.landilf.memeorganizer.data.storage.dao.SearchDocumentRow
+import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
 
 class SearchCorpusTest {
     private val document = SearchDocument(SearchDocumentRow(1, "Кот", "рыжий"), emptyList())

@@ -8,7 +8,9 @@ import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
 
-/** SAF providers need not support renaming. Publish a fresh document before retiring the old one. */
+/**
+ * SAF providers need not support renaming. Publish a fresh document before retiring the old one.
+ */
 internal class TreeBackup(
     context: Context,
     private val directory: Uri,
@@ -32,8 +34,12 @@ internal class TreeBackup(
         // A provider can report zero length for unknown sizes. Confirm EOF before deleting.
         try {
             val file = parent.findFile(name)
-            if (file != null && file.uri.toString() == uri && file.isFile &&
-                file.length() == 0L && resolver.openInputStream(file.uri)?.use { it.read() } == -1
+            if (
+                file != null &&
+                    file.uri.toString() == uri &&
+                    file.isFile &&
+                    file.length() == 0L &&
+                    resolver.openInputStream(file.uri)?.use { it.read() } == -1
             ) {
                 check(file.delete())
             }
@@ -53,30 +59,48 @@ internal class TreeBackup(
 
     fun exists(verify: Boolean = false): Boolean {
         val document = previous() ?: return false
-        return !verify || resolver.matchesBackup(document.uri, state.getString("hash:$directory", null))
+        return !verify ||
+            resolver.matchesBackup(document.uri, state.getString("hash:$directory", null))
     }
 
-    fun publish(keep: Int = 1, count: Int = 0, revision: String? = null, write: (OutputStream) -> Unit) {
+    fun publish(
+        keep: Int = 1,
+        count: Int = 0,
+        revision: String? = null,
+        write: (OutputStream) -> Unit,
+    ) {
         recoverEmptyDocument()
         val old = previous()
         val base = "MemeOrganizer-${UUID.randomUUID()}"
-        val document = parent.createFile("application/zip", "$base.zip")
-            ?: throw IOException("Cannot create backup")
+        val document =
+            parent.createFile("application/zip", "$base.zip")
+                ?: throw IOException("Cannot create backup")
         check(document.uri != old?.uri)
         val name = document.name
         check(name != null && name.startsWith(base) && name.endsWith(".zip", ignoreCase = true))
         val digest: String
         try {
-            check(state.edit().putString(pendingUri, document.uri.toString()).putString(pendingName, name).commit())
+            check(
+                state
+                    .edit()
+                    .putString(pendingUri, document.uri.toString())
+                    .putString(pendingName, name)
+                    .commit()
+            )
             digest = resolver.writeVerifiedBackup(document.uri, write)
         } catch (error: Exception) {
             if (runCatching { document.delete() }.getOrDefault(false)) clearPending()
             throw error
         }
         clearPending()
-        rememberArchive(state, ":$directory", document.uri, name, digest, keep, count, revision) { uri, title, hash ->
+        rememberArchive(state, ":$directory", document.uri, name, digest, keep, count, revision) {
+            uri,
+            title,
+            hash ->
             val file = parent.findFile(title)
-            if (file != null && file.uri == uri && file.isFile && resolver.matchesBackup(uri, hash)) {
+            if (
+                file != null && file.uri == uri && file.isFile && resolver.matchesBackup(uri, hash)
+            ) {
                 check(file.delete())
             }
         }

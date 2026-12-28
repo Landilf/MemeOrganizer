@@ -34,6 +34,7 @@ class LibraryBackupSnapshotTest {
         )
     private val album = BackupAlbum("Мемы", 200, listOf(hash))
     private val snapshot = LibraryBackupSnapshot(listOf(meme), listOf(album))
+
     @Test
     fun revisionTracksLibraryButIgnoresUsageAndTimestamp() {
         val saved = snapshot.revision()
@@ -43,8 +44,14 @@ class LibraryBackupSnapshotTest {
         assertNotEquals(saved, revision(meme.copy(description = "changed")))
         assertNotEquals(saved, revision(meme.copy(tags = emptyList())))
         assertNotEquals(saved, snapshot.copy(albums = listOf(album.copy(name = "new"))).revision())
-        assertNotEquals(saved, snapshot.copy(albums = listOf(album.copy(memeHashes = emptyList()))).revision())
-        assertNotEquals(saved, snapshot.copy(memes = listOf(meme, meme.copy(contentHash = "another"))).revision())
+        assertNotEquals(
+            saved,
+            snapshot.copy(albums = listOf(album.copy(memeHashes = emptyList()))).revision(),
+        )
+        assertNotEquals(
+            saved,
+            snapshot.copy(memes = listOf(meme, meme.copy(contentHash = "another"))).revision(),
+        )
     }
 
     private val candidate
@@ -71,13 +78,16 @@ class LibraryBackupSnapshotTest {
 
     @Test
     fun insufficientSpaceStopsRestoreBeforeExtraction() {
-        val volume = object : File(folder.root.path) {
-            override fun getUsableSpace() = 2L
-        }
-        val destination = object : File(candidate.path) {
-            override fun getAbsoluteFile(): File = this
-            override fun getParentFile(): File = volume
-        }
+        val volume =
+            object : File(folder.root.path) {
+                override fun getUsableSpace() = 2L
+            }
+        val destination =
+            object : File(candidate.path) {
+                override fun getAbsoluteFile(): File = this
+
+                override fun getParentFile(): File = volume
+            }
         archive(snapshot.toJson(), "abc").use { zip ->
             assertThrows(IllegalArgumentException::class.java) { stageBackup(zip, destination) }
             assertFalse(candidate.exists())
@@ -153,15 +163,20 @@ class LibraryBackupSnapshotTest {
             assertEquals(0, candidate.listFiles()!!.size)
         }
         assertThrows(IllegalStateException::class.java) {
-            archive(snapshot.toJson(), "bad").use { stageBackup(it, candidate, known = setOf(hash)) }
+            archive(snapshot.toJson(), "bad").use {
+                stageBackup(it, candidate, known = setOf(hash))
+            }
         }
     }
 
     @Test
     fun mergeKeepsOnlyLinksForNewFiles() {
         val other = meme.copy(contentHash = "b".repeat(64), storedFileName = "other")
-        val incoming = LibraryBackupSnapshot(listOf(meme, other),
-            listOf(album.copy(memeHashes = listOf(hash, other.contentHash))))
+        val incoming =
+            LibraryBackupSnapshot(
+                listOf(meme, other),
+                listOf(album.copy(memeHashes = listOf(hash, other.contentHash))),
+            )
         val additions = incoming.onlyMissing(setOf(hash))
         assertEquals(listOf(other), additions.memes)
         assertEquals(listOf(other.contentHash), additions.albums.single().memeHashes)

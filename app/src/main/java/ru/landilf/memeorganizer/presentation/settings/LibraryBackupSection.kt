@@ -1,18 +1,18 @@
 package ru.landilf.memeorganizer.presentation.settings
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,46 +45,76 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
     if (selected != null) {
         var replace by remember(selected) { mutableStateOf(false) }
         val info = selected.info
-        if (replace) ConfirmationDialog(
-            title = R.string.settings_restore_library_title,
-            message = R.string.settings_restore_library_confirmation,
-            confirmLabel = R.string.backup_replace,
-            onConfirm = { viewModel.restore(selected, false) },
-            onDismiss = { replace = false },
-        ) else AlertDialog(
-            onDismissRequest = viewModel::clearStatus,
-            title = { Text(stringResource(R.string.restore_preview_title)) },
-            text = {
-                val date = if (info.createdAt > 0) {
-                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(info.createdAt)) + "\n"
-                } else ""
-                val repair = if (info.repairable > 0) {
-                    "\n\n" + stringResource(R.string.restore_preview_repair, info.repairable)
-                } else ""
-                Text(date + stringResource(R.string.restore_preview, info.archive.memeCount,
-                    info.archive.albumCount, info.current.memeCount, info.current.albumCount,
-                    info.trash, info.missing) + repair, Modifier.verticalScroll(rememberScrollState()))
-            },
-            confirmButton = {
-                val label = when {
-                    info.repairable == 0 -> R.string.backup_merge
-                    info.missing == 0 -> R.string.backup_repair
-                    else -> R.string.backup_merge_repair
-                }
-                TextButton(enabled = info.missing > 0 || info.repairable > 0,
-                    onClick = { viewModel.restore(selected, true) }) {
-                    Text(stringResource(label))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::clearStatus) { Text(stringResource(R.string.cancel_button)) }
-                if (info.archive.memeCount > 0 && info.repairable == 0 && selected.source != safety) {
-                    TextButton(onClick = { replace = true }) {
-                        Text(stringResource(R.string.backup_replace), color = MaterialTheme.colorScheme.error)
+        if (replace)
+            ConfirmationDialog(
+                title = R.string.settings_restore_library_title,
+                message = R.string.settings_restore_library_confirmation,
+                confirmLabel = R.string.backup_replace,
+                onConfirm = { viewModel.restore(selected, false) },
+                onDismiss = { replace = false },
+            )
+        else
+            AlertDialog(
+                onDismissRequest = viewModel::clearStatus,
+                title = { Text(stringResource(R.string.restore_preview_title)) },
+                text = {
+                    val date =
+                        if (info.createdAt > 0) {
+                            java.text.DateFormat.getDateTimeInstance()
+                                .format(java.util.Date(info.createdAt)) + "\n"
+                        } else ""
+                    val repair =
+                        if (info.repairable > 0) {
+                            "\n\n" +
+                                stringResource(R.string.restore_preview_repair, info.repairable)
+                        } else ""
+                    Text(
+                        date +
+                            stringResource(
+                                R.string.restore_preview,
+                                info.archive.memeCount,
+                                info.archive.albumCount,
+                                info.current.memeCount,
+                                info.current.albumCount,
+                                info.trash,
+                                info.missing,
+                            ) +
+                            repair,
+                        Modifier.verticalScroll(rememberScrollState()),
+                    )
+                },
+                confirmButton = {
+                    val label =
+                        when {
+                            info.repairable == 0 -> R.string.backup_merge
+                            info.missing == 0 -> R.string.backup_repair
+                            else -> R.string.backup_merge_repair
+                        }
+                    TextButton(
+                        enabled = info.missing > 0 || info.repairable > 0,
+                        onClick = { viewModel.restore(selected, true) },
+                    ) {
+                        Text(stringResource(label))
                     }
-                }
-            },
-        )
+                },
+                dismissButton = {
+                    TextButton(onClick = viewModel::clearStatus) {
+                        Text(stringResource(R.string.cancel_button))
+                    }
+                    if (
+                        info.archive.memeCount > 0 &&
+                            info.repairable == 0 &&
+                            selected.source != safety
+                    ) {
+                        TextButton(onClick = { replace = true }) {
+                            Text(
+                                stringResource(R.string.backup_replace),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                },
+            )
     }
 
     Column {
@@ -114,8 +144,11 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
             SettingsButtonLabel(stringResource(R.string.settings_restore_library))
         }
         safety?.let { uri ->
-            OutlinedButton(onClick = { viewModel.preview(uri) }, enabled = !status.isBusy(),
-                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element)) {
+            OutlinedButton(
+                onClick = { viewModel.preview(uri) },
+                enabled = !status.isBusy(),
+                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
+            ) {
                 Text(stringResource(R.string.backup_safety))
             }
         }
@@ -147,7 +180,8 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 if (summary.memeCount > 0 || summary.repaired == 0) {
                     SettingsDescription(
                         stringResource(
-                            if (current.merge) R.string.backup_merged else R.string.settings_library_backup_restored,
+                            if (current.merge) R.string.backup_merged
+                            else R.string.settings_library_backup_restored,
                             summary.memeCount,
                             summary.albumCount,
                         ),

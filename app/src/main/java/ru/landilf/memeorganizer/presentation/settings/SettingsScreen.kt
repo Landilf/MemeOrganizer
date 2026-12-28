@@ -343,10 +343,19 @@ internal fun SettingsScreen(
                         AutomaticBackupSection(automaticBackupViewModel)
                     }
                     SettingsTab.Storage -> {
-                        MediaStorageSettings(appSettings, appSettingsViewModel, onTrash, onOriginals)
-                        StorageSection(onModels = {
-                            settingsScope.launch { settingsPager.animateScrollToPage(SettingsTab.Updates.ordinal) }
-                        })
+                        MediaStorageSettings(
+                            appSettings,
+                            appSettingsViewModel,
+                            onTrash,
+                            onOriginals,
+                        )
+                        StorageSection(
+                            onModels = {
+                                settingsScope.launch {
+                                    settingsPager.animateScrollToPage(SettingsTab.Updates.ordinal)
+                                }
+                            }
+                        )
                     }
                     SettingsTab.Other -> {
                         if (appSettings.developerModeEnabled) {

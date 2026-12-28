@@ -8,7 +8,7 @@ import androidx.work.WorkManager
 import androidx.work.impl.WorkManagerImpl
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -25,15 +25,19 @@ class IndexingWorkSchedulerTest {
         val original = WorkManager.getInstance(context) as WorkManagerImpl
         val started = LinkedBlockingQueue<Pair<Long, Long>>()
         val stopped = LinkedBlockingQueue<Pair<Long, Long>>()
-        val manager = indexingTestManager(context) { memeId, runId ->
-            val identity = memeId to runId
-            started.put(identity)
-            try {
-                awaitCancellation()
-            } finally {
-                stopped.put(identity)
+        // Keep suspended workers reachable until WorkManager cancels them. Otherwise GC can
+        // collect the future completer while a worker is waiting only for cancellation.
+        val workerGate = CompletableDeferred<Nothing>()
+        val manager =
+            indexingTestManager(context) { memeId, runId ->
+                val identity = memeId to runId
+                started.put(identity)
+                try {
+                    workerGate.await()
+                } finally {
+                    stopped.put(identity)
+                }
             }
-        }
         val scheduler = IndexingWorkScheduler(manager)
         try {
             scheduler.enqueue(41, 101).result.get(10, TimeUnit.SECONDS)
@@ -61,6 +65,7 @@ class IndexingWorkSchedulerTest {
             scheduler.enqueue(42, 103).result.get(10, TimeUnit.SECONDS)
             assertEquals(42L to 103L, started.poll(10, TimeUnit.SECONDS))
             scheduler.cancel(41).result.get(10, TimeUnit.SECONDS)
+            assertEquals(41L to 102L, stopped.poll(10, TimeUnit.SECONDS))
             assertEquals(
                 WorkInfo.State.CANCELLED,
                 requireNotNull(manager.getWorkInfoById(replacement).get()).state,
@@ -81,8 +86,12 @@ class IndexingWorkSchedulerTest {
                 requireNotNull(manager.getWorkInfoById(second.id).get()).state,
             )
         } finally {
-            manager.cancelAllWork().result.get(10, TimeUnit.SECONDS)
-            WorkManagerImpl.setDelegate(original)
+            try {
+                manager.cancelAllWork().result.get(10, TimeUnit.SECONDS)
+            } finally {
+                workerGate.cancel()
+                WorkManagerImpl.setDelegate(original)
+            }
         }
     }
 }

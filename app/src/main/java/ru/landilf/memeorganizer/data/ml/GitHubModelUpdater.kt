@@ -170,73 +170,70 @@ constructor(
     suspend fun downloadAndInstall(
         release: ModelRelease,
         onProgress: (ModelDownloadProgress) -> Unit,
-    ) =
-        downloadMutex.withLock {
-            withContext(Dispatchers.IO) {
-                notifier.track(UpdateKind.Model, release.tag) {
-                    if (!context.hasInternetCapability()) throw ModelUpdateOfflineException()
-                    AppLogger.ml {
-                        "update.download.start tag=${release.tag} bytes=${release.archiveSizeBytes}"
-                    }
-                    val compatibility =
-                        release.compatibility
-                            ?: release.compatibilityUrl?.let {
-                                ReleaseCompatibility.parse(
-                                    JSONObject(downloadText(it)),
-                                    release.tag,
-                                    release.archiveName,
-                                )
-                            }
-                    val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-                    compatibility?.requireSupported(
-                        PackageInfoCompat.getLongVersionCode(packageInfo)
-                    )
-                    val archiveSha256 =
-                        release.archiveSha256
-                            ?: checksumFor(
-                                networkRead { downloadText(release.checksumsUrl) },
+    ) = downloadMutex.withLock {
+        withContext(Dispatchers.IO) {
+            notifier.track(UpdateKind.Model, release.tag) {
+                if (!context.hasInternetCapability()) throw ModelUpdateOfflineException()
+                AppLogger.ml {
+                    "update.download.start tag=${release.tag} bytes=${release.archiveSizeBytes}"
+                }
+                val compatibility =
+                    release.compatibility
+                        ?: release.compatibilityUrl?.let {
+                            ReleaseCompatibility.parse(
+                                JSONObject(downloadText(it)),
+                                release.tag,
                                 release.archiveName,
                             )
-                    require(archiveSha256.matches(Regex("[0-9a-fA-F]{64}"))) {
-                        "Invalid archive SHA-256"
-                    }
-                    val directory = File(context.filesDir, "model-download")
-                    check(directory.isDirectory || directory.mkdirs()) {
-                        "Cannot create model download directory"
-                    }
-                    val archive = File(directory, "$archiveSha256.part")
-                    directory.listFiles()?.filter { it != archive }?.forEach { it.delete() }
-                    downloadArchive(release, archive, onProgress)
-                    onProgress(ModelDownloadProgress.Installing)
-                    runCatching {
-                        notifier.progress(
-                            UpdateKind.Model,
-                            release.archiveSizeBytes,
-                            release.archiveSizeBytes,
-                            installing = true,
+                        }
+                val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+                compatibility?.requireSupported(PackageInfoCompat.getLongVersionCode(packageInfo))
+                val archiveSha256 =
+                    release.archiveSha256
+                        ?: checksumFor(
+                            networkRead { downloadText(release.checksumsUrl) },
+                            release.archiveName,
                         )
-                    }
-                    if (!verifyArchive(archive, archiveSha256)) {
-                        archive.delete()
-                        throw IOException("Downloaded model archive checksum mismatch")
-                    }
-                    archive.inputStream().use { input ->
-                        installer.installDownloaded(
-                            input,
-                            archiveSha256,
-                            release.tag,
-                            compatibility,
-                        ) {}
-                    }
-                    archive.delete()
-                    context.modelUpdateDataStore.edit {
-                        it[INSTALLED_TAG] = release.tag
-                        it.remove(DISMISSED_TAG)
-                    }
-                    AppLogger.ml { "update.download.done tag=${release.tag}" }
+                require(archiveSha256.matches(Regex("[0-9a-fA-F]{64}"))) {
+                    "Invalid archive SHA-256"
                 }
+                val directory = File(context.filesDir, "model-download")
+                check(directory.isDirectory || directory.mkdirs()) {
+                    "Cannot create model download directory"
+                }
+                val archive = File(directory, "$archiveSha256.part")
+                directory.listFiles()?.filter { it != archive }?.forEach { it.delete() }
+                downloadArchive(release, archive, onProgress)
+                onProgress(ModelDownloadProgress.Installing)
+                runCatching {
+                    notifier.progress(
+                        UpdateKind.Model,
+                        release.archiveSizeBytes,
+                        release.archiveSizeBytes,
+                        installing = true,
+                    )
+                }
+                if (!verifyArchive(archive, archiveSha256)) {
+                    archive.delete()
+                    throw IOException("Downloaded model archive checksum mismatch")
+                }
+                archive.inputStream().use { input ->
+                    installer.installDownloaded(
+                        input,
+                        archiveSha256,
+                        release.tag,
+                        compatibility,
+                    ) {}
+                }
+                archive.delete()
+                context.modelUpdateDataStore.edit {
+                    it[INSTALLED_TAG] = release.tag
+                    it.remove(DISMISSED_TAG)
+                }
+                AppLogger.ml { "update.download.done tag=${release.tag}" }
             }
         }
+    }
 
     private suspend fun downloadArchive(
         release: ModelRelease,

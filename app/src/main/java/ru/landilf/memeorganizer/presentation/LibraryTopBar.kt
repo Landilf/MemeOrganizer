@@ -95,7 +95,8 @@ internal fun LibraryTopBar(
                                                 direction = appSettings.librarySortDirection,
                                                 iconOnRight = LocalAlternativeDropdownMenus.current,
                                                 onSortSelected = onLibrarySortSelected,
-                                                onDirectionSelected = onLibrarySortDirectionSelected,
+                                                onDirectionSelected =
+                                                    onLibrarySortDirectionSelected,
                                             )
                                         }
                                     }

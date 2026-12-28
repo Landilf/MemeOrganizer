@@ -67,7 +67,10 @@ class LibraryRestoreCacheTest {
         root.deleteRecursively()
     }
 
-    private fun backupRepository(storage: Context = context, afterRestore: () -> Unit = {}): LibraryBackupRepositoryImpl {
+    private fun backupRepository(
+        storage: Context = context,
+        afterRestore: () -> Unit = {},
+    ): LibraryBackupRepositoryImpl {
         val thumbnailRepository =
             object : MemeThumbnailRepository {
                 override suspend fun scheduleMissing() = Unit
@@ -92,7 +95,8 @@ class LibraryRestoreCacheTest {
     private fun treeBackup(): TreeBackup {
         val folder = File(root, "external").apply { mkdirs() }
         return TreeBackup(
-            context, Uri.fromFile(folder),
+            context,
+            Uri.fromFile(folder),
             context.getSharedPreferences("published_backup", Context.MODE_PRIVATE),
             DocumentFile.fromFile(folder),
         )
@@ -104,7 +108,8 @@ class LibraryRestoreCacheTest {
         val folder = File(root, "external")
         store.publish { it.write(1) }
         val previous = folder.listFiles()!!.single()
-        val unrelated = File(folder, "MemeOrganizer-${UUID.randomUUID()}.zip").apply { createNewFile() }
+        val unrelated =
+            File(folder, "MemeOrganizer-${UUID.randomUUID()}.zip").apply { createNewFile() }
 
         // Skip the normal Exception cleanup to simulate losing the writer process.
         assertThrows(AssertionError::class.java) {
@@ -141,7 +146,10 @@ class LibraryRestoreCacheTest {
         store.publish { it.write(1) }
         val first = folder.listFiles()!!.single { it != legacy }
         assertThrows(java.io.IOException::class.java) {
-            store.publish { it.write(2); throw java.io.IOException("Interrupted") }
+            store.publish {
+                it.write(2)
+                throw java.io.IOException("Interrupted")
+            }
         }
         assertTrue(store.exists())
         assertEquals(1, first.readBytes().single().toInt())
@@ -159,7 +167,9 @@ class LibraryRestoreCacheTest {
         store.publish(revision = "first") { it.write(1) }
         val first = state.getString("uri$key", null)
         assertThrows(java.io.IOException::class.java) {
-            store.publish(revision = "second") { throw java.io.IOException("No space left on device") }
+            store.publish(revision = "second") {
+                throw java.io.IOException("No space left on device")
+            }
         }
         assertEquals(first, state.getString("uri$key", null))
         assertEquals("first", state.getString("revision$key", null))
@@ -220,7 +230,13 @@ class LibraryRestoreCacheTest {
         suspend fun add(name: String): Long {
             val bytes = name.toByteArray()
             File(media, name).writeBytes(bytes)
-            return dao.insert(imageEntity(fileName = "$name.png", contentHash = bytes.sha256Hex(), storedFileName = name))
+            return dao.insert(
+                imageEntity(
+                    fileName = "$name.png",
+                    contentHash = bytes.sha256Hex(),
+                    storedFileName = name,
+                )
+            )
         }
         val existing = add("existing")
         val removed = add("removed")
@@ -246,8 +262,9 @@ class LibraryRestoreCacheTest {
         val media = File(context.filesDir, "memes").apply { mkdirs() }
         val bytes = "fixture".toByteArray()
         File(media, "fixture").writeBytes(bytes)
-        val row = imageEntity("example.png", bytes.sha256Hex(), "fixture", 123L, "Кот")
-            .copy(isFavorite = true, lastUsedAtMillis = 456L, usageCount = 8L)
+        val row =
+            imageEntity("example.png", bytes.sha256Hex(), "fixture", 123L, "Кот")
+                .copy(isFavorite = true, lastUsedAtMillis = 456L, usageCount = 8L)
         return database.memeDao().insert(row)
     }
 
@@ -272,8 +289,14 @@ class LibraryRestoreCacheTest {
 
         assertEquals(1, repo.restore(uri).memeCount)
         val restored = dao.getAll().single()
-        assertEquals(original.copy(id = restored.id, storedFileName = restored.storedFileName), restored)
-        assertEquals("fixture", File(context.filesDir, "memes/" + restored.storedFileName).readText())
+        assertEquals(
+            original.copy(id = restored.id, storedFileName = restored.storedFileName),
+            restored,
+        )
+        assertEquals(
+            "fixture",
+            File(context.filesDir, "memes/" + restored.storedFileName).readText(),
+        )
         assertEquals(listOf("Cat"), tags.getMemeTags(restored.id))
         val link = albums.getAllMemeLinks().single()
         assertEquals(restored.id, link.memeId)
@@ -286,7 +309,8 @@ class LibraryRestoreCacheTest {
         val media = File(context.filesDir, "memes")
         val dao = database.memeDao()
         val second = File(media, "second").apply { writeText("second") }
-        val removed = dao.insert(imageEntity("second.png", second.readBytes().sha256Hex(), second.name))
+        val removed =
+            dao.insert(imageEntity("second.png", second.readBytes().sha256Hex(), second.name))
         val repo = backupRepository()
         val archive = File(root, "good.zip")
         val uri = Uri.fromFile(archive)
@@ -296,7 +320,10 @@ class LibraryRestoreCacheTest {
         dao.updateDescription(active, "local edit")
         dao.moveToTrash(removed, 123L)
         val albums = database.albumDao()
-        albums.insertWithMemes(AlbumEntity(name = "Local", normalizedName = "local", createdAtMillis = 1), setOf(active))
+        albums.insertWithMemes(
+            AlbumEntity(name = "Local", normalizedName = "local", createdAtMillis = 1),
+            setOf(active),
+        )
         val tags = database.tagDao()
         val tag = tags.insertTag(TagEntity(name = "Local", normalizedName = "local"))
         tags.insertLink(MemeTagEntity(active, tag))
@@ -320,7 +347,10 @@ class LibraryRestoreCacheTest {
         }
         assertEquals(links, albums.allLinksIncludingTrash())
         assertEquals(listOf("Local"), tags.getMemeTags(active))
-        assertEquals("broken", File(context.filesDir, "damaged-media").listFiles()!!.single().readText())
+        assertEquals(
+            "broken",
+            File(context.filesDir, "damaged-media").listFiles()!!.single().readText(),
+        )
         assertEquals(0, repo.preview(uri).repairable)
         assertEquals(0, repo.restore(uri).repaired)
         assertEquals(after, dao.includingTrash())
@@ -337,8 +367,10 @@ class LibraryRestoreCacheTest {
         val media = File(context.filesDir, "memes")
         val damaged = File(media, "fixture").apply { writeText("invalid") }
         val sql = database.openHelper.writableDatabase
-        sql.execSQL("CREATE TRIGGER reject_repair BEFORE UPDATE OF storedFileName ON memes " +
-            "BEGIN SELECT RAISE(ABORT, 'blocked repair'); END")
+        sql.execSQL(
+            "CREATE TRIGGER reject_repair BEFORE UPDATE OF storedFileName ON memes " +
+                "BEGIN SELECT RAISE(ABORT, 'blocked repair'); END"
+        )
         try {
             val error = runCatching { repo.restore(uri) }.exceptionOrNull()
             assertTrue(error.toString(), error?.message?.contains("blocked repair") == true)
@@ -359,10 +391,13 @@ class LibraryRestoreCacheTest {
         val candidate = File(root, "stage").apply { mkdirs() }
         val recovery = LibraryMergeRecovery(context.filesDir)
         for (name in listOf("new", "reused")) File(candidate, name).writeText(name)
-        recovery.publish(candidate, listOf(
-            LibraryMergeRecovery.Move("new", "new".toByteArray().sha256Hex(), "fixture"),
-            LibraryMergeRecovery.Move("reused", "reused".toByteArray().sha256Hex()),
-        ))
+        recovery.publish(
+            candidate,
+            listOf(
+                LibraryMergeRecovery.Move("new", "new".toByteArray().sha256Hex(), "fixture"),
+                LibraryMergeRecovery.Move("reused", "reused".toByteArray().sha256Hex()),
+            ),
+        )
         val unrelated = File(media, "reused")
         assertTrue(unrelated.delete())
         unrelated.writeText("external")
@@ -427,9 +462,12 @@ class LibraryRestoreCacheTest {
         val candidate = File(root, "stage").apply { mkdirs() }
         File(candidate, "new").writeText("fixture")
         val recovery = LibraryMergeRecovery(context.filesDir)
-        recovery.publish(candidate, listOf(
-            LibraryMergeRecovery.Move("new", "fixture".toByteArray().sha256Hex(), "fixture"),
-        ))
+        recovery.publish(
+            candidate,
+            listOf(
+                LibraryMergeRecovery.Move("new", "fixture".toByteArray().sha256Hex(), "fixture")
+            ),
+        )
         assertEquals(1, database.memeDao().replaceMediaFile(id, "fixture", "new"))
         val sql = database.openHelper.writableDatabase
         repeat(2) { LibraryMergeRecovery(context.filesDir).recover(sql) }
@@ -447,28 +485,35 @@ class LibraryRestoreCacheTest {
         val source = File(root, "shared.png").apply { writeText("incoming") }
         val uri = Uri.fromFile(File(root, "swap.zip"))
         lateinit var pending: Deferred<ImportResult>
-        val storage = object : ContextWrapper(context) {
-            override fun getFilesDir(): File {
-                val dir = super.getFilesDir()
-                // Start the real import after moving the old directory, before activating the new one.
-                if (File(dir, ".memes-before-restore").exists() && !File(dir, "memes").exists()) {
-                    check(libraryFiles.isLocked)
-                    pending = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
-                        imports.importMeme(ImportSource(Uri.fromFile(source).toString()))
+        val storage =
+            object : ContextWrapper(context) {
+                override fun getFilesDir(): File {
+                    val dir = super.getFilesDir()
+                    // Start the real import after moving the old directory, before activating the
+                    // new one.
+                    if (
+                        File(dir, ".memes-before-restore").exists() && !File(dir, "memes").exists()
+                    ) {
+                        check(libraryFiles.isLocked)
+                        pending =
+                            async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                                imports.importMeme(ImportSource(Uri.fromFile(source).toString()))
+                            }
+                        check(!pending.isCompleted)
                     }
-                    check(!pending.isCompleted)
+                    return dir
                 }
-                return dir
             }
-        }
         val repo = backupRepository(storage)
         repo.create(uri)
         repo.restore(uri, merge = false, preview = repo.preview(uri))
         assertTrue(pending.await() is ImportResult.Imported)
         val rows = dao.getAll()
         assertEquals(2, rows.size)
-        assertEquals(setOf("fixture".toByteArray().sha256Hex(), source.readBytes().sha256Hex()),
-            rows.map { it.contentHash }.toSet())
+        assertEquals(
+            setOf("fixture".toByteArray().sha256Hex(), source.readBytes().sha256Hex()),
+            rows.map { it.contentHash }.toSet(),
+        )
         for (row in rows) {
             val file = File(context.filesDir, "memes/" + row.storedFileName)
             assertEquals(row.contentHash, file.readBytes().sha256Hex())
@@ -487,8 +532,10 @@ class LibraryRestoreCacheTest {
         dao.updateDescription(id, "local edit")
         val before = dao.includingTrash()
         val sql = database.openHelper.writableDatabase
-        sql.execSQL("CREATE TRIGGER reject_restore BEFORE INSERT ON memes " +
-            "BEGIN SELECT RAISE(ABORT, 'blocked restore insert'); END")
+        sql.execSQL(
+            "CREATE TRIGGER reject_restore BEFORE INSERT ON memes " +
+                "BEGIN SELECT RAISE(ABORT, 'blocked restore insert'); END"
+        )
         try {
             val error = runCatching { repo.restore(uri, merge = false) }.exceptionOrNull()
             assertTrue(error.toString(), error?.message?.contains("blocked restore insert") == true)
@@ -513,7 +560,10 @@ class LibraryRestoreCacheTest {
         repo.create(uri)
         val preview = repo.preview(uri)
         database.memeDao().updateDescription(id, "edited")
-        val error = runCatching { repo.restore(uri, merge = false, preview = preview) }.exceptionOrNull()
+        val error = runCatching {
+            repo.restore(uri, merge = false, preview = preview)
+        }
+            .exceptionOrNull()
         assertTrue(error is IllegalStateException)
         assertEquals("edited", database.memeDao().getById(id)?.description)
         assertEquals("fixture", File(context.filesDir, "memes/fixture").readText())
@@ -534,7 +584,8 @@ class LibraryRestoreCacheTest {
             lateinit var requested: Deferred<Boolean>
             repo.saveArchive(directory, onlyChanged = true) {
                 database.memeDao().updateDescription(id, "Кот")
-                requested = async(start = CoroutineStart.UNDISPATCHED) { repo.needsBackup(directory) }
+                requested =
+                    async(start = CoroutineStart.UNDISPATCHED) { repo.needsBackup(directory) }
             }
             assertTrue(repo.needsBackup(directory))
             assertTrue("The change observer missed the reverted edit", requested.await())
@@ -544,7 +595,9 @@ class LibraryRestoreCacheTest {
             val preview = repo.preview(current)
             assertTrue(preview.currentRevision.startsWith(preview.archiveRevision))
         } finally {
-            state.getString("uri", null)?.let { context.contentResolver.delete(Uri.parse(it), null, null) }
+            state.getString("uri", null)?.let {
+                context.contentResolver.delete(Uri.parse(it), null, null)
+            }
         }
         Unit
     }

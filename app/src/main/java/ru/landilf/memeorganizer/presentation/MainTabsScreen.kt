@@ -106,7 +106,8 @@ internal fun MainTabsScreen(
     val library by
         produceState<OrderedLibrary?>(null, loadedMemes, sort, direction) {
             if (loadedMemes == null) return@produceState
-            value = withContext(Dispatchers.Default) { OrderedLibrary(loadedMemes, sort, direction) }
+            value =
+                withContext(Dispatchers.Default) { OrderedLibrary(loadedMemes, sort, direction) }
         }
     val sortedMemes = library?.all.orEmpty()
     val favorites = library?.favorites.orEmpty()
@@ -458,11 +459,13 @@ internal fun MainTabsScreen(
                     ) {
                         Text(
                             text =
-                                if (waitingForModel) stringResource(R.string.indexing_waiting_for_model)
-                                else stringResource(
-                                    R.string.indexing_paused_hint,
-                                    stringResource(R.string.indexing_resume),
-                                ),
+                                if (waitingForModel)
+                                    stringResource(R.string.indexing_waiting_for_model)
+                                else
+                                    stringResource(
+                                        R.string.indexing_paused_hint,
+                                        stringResource(R.string.indexing_resume),
+                                    ),
                             style = MaterialTheme.typography.bodyMedium,
                             color =
                                 if (waitingForModel) MaterialTheme.colorScheme.error
@@ -472,7 +475,9 @@ internal fun MainTabsScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Button(
-                            onClick = if (waitingForModel) onOpenModelSettings else onIndexingHistoryClick,
+                            onClick =
+                                if (waitingForModel) onOpenModelSettings
+                                else onIndexingHistoryClick,
                             modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
                         ) {
                             Text(
@@ -497,7 +502,8 @@ internal fun MainTabsScreen(
                         MainTab.Albums -> emptyList()
                     }
                 val pageLoading =
-                    memesLoading || (if (tabs[page] == MainTab.Albums) albumsLoading else library == null)
+                    memesLoading ||
+                        (if (tabs[page] == MainTab.Albums) albumsLoading else library == null)
                 if (pageLoading) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
@@ -599,8 +605,11 @@ internal fun MainTabsScreen(
 internal fun rememberMemeSelection(resetVersion: Int = 0) =
     rememberSaveable(
         resetVersion,
-        stateSaver = androidx.compose.runtime.saveable.Saver<Set<Long>, LongArray>(
-            save = { it.toLongArray() },
-            restore = { it.toSet() },
-        ),
-    ) { mutableStateOf(emptySet<Long>()) }
+        stateSaver =
+            androidx.compose.runtime.saveable.Saver<Set<Long>, LongArray>(
+                save = { it.toLongArray() },
+                restore = { it.toSet() },
+            ),
+    ) {
+        mutableStateOf(emptySet<Long>())
+    }

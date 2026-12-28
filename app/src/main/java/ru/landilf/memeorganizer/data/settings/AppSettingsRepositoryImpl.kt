@@ -13,11 +13,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_LOCATION
-import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_PATH
-import ru.landilf.memeorganizer.domain.model.settings.BackupMode
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
+import ru.landilf.memeorganizer.domain.model.settings.BackupMode
+import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_LOCATION
+import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_PATH
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
@@ -62,13 +62,15 @@ constructor(@param:ApplicationContext private val context: Context) : AppSetting
                 indexingParallelism = (values[INDEXING_PARALLELISM] ?: 3).coerceIn(1, 7),
                 videoOcrFpsQuarters = (values[VIDEO_OCR_FPS_QUARTERS] ?: 4).coerceIn(1, 10),
                 backupCopies = values[BACKUP_COPIES] ?: 1,
-                backupMode = when {
-                    values[AUTOMATIC_BACKUP_ENABLED] != true -> BackupMode.Manual
-                    values[AFTER_CHANGES] == true -> BackupMode.Changes
-                    else -> BackupMode.Scheduled
-                },
-                offerBackupSetup = values[AUTOMATIC_BACKUP_ENABLED] == null &&
-                    values[AUTOMATIC_BACKUP_DIRECTORY_URI] == null,
+                backupMode =
+                    when {
+                        values[AUTOMATIC_BACKUP_ENABLED] != true -> BackupMode.Manual
+                        values[AFTER_CHANGES] == true -> BackupMode.Changes
+                        else -> BackupMode.Scheduled
+                    },
+                offerBackupSetup =
+                    values[AUTOMATIC_BACKUP_ENABLED] == null &&
+                        values[AUTOMATIC_BACKUP_DIRECTORY_URI] == null,
                 automaticBackupPeriod =
                     values[AUTOMATIC_BACKUP_PERIOD_DAYS]?.let { days ->
                         AutomaticBackupPeriod.entries.firstOrNull { it.days == days.toLong() }

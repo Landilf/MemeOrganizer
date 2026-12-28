@@ -11,8 +11,9 @@ internal fun ContentResolver.writeVerifiedBackup(uri: Uri, write: (OutputStream)
     val digest = MessageDigest.getInstance("SHA-256")
     val output = openOutputStream(uri) ?: throw IOException("Cannot write backup")
     DigestOutputStream(output, digest).buffered().use(write)
-    val actual = openInputStream(uri)?.buffered()?.use { it.digestBytes() }
-        ?: throw IOException("Cannot read backup")
+    val actual =
+        openInputStream(uri)?.buffered()?.use { it.digestBytes() }
+            ?: throw IOException("Cannot read backup")
     if (!actual.contentEquals(digest.digest())) throw IOException("Backup verification failed")
     return actual.hex()
 }
@@ -20,7 +21,10 @@ internal fun ContentResolver.writeVerifiedBackup(uri: Uri, write: (OutputStream)
 internal fun ContentResolver.matchesBackup(uri: Uri, expected: String?): Boolean =
     expected != null && openInputStream(uri)?.buffered()?.use { it.digestBytes().hex() } == expected
 
-/** Persist the new head before retiring any file. Unknown and externally changed files are left alone. */
+/**
+ * Persist the new head before retiring any file. Unknown and externally changed files are left
+ * alone.
+ */
 internal fun rememberArchive(
     state: android.content.SharedPreferences,
     key: String,
@@ -32,13 +36,14 @@ internal fun rememberArchive(
     revision: String?,
     remove: (Uri, String, String) -> Unit,
 ) {
-    val old = (0..2).mapNotNull { i ->
-        val suffix = if (i == 0) key else "$key#$i"
-        val path = state.getString("uri$suffix", null) ?: return@mapNotNull null
-        val title = state.getString("name$suffix", null) ?: return@mapNotNull null
-        val hash = state.getString("hash$suffix", null) ?: return@mapNotNull null
-        Triple(Uri.parse(path), title, hash)
-    }
+    val old =
+        (0..2).mapNotNull { i ->
+            val suffix = if (i == 0) key else "$key#$i"
+            val path = state.getString("uri$suffix", null) ?: return@mapNotNull null
+            val title = state.getString("name$suffix", null) ?: return@mapNotNull null
+            val hash = state.getString("hash$suffix", null) ?: return@mapNotNull null
+            Triple(Uri.parse(path), title, hash)
+        }
     val retain = retention(keep, state.getInt("count$key", 0), count)
     val entries = listOf(Triple(uri, name, digest)) + old
     // Never let a crash associate the previous revision with the newly published ZIP.
@@ -46,7 +51,8 @@ internal fun rememberArchive(
     for (i in 0..2) {
         val suffix = if (i == 0) key else "$key#$i"
         val item = entries.getOrNull(i)?.takeIf { i < retain }
-        editor.putString("uri$suffix", item?.first?.toString())
+        editor
+            .putString("uri$suffix", item?.first?.toString())
             .putString("name$suffix", item?.second)
             .putString("hash$suffix", item?.third)
     }

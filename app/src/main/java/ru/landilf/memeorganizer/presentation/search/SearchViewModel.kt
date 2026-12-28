@@ -74,7 +74,9 @@ internal constructor(
     suspend fun keepEncoderReady() = prepareSearch.keepEncoderReady()
 
     fun removeResults(ids: Set<Long>) {
-        _state.update { state -> state.copy(results = state.results.filterNot { it.meme.id in ids }) }
+        _state.update { state ->
+            state.copy(results = state.results.filterNot { it.meme.id in ids })
+        }
     }
 
     fun updateQuery(query: String, searchAsYouType: Boolean = false) {
@@ -128,30 +130,28 @@ internal constructor(
                 showProcessingHint = false,
             )
         }
-        queryJob =
-            viewModelScope.launch {
-                delay(200)
-                try {
-                    val results = searchMemes(query)
-                    ensureActive()
-                    _state.update { state ->
-                        if (state.query == query) state.copy(results = results, preparing = false)
-                        else state
-                    }
-                    if (results.isEmpty() && _state.value.query == query) {
-                        observeProcessingHint(query)
-                    }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    ensureActive()
-                    reportError(error) { "search.query.failed" }
-                    _state.update { state ->
-                        if (state.query == query) state.copy(preparing = false, error = true)
-                        else state
-                    }
+        queryJob = viewModelScope.launch {
+            delay(200)
+            try {
+                val results = searchMemes(query)
+                ensureActive()
+                _state.update { state ->
+                    if (state.query == query) state.copy(results = results, preparing = false)
+                    else state
+                }
+                if (results.isEmpty() && _state.value.query == query) {
+                    observeProcessingHint(query)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                ensureActive()
+                reportError(error) { "search.query.failed" }
+                _state.update { state ->
+                    if (state.query == query) state.copy(preparing = false, error = true) else state
                 }
             }
+        }
     }
 
     private suspend fun observeProcessingHint(query: String) {

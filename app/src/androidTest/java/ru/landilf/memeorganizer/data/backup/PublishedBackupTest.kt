@@ -32,14 +32,23 @@ class PublishedBackupTest {
             val old = requireNotNull(state.getString("uri", null)).toUri()
             val bytes = requireNotNull(resolver.openInputStream(old)).use { it.readBytes() }
             assertThrows(IOException::class.java) {
-                store.publish { it.write(1); throw IOException("Interrupted") }
+                store.publish {
+                    it.write(1)
+                    throw IOException("Interrupted")
+                }
             }
             assertTrue(store.exists())
-            assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(old)).use { it.readBytes() })
+            assertArrayEquals(
+                bytes,
+                requireNotNull(resolver.openInputStream(old)).use { it.readBytes() },
+            )
             publish()
             assertNotEquals(old.toString(), state.getString("uri", null))
             assertTrue(store.exists())
-            assertEquals(0, resolver.query(old, arrayOf("_id"), null, null, null)?.use { it.count } ?: 0)
+            assertEquals(
+                0,
+                resolver.query(old, arrayOf("_id"), null, null, null)?.use { it.count } ?: 0,
+            )
         } finally {
             state.getString("uri", null)?.let { resolver.delete(it.toUri(), null, null) }
             context.deleteSharedPreferences(name)

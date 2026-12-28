@@ -62,9 +62,11 @@ class ImmediateBackupStatusTest {
     @Test
     fun neverReportsAnotherRequestsSuccess() = runTest {
         val replacement = job(WorkInfo.State.SUCCEEDED, counts(1, 1), UUID.randomUUID())
-        val result =
-            flowOf(job(WorkInfo.State.RUNNING), replacement).backupStatuses().toList()
-        assertEquals(listOf(ImmediateBackupStatus.Running, ImmediateBackupStatus.Unconfirmed), result)
+        val result = flowOf(job(WorkInfo.State.RUNNING), replacement).backupStatuses().toList()
+        assertEquals(
+            listOf(ImmediateBackupStatus.Running, ImmediateBackupStatus.Unconfirmed),
+            result,
+        )
     }
 
     @Test

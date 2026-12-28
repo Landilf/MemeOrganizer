@@ -52,8 +52,7 @@ fun DeveloperModelReleaseDialog(
             Column {
                 when {
                     state.loading -> LoadingContent(state.checkingCompatibility)
-                    state.notice == ModelUpdateNotice.HttpError &&
-                        state.httpStatus != null ->
+                    state.notice == ModelUpdateNotice.HttpError && state.httpStatus != null ->
                         Text(stringResource(R.string.model_download_http_error, state.httpStatus))
                     state.notice == ModelUpdateNotice.HttpError ||
                         state.notice == ModelUpdateNotice.Error ->
@@ -98,7 +97,7 @@ fun DeveloperModelReleaseDialog(
                                             stringResource(
                                                 R.string.developer_model_release_size,
                                                 release.archiveSizeBytes / MEBIBYTE.toFloat(),
-                                            ),
+                                            )
                                         )
                                     }
                                 }

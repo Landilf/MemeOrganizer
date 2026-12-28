@@ -23,7 +23,8 @@ internal data class StorageState(
 )
 
 @HiltViewModel
-internal class StorageViewModel @Inject constructor(private val storage: StorageManager) : ViewModel() {
+internal class StorageViewModel @Inject constructor(private val storage: StorageManager) :
+    ViewModel() {
     private val current = MutableStateFlow(StorageState())
     val state = current.asStateFlow()
 
@@ -35,23 +36,26 @@ internal class StorageViewModel @Inject constructor(private val storage: Storage
         if (current.value.busy) return
         current.value = current.value.copy(busy = true, notice = null)
         viewModelScope.launch {
-            val notice = try {
-                if (clear != null) storage.clear(clear)
-                when (clear) {
-                    null -> null
-                    StorageGroup.Index -> R.string.storage_reindex
-                    else -> R.string.storage_done
+            val notice =
+                try {
+                    if (clear != null) storage.clear(clear)
+                    when (clear) {
+                        null -> null
+                        StorageGroup.Index -> R.string.storage_reindex
+                        else -> R.string.storage_done
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: IndexingInProgress) {
+                    R.string.storage_index_busy
+                } catch (_: GitHubModelUpdater.DownloadInProgress) {
+                    R.string.storage_download_busy
+                } catch (e: Exception) {
+                    AppLogger.app {
+                        "storage.clear.failed group=$clear type=${e.javaClass.simpleName}"
+                    }
+                    R.string.storage_clear_error
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: IndexingInProgress) {
-                R.string.storage_index_busy
-            } catch (_: GitHubModelUpdater.DownloadInProgress) {
-                R.string.storage_download_busy
-            } catch (e: Exception) {
-                AppLogger.app { "storage.clear.failed group=$clear type=${e.javaClass.simpleName}" }
-                R.string.storage_clear_error
-            }
             try {
                 current.value = StorageState(report = storage.report(), notice = notice)
             } catch (e: CancellationException) {

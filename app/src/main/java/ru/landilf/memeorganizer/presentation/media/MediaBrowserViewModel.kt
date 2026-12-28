@@ -22,13 +22,16 @@ internal enum class BrowserMode(val route: String, val title: Int) {
 }
 
 @HiltViewModel
-internal class MediaBrowserViewModel @Inject constructor(
+internal class MediaBrowserViewModel
+@Inject
+constructor(
     private val media: DeviceMediaRepository,
     private val trash: TrashRepository,
     private val exporter: MemeExportRepository,
 ) : ViewModel() {
     var items by mutableStateOf(emptyList<MediaItem>())
         private set
+
     val selected = mutableStateMapOf<String, MediaItem>()
     var originals by mutableStateOf<List<Original>?>(null)
     var exportId: Long? = null
@@ -62,17 +65,21 @@ internal class MediaBrowserViewModel @Inject constructor(
                         selected.keys.retainAll(rows.map { it.uri }.toSet())
                         loading = false
                     }
-                } else withContext(Dispatchers.IO) {
-                    media.browse(group, covers, mode == BrowserMode.Originals) { page, last, missed ->
-                        withContext(Dispatchers.Main) {
-                            items = items + page
-                            more = !last
-                            skipped = missed
-                            loading = false
+                } else
+                    withContext(Dispatchers.IO) {
+                        media.browse(group, covers, mode == BrowserMode.Originals) {
+                            page,
+                            last,
+                            missed ->
+                            withContext(Dispatchers.Main) {
+                                items = items + page
+                                more = !last
+                                skipped = missed
+                                loading = false
+                            }
+                            if (!last) pages.receive()
                         }
-                        if (!last) pages.receive()
                     }
-                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -83,7 +90,9 @@ internal class MediaBrowserViewModel @Inject constructor(
         }
     }
 
-    fun nextPage() { next.trySend(Unit) }
+    fun nextPage() {
+        next.trySend(Unit)
+    }
 
     fun toggle(item: MediaItem) {
         if (busy || item !in items) return

@@ -4,7 +4,16 @@ import java.io.File
 import java.nio.file.Files
 
 internal enum class StorageGroup {
-    Media, Models, Database, Thumbnails, Playback, Downloads, Temporary, Index, Logs, Other
+    Media,
+    Models,
+    Database,
+    Thumbnails,
+    Playback,
+    Downloads,
+    Temporary,
+    Index,
+    Logs,
+    Other,
 }
 
 internal data class StorageReport(
@@ -32,30 +41,37 @@ internal class StorageFiles(
             file.toPath().startsWith(File(files, "models").toPath()) -> StorageGroup.Models
             parent == databases -> StorageGroup.Database
             parent == File(files, "thumbnails") && name.endsWith(".webp") -> StorageGroup.Thumbnails
-            parent == File(cache, "playback-video") && name.endsWith(".mp4") -> StorageGroup.Playback
+            parent == File(cache, "playback-video") && name.endsWith(".mp4") ->
+                StorageGroup.Playback
             parent == File(files, "model-download") && part.matches(name) -> StorageGroup.Downloads
             old && parent == cache && archive.matches(name) -> StorageGroup.Temporary
-            old && parent == File(cache, "playback-video") &&
-                name.startsWith("video-") && name.endsWith(".tmp") -> StorageGroup.Temporary
-            file == File(files, "debug/events.jsonl") || file == File(files, "debug/events.onl") ||
+            old &&
+                parent == File(cache, "playback-video") &&
+                name.startsWith("video-") &&
+                name.endsWith(".tmp") -> StorageGroup.Temporary
+            file == File(files, "debug/events.jsonl") ||
+                file == File(files, "debug/events.onl") ||
                 file == File(files, "logging/health.json") -> StorageGroup.Logs
             else -> StorageGroup.Other
         }
     }
 
-    private fun entries(root: File) = root.walkTopDown()
-        .onEnter { !Files.isSymbolicLink(it.toPath()) }
-        .onFail { _, error -> throw error }
-        .filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }
+    private fun entries(root: File) =
+        root
+            .walkTopDown()
+            .onEnter { !Files.isSymbolicLink(it.toPath()) }
+            .onFail { _, error -> throw error }
+            .filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }
 
     fun candidates(target: StorageGroup): List<File> {
-        val roots = when (target) {
-            StorageGroup.Thumbnails -> listOf(File(files, "thumbnails"))
-            StorageGroup.Downloads -> listOf(File(files, "model-download"))
-            StorageGroup.Playback -> listOf(File(cache, "playback-video"))
-            StorageGroup.Temporary -> listOf(cache)
-            else -> return emptyList()
-        }
+        val roots =
+            when (target) {
+                StorageGroup.Thumbnails -> listOf(File(files, "thumbnails"))
+                StorageGroup.Downloads -> listOf(File(files, "model-download"))
+                StorageGroup.Playback -> listOf(File(cache, "playback-video"))
+                StorageGroup.Temporary -> listOf(cache)
+                else -> return emptyList()
+            }
         return roots.flatMap { entries(it).filter { file -> group(file) == target }.toList() }
     }
 

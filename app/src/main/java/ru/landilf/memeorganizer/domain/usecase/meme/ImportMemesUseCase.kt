@@ -50,7 +50,8 @@ constructor(
                     )
                 )
             }
-        }.onStart { batches.update { it + 1 } }
+        }
+            .onStart { batches.update { it + 1 } }
             .onCompletion { batches.update { it - 1 } }
     }
 }

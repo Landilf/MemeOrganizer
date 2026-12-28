@@ -20,8 +20,7 @@ private const val SCHEDULED_WORK =
 
 @Dao
 interface MediaIndexingDao {
-    @Query("SELECT $SCHEDULED_WORK")
-    suspend fun hasScheduledWork(): Boolean
+    @Query("SELECT $SCHEDULED_WORK") suspend fun hasScheduledWork(): Boolean
 
     @Query(
         """
@@ -47,17 +46,24 @@ interface MediaIndexingDao {
     )
     fun observeEstimateQueue(): Flow<List<EstimateQueueRow>>
 
-    @Query("SELECT * FROM media_indexing WHERE memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL)") fun observeAll(): Flow<List<MediaIndexingEntity>>
+    @Query(
+        "SELECT * FROM media_indexing WHERE memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL)"
+    )
+    fun observeAll(): Flow<List<MediaIndexingEntity>>
 
     @Query("SELECT * FROM media_indexing WHERE memeId = :memeId")
     suspend fun getByMemeId(memeId: Long): MediaIndexingEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(entity: MediaIndexingEntity)
 
-    @Query("SELECT memeId FROM media_indexing WHERE status = :status AND memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL) ORDER BY updatedAtMillis ASC")
+    @Query(
+        "SELECT memeId FROM media_indexing WHERE status = :status AND memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL) ORDER BY updatedAtMillis ASC"
+    )
     suspend fun getMemeIdsByStatus(status: String): List<Long>
 
-    @Query("SELECT * FROM media_indexing WHERE status = :status AND memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL) ORDER BY updatedAtMillis ASC")
+    @Query(
+        "SELECT * FROM media_indexing WHERE status = :status AND memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL) ORDER BY updatedAtMillis ASC"
+    )
     suspend fun getByStatus(status: String): List<MediaIndexingEntity>
 
     @Query(

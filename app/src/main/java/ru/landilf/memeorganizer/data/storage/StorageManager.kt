@@ -23,7 +23,9 @@ internal suspend fun AppDatabase.clearSearchData() = withTransaction {
     mediaIndexingDao().clearStatuses()
 }
 
-internal class StorageManager @Inject constructor(
+internal class StorageManager
+@Inject
+constructor(
     @param:ApplicationContext private val context: Context,
     private val database: AppDatabase,
     private val thumbnails: ThumbnailCache,
@@ -31,31 +33,38 @@ internal class StorageManager @Inject constructor(
     private val logs: DebugLogExporter,
     private val queries: QueryEmbeddingCache,
 ) {
-    private fun storage() = StorageFiles(
-        context.filesDir,
-        context.cacheDir,
-        requireNotNull(context.getDatabasePath("meme_organizer.db").parentFile),
-        System.currentTimeMillis() - (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()),
-    )
+    private fun storage() =
+        StorageFiles(
+            context.filesDir,
+            context.cacheDir,
+            requireNotNull(context.getDatabasePath("meme_organizer.db").parentFile),
+            System.currentTimeMillis() -
+                (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()),
+        )
 
-    suspend fun report(): StorageReport = withContext(Dispatchers.IO) {
-        val index = database.textEmbeddingDao().payloadBytes() +
-            database.extractedTextChunkDao().payloadBytes()
-        storage().report(index, database.lightLogDao().payloadBytes())
-    }
-
-    suspend fun clear(group: StorageGroup) = withContext(Dispatchers.IO) {
-        when (group) {
-            StorageGroup.Logs -> logs.clearLogs()
-            StorageGroup.Index -> {
-                database.clearSearchData()
-                queries.clear()
-            }
-            StorageGroup.Downloads -> updater.clearPartialDownloads(storage().candidates(group))
-            StorageGroup.Thumbnails -> storage().candidates(group).forEach { thumbnails.clearFile(it) }
-            StorageGroup.Playback, StorageGroup.Temporary ->
-                storage().candidates(group).forEach { check(it.delete() || !it.exists()) }
-            else -> error("Protected storage group")
+    suspend fun report(): StorageReport =
+        withContext(Dispatchers.IO) {
+            val index =
+                database.textEmbeddingDao().payloadBytes() +
+                    database.extractedTextChunkDao().payloadBytes()
+            storage().report(index, database.lightLogDao().payloadBytes())
         }
-    }
+
+    suspend fun clear(group: StorageGroup) =
+        withContext(Dispatchers.IO) {
+            when (group) {
+                StorageGroup.Logs -> logs.clearLogs()
+                StorageGroup.Index -> {
+                    database.clearSearchData()
+                    queries.clear()
+                }
+                StorageGroup.Downloads -> updater.clearPartialDownloads(storage().candidates(group))
+                StorageGroup.Thumbnails ->
+                    storage().candidates(group).forEach { thumbnails.clearFile(it) }
+                StorageGroup.Playback,
+                StorageGroup.Temporary ->
+                    storage().candidates(group).forEach { check(it.delete() || !it.exists()) }
+                else -> error("Protected storage group")
+            }
+        }
 }

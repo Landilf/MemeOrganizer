@@ -104,7 +104,10 @@ class MemeRepositoryImplTest {
             val media = DeviceMedia(context, dao)
             assertEquals(uri, media.verified(original))
             // A matching URI from an unrelated FileProvider is still not a deletion target.
-            val result = OriginalRemoval(context, media).remove(listOf(original)) { error("Unexpected request") }
+            val result =
+                OriginalRemoval(context, media).remove(listOf(original)) {
+                    error("Unexpected request")
+                }
             assertTrue(result.isEmpty())
             assertTrue(external.exists())
             external.writeBytes(byteArrayOf(4, 3, 2, 1))

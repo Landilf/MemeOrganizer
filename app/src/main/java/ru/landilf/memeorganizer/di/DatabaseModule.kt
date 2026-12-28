@@ -113,9 +113,10 @@ internal fun recoverDeletions(directory: File, db: SupportSQLiteDatabase) {
     val pending = directory.listFiles { _, name -> name.startsWith(".delete-id-") } ?: return
     for (file in pending) {
         val id = file.name.removePrefix(".delete-id-").toLongOrNull() ?: continue
-        val name = db.query("SELECT storedFileName FROM memes WHERE id = ?", arrayOf(id)).use {
-            if (it.moveToFirst()) it.getString(0) else null
-        }
+        val name =
+            db.query("SELECT storedFileName FROM memes WHERE id = ?", arrayOf(id)).use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
         if (name == null) {
             if (!file.delete()) android.util.Log.w("MediaRecovery", "Pending cleanup deferred")
         } else {

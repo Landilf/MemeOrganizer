@@ -56,25 +56,23 @@ private constructor(
                 val currentFrameText = mutableMapOf<String, Pair<String, Float>>()
                 val detected = detect(source)
                 val boxes = lineClustering?.let { clusterTextLines(detected, it) } ?: detected
-                val blocks =
-                    boxes.mapNotNull { box ->
-                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                        val crop = expandNarrowOcrBox(box, image.width, image.height)
-                        val key = cropDigest(source, crop)
-                        val cached = previousFrameText[key]
-                        if (cached != null) profile?.let { it.recognizerCacheHits++ }
-                        val recognition =
-                            cached ?: recognizeBox(source, crop) ?: return@mapNotNull null
-                        currentFrameText[key] = recognition
-                        OcrTextBlock(
-                            text = recognition.first,
-                            left = box.left / image.width,
-                            top = box.top / image.height,
-                            right = box.right / image.width,
-                            bottom = box.bottom / image.height,
-                            confidence = recognition.second,
-                        )
-                    }
+                val blocks = boxes.mapNotNull { box ->
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    val crop = expandNarrowOcrBox(box, image.width, image.height)
+                    val key = cropDigest(source, crop)
+                    val cached = previousFrameText[key]
+                    if (cached != null) profile?.let { it.recognizerCacheHits++ }
+                    val recognition = cached ?: recognizeBox(source, crop) ?: return@mapNotNull null
+                    currentFrameText[key] = recognition
+                    OcrTextBlock(
+                        text = recognition.first,
+                        left = box.left / image.width,
+                        top = box.top / image.height,
+                        right = box.right / image.width,
+                        bottom = box.bottom / image.height,
+                        confidence = recognition.second,
+                    )
+                }
                 previousFrameText = currentFrameText
                 blocks
             } finally {
@@ -145,13 +143,12 @@ private constructor(
                             require(
                                 channels.size == 5 && channels.all { it.size == channels[0].size }
                             )
-                            val stats =
-                                profile?.let {
-                                    it.detectorStats
-                                        ?: OcrDetectorStats().also { value ->
-                                            it.detectorStats = value
-                                        }
-                                }
+                            val stats = profile?.let {
+                                it.detectorStats
+                                    ?: OcrDetectorStats().also { value ->
+                                        it.detectorStats = value
+                                    }
+                            }
                             channels[0].indices.mapNotNull { index ->
                                 val score = channels[4][index]
                                 stats?.recordScore(score, confidenceThreshold)
@@ -233,24 +230,21 @@ private constructor(
                         var previous = -1
                         var confidenceSum = 0f
                         var confidenceCount = 0
-                        val text =
-                            buildString {
-                                    logits.forEach { row ->
-                                        val current =
-                                            row.indices.maxByOrNull(row::get) ?: return@forEach
-                                        if (current != 0 && current != previous)
-                                            dictionary.getOrNull(current - 1)?.let {
-                                                append(it)
-                                                confidenceSum +=
-                                                    row[current]
-                                                        .takeIf { it.isFinite() }
-                                                        ?.coerceIn(0f, 1f) ?: 0f
-                                                confidenceCount++
-                                            }
-                                        previous = current
+                        val text = buildString {
+                            logits.forEach { row ->
+                                val current = row.indices.maxByOrNull(row::get) ?: return@forEach
+                                if (current != 0 && current != previous)
+                                    dictionary.getOrNull(current - 1)?.let {
+                                        append(it)
+                                        confidenceSum +=
+                                            row[current].takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+                                                ?: 0f
+                                        confidenceCount++
                                     }
-                                }
-                                .trim()
+                                previous = current
+                            }
+                        }
+                            .trim()
                         if (text.isBlank() || confidenceCount == 0) null
                         else text to (confidenceSum / confidenceCount)
                     }
@@ -364,17 +358,16 @@ internal fun clusterTextLines(boxes: List<YoloTextBox>, config: LineClustering):
         .sortedBy { (it.top + it.bottom) / 2f }
         .forEach { box ->
             val center = (box.top + box.bottom) / 2f
-            val line =
-                lines.firstOrNull { group ->
-                    val top = group.minOf { it.top }
-                    val bottom = group.maxOf { it.bottom }
-                    val height =
-                        minOf(
-                            (box.bottom - box.top).coerceAtLeast(1f),
-                            (bottom - top).coerceAtLeast(1f),
-                        )
-                    kotlin.math.abs(center - (top + bottom) / 2f) < height * config.yThresholdRatio
-                }
+            val line = lines.firstOrNull { group ->
+                val top = group.minOf { it.top }
+                val bottom = group.maxOf { it.bottom }
+                val height =
+                    minOf(
+                        (box.bottom - box.top).coerceAtLeast(1f),
+                        (bottom - top).coerceAtLeast(1f),
+                    )
+                kotlin.math.abs(center - (top + bottom) / 2f) < height * config.yThresholdRatio
+            }
             if (line == null) lines.add(mutableListOf(box)) else line.add(box)
         }
     return buildList {
@@ -419,18 +412,18 @@ internal fun suppressOverlappingTextBoxes(
         .sortedByDescending { it.score }
         .take(300)
         .forEach { box ->
-            val overlaps =
-                selected.any { other ->
-                    val intersection =
-                        (minOf(box.right, other.right) - maxOf(box.left, other.left)).coerceAtLeast(
+            val overlaps = selected.any { other ->
+                val intersection =
+                    (minOf(box.right, other.right) - maxOf(box.left, other.left)).coerceAtLeast(
+                        0f
+                    ) *
+                        (minOf(box.bottom, other.bottom) - maxOf(box.top, other.top)).coerceAtLeast(
                             0f
-                        ) *
-                            (minOf(box.bottom, other.bottom) - maxOf(box.top, other.top))
-                                .coerceAtLeast(0f)
-                    val area = (box.right - box.left) * (box.bottom - box.top)
-                    val otherArea = (other.right - other.left) * (other.bottom - other.top)
-                    intersection / (area + otherArea - intersection) > threshold
-                }
+                        )
+                val area = (box.right - box.left) * (box.bottom - box.top)
+                val otherArea = (other.right - other.left) * (other.bottom - other.top)
+                intersection / (area + otherArea - intersection) > threshold
+            }
             if (!overlaps) selected += box
         }
     return selected

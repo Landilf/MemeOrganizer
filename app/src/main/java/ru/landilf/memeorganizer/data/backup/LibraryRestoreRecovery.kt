@@ -54,11 +54,13 @@ internal class LibraryRestoreRecovery(context: Context) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS library_restore_marker (id INTEGER PRIMARY KEY NOT NULL, token TEXT NOT NULL)"
         )
-        fun exists(file: AtomicFile) = file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()
+        fun exists(file: AtomicFile) =
+            file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()
         if (!exists(journal) && !exists(mirror)) return
         fun read(file: AtomicFile): Pair<String, Boolean> {
             val record = file.openRead().bufferedReader().use { JSONObject(it.readText()) }
-            return UUID.fromString(record.getString("id")).toString() to record.getBoolean("had_previous")
+            return UUID.fromString(record.getString("id")).toString() to
+                record.getBoolean("had_previous")
         }
         val primary = runCatching { read(journal) }
         val fallback = runCatching { read(mirror) }.getOrNull()

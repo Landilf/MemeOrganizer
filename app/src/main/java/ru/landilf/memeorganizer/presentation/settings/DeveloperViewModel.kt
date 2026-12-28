@@ -298,34 +298,33 @@ constructor(
         )
             return
         _modelReleaseState.value = DeveloperModelReleaseUiState(visible = true, loading = true)
-        modelSelectionJob =
-            viewModelScope.launch {
-                try {
-                    val installedTag = modelInstaller.activePackage()?.releaseTag
-                    val releases = modelUpdater.availableReleases()
-                    _modelReleaseState.value =
-                        DeveloperModelReleaseUiState(
-                            visible = true,
-                            releases = releases,
-                            installedTag = installedTag,
-                        )
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: ModelUpdateOfflineException) {
-                    _modelReleaseState.value =
-                        DeveloperModelReleaseUiState(
-                            visible = true,
-                            notice = ModelUpdateNotice.Offline,
-                        )
-                } catch (error: Exception) {
-                    AppLogger.mlError(error) { "developer.model_releases.load.failed" }
-                    _modelReleaseState.value =
-                        DeveloperModelReleaseUiState(
-                            visible = true,
-                            notice = error.modelCheckNotice(),
-                        )
-                }
+        modelSelectionJob = viewModelScope.launch {
+            try {
+                val installedTag = modelInstaller.activePackage()?.releaseTag
+                val releases = modelUpdater.availableReleases()
+                _modelReleaseState.value =
+                    DeveloperModelReleaseUiState(
+                        visible = true,
+                        releases = releases,
+                        installedTag = installedTag,
+                    )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: ModelUpdateOfflineException) {
+                _modelReleaseState.value =
+                    DeveloperModelReleaseUiState(
+                        visible = true,
+                        notice = ModelUpdateNotice.Offline,
+                    )
+            } catch (error: Exception) {
+                AppLogger.mlError(error) { "developer.model_releases.load.failed" }
+                _modelReleaseState.value =
+                    DeveloperModelReleaseUiState(
+                        visible = true,
+                        notice = error.modelCheckNotice(),
+                    )
             }
+        }
     }
 
     fun selectModelRelease(release: ModelRelease) {
@@ -338,54 +337,53 @@ constructor(
                 errorDetails = null,
             )
         }
-        modelSelectionJob =
-            viewModelScope.launch {
-                try {
-                    val checkedRelease = modelUpdater.checkReleaseCompatibility(release)
-                    _modelReleaseState.update {
-                        it.copy(
-                            loading = false,
-                            checkingCompatibility = false,
-                            selectedRelease = checkedRelease,
-                        )
-                    }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: ModelUpdateOfflineException) {
-                    _modelReleaseState.update {
-                        it.copy(
-                            loading = false,
-                            checkingCompatibility = false,
-                            notice = ModelUpdateNotice.Offline,
-                        )
-                    }
-                } catch (_: ru.landilf.memeorganizer.data.ml.IncompatibleModelException) {
-                    _modelReleaseState.update {
-                        it.copy(
-                            loading = false,
-                            checkingCompatibility = false,
-                            notice = ModelUpdateNotice.Incompatible,
-                        )
-                    }
-                } catch (_: ru.landilf.memeorganizer.data.ml.MissingModelCompatibilityException) {
-                    _modelReleaseState.update {
-                        it.copy(
-                            loading = false,
-                            checkingCompatibility = false,
-                            notice = ModelUpdateNotice.CompatibilityUnknown,
-                        )
-                    }
-                } catch (error: Exception) {
-                    AppLogger.mlError(error) { "developer.model_releases.compatibility.failed" }
-                    _modelReleaseState.update {
-                        it.copy(
-                            loading = false,
-                            checkingCompatibility = false,
-                            notice = error.modelCheckNotice(),
-                        )
-                    }
+        modelSelectionJob = viewModelScope.launch {
+            try {
+                val checkedRelease = modelUpdater.checkReleaseCompatibility(release)
+                _modelReleaseState.update {
+                    it.copy(
+                        loading = false,
+                        checkingCompatibility = false,
+                        selectedRelease = checkedRelease,
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: ModelUpdateOfflineException) {
+                _modelReleaseState.update {
+                    it.copy(
+                        loading = false,
+                        checkingCompatibility = false,
+                        notice = ModelUpdateNotice.Offline,
+                    )
+                }
+            } catch (_: ru.landilf.memeorganizer.data.ml.IncompatibleModelException) {
+                _modelReleaseState.update {
+                    it.copy(
+                        loading = false,
+                        checkingCompatibility = false,
+                        notice = ModelUpdateNotice.Incompatible,
+                    )
+                }
+            } catch (_: ru.landilf.memeorganizer.data.ml.MissingModelCompatibilityException) {
+                _modelReleaseState.update {
+                    it.copy(
+                        loading = false,
+                        checkingCompatibility = false,
+                        notice = ModelUpdateNotice.CompatibilityUnknown,
+                    )
+                }
+            } catch (error: Exception) {
+                AppLogger.mlError(error) { "developer.model_releases.compatibility.failed" }
+                _modelReleaseState.update {
+                    it.copy(
+                        loading = false,
+                        checkingCompatibility = false,
+                        notice = error.modelCheckNotice(),
+                    )
                 }
             }
+        }
     }
 
     fun dismissModelReleaseSelection() {
@@ -422,36 +420,35 @@ constructor(
                 notice = ModelUpdateNotice.None,
             )
         }
-        modelInstallJob =
-            viewModelScope.launch {
-                val result =
-                    try {
-                        modelUpdater.installModel(
-                            release,
-                            mediaIndexingRepository,
-                            InstallSource.Developer,
-                        ) { progress ->
-                            _modelReleaseState.update { it.copy(progress = progress) }
-                        }
-                    } catch (error: CancellationException) {
-                        _modelReleaseState.value = DeveloperModelReleaseUiState()
-                        throw error
+        modelInstallJob = viewModelScope.launch {
+            val result =
+                try {
+                    modelUpdater.installModel(
+                        release,
+                        mediaIndexingRepository,
+                        InstallSource.Developer,
+                    ) { progress ->
+                        _modelReleaseState.update { it.copy(progress = progress) }
                     }
-                _modelReleaseState.update {
-                    if (result.notice == ModelUpdateNotice.Installed) {
-                        DeveloperModelReleaseUiState(installedTag = release.tag, notice = result.notice)
-                    } else {
-                        it.copy(
-                            visible = true,
-                            progress = null,
-                            retryRelease = release.takeIf { result.notice.canRetry },
-                            notice = result.notice,
-                            httpStatus = result.httpStatus,
-                            errorDetails = result.errorDetails,
-                        )
-                    }
+                } catch (error: CancellationException) {
+                    _modelReleaseState.value = DeveloperModelReleaseUiState()
+                    throw error
+                }
+            _modelReleaseState.update {
+                if (result.notice == ModelUpdateNotice.Installed) {
+                    DeveloperModelReleaseUiState(installedTag = release.tag, notice = result.notice)
+                } else {
+                    it.copy(
+                        visible = true,
+                        progress = null,
+                        retryRelease = release.takeIf { result.notice.canRetry },
+                        notice = result.notice,
+                        httpStatus = result.httpStatus,
+                        errorDetails = result.errorDetails,
+                    )
                 }
             }
+        }
     }
 
     fun simulateIndexingFailure(memeId: Long) {

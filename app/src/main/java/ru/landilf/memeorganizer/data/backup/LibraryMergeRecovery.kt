@@ -23,10 +23,11 @@ internal class LibraryMergeRecovery(private val files: File) {
         for (move in moves) {
             val target = mediaFile(move.name)
             check(Files.notExists(target.toPath(), NOFOLLOW_LINKS))
-            val record = JSONObject()
-                .put("name", move.name)
-                .put("hash", move.hash)
-                .put("inode", Os.lstat(File(candidate, move.name).path).st_ino)
+            val record =
+                JSONObject()
+                    .put("name", move.name)
+                    .put("hash", move.hash)
+                    .put("inode", Os.lstat(File(candidate, move.name).path).st_ino)
             move.replaces?.let { name ->
                 val old = mediaFile(name)
                 if (!Files.notExists(old.toPath(), NOFOLLOW_LINKS)) {
@@ -53,7 +54,10 @@ internal class LibraryMergeRecovery(private val files: File) {
         try {
             recover(db)
         } catch (error: Exception) {
-            android.util.Log.w("MediaRecovery", "Merge cleanup deferred type=${error.javaClass.simpleName}")
+            android.util.Log.w(
+                "MediaRecovery",
+                "Merge cleanup deferred type=${error.javaClass.simpleName}",
+            )
         }
     }
 
@@ -70,8 +74,10 @@ internal class LibraryMergeRecovery(private val files: File) {
             val file = mediaFile(record.getString("name"))
             if (file.name !in referenced) {
                 // A name can be reused. Never remove a different file or changed bytes.
-                if (matches(file, record.getLong("inode")) &&
-                    file.inputStream().use { it.digestBytes().hex() } == record.getString("hash")
+                if (
+                    matches(file, record.getLong("inode")) &&
+                        file.inputStream().use { it.digestBytes().hex() } ==
+                            record.getString("hash")
                 ) {
                     check(file.delete())
                 }
@@ -94,6 +100,7 @@ internal class LibraryMergeRecovery(private val files: File) {
 
     private fun matches(file: File, inode: Long): Boolean {
         if (Files.notExists(file.toPath(), NOFOLLOW_LINKS)) return false
-        return Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) && Os.lstat(file.path).st_ino == inode
+        return Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) &&
+            Os.lstat(file.path).st_ino == inode
     }
 }

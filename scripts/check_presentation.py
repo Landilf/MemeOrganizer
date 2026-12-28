@@ -1,4 +1,5 @@
 """Check Kotlin references to storage internals and repository implementations."""
+
 from pathlib import Path
 import re
 import sys

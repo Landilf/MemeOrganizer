@@ -18,28 +18,31 @@ import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 private val StorageGroup.label: Int
-    get() = when (this) {
-        StorageGroup.Media -> R.string.storage_media
-        StorageGroup.Models -> R.string.storage_models
-        StorageGroup.Database -> R.string.storage_database
-        StorageGroup.Thumbnails -> R.string.storage_thumbnails
-        StorageGroup.Playback -> R.string.storage_playback
-        StorageGroup.Downloads -> R.string.storage_downloads
-        StorageGroup.Temporary -> R.string.storage_temp
-        StorageGroup.Index -> R.string.storage_index
-        StorageGroup.Logs -> R.string.storage_logs
-        StorageGroup.Other -> R.string.storage_other
-    }
+    get() =
+        when (this) {
+            StorageGroup.Media -> R.string.storage_media
+            StorageGroup.Models -> R.string.storage_models
+            StorageGroup.Database -> R.string.storage_database
+            StorageGroup.Thumbnails -> R.string.storage_thumbnails
+            StorageGroup.Playback -> R.string.storage_playback
+            StorageGroup.Downloads -> R.string.storage_downloads
+            StorageGroup.Temporary -> R.string.storage_temp
+            StorageGroup.Index -> R.string.storage_index
+            StorageGroup.Logs -> R.string.storage_logs
+            StorageGroup.Other -> R.string.storage_other
+        }
 
 private val StorageGroup.warning: Int?
-    get() = when (this) {
-        StorageGroup.Thumbnails, StorageGroup.Playback -> R.string.storage_warn_cache
-        StorageGroup.Downloads -> R.string.storage_warn_downloads
-        StorageGroup.Temporary -> R.string.storage_warn_temp
-        StorageGroup.Index -> R.string.storage_warn_index
-        StorageGroup.Logs -> R.string.storage_warn_logs
-        else -> null
-    }
+    get() =
+        when (this) {
+            StorageGroup.Thumbnails,
+            StorageGroup.Playback -> R.string.storage_warn_cache
+            StorageGroup.Downloads -> R.string.storage_warn_downloads
+            StorageGroup.Temporary -> R.string.storage_warn_temp
+            StorageGroup.Index -> R.string.storage_warn_index
+            StorageGroup.Logs -> R.string.storage_warn_logs
+            else -> null
+        }
 
 @Composable
 internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = hiltViewModel()) {
@@ -60,7 +63,9 @@ internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = 
             onDismissRequest = viewModel::dismiss,
             text = { Text(stringResource(message)) },
             confirmButton = {
-                TextButton(onClick = viewModel::dismiss) { Text(stringResource(R.string.ok_button)) }
+                TextButton(onClick = viewModel::dismiss) {
+                    Text(stringResource(R.string.ok_button))
+                }
             },
         )
     }
@@ -68,7 +73,10 @@ internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = 
     fun size(bytes: Long) = Formatter.formatFileSize(context, bytes)
     Text(size(report.total), style = MaterialTheme.typography.headlineMedium)
     SettingsDescription(stringResource(R.string.storage_free, size(report.available)))
-    SettingsCaption(stringResource(R.string.storage_scope), Modifier.padding(top = AppSpacing.element))
+    SettingsCaption(
+        stringResource(R.string.storage_scope),
+        Modifier.padding(top = AppSpacing.element),
+    )
     for (group in StorageGroup.entries) {
         val bytes = report.bytes.getValue(group)
         SettingsInfoRow(

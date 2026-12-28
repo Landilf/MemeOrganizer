@@ -1,7 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
 import android.net.Uri
-import ru.landilf.memeorganizer.domain.model.backup.RestorePreview
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -13,6 +12,7 @@ import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.domain.model.backup.LibraryBackupSummary
 import ru.landilf.memeorganizer.domain.model.backup.LibraryRestoreSummary
+import ru.landilf.memeorganizer.domain.model.backup.RestorePreview
 import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
 
 sealed interface LibraryBackupStatus {
@@ -27,19 +27,23 @@ sealed interface LibraryBackupStatus {
     data object Restoring : LibraryBackupStatus
 
     data object Inspecting : LibraryBackupStatus
+
     data class Preview(val source: Uri, val info: RestorePreview) : LibraryBackupStatus
-    data class RestoreSuccess(val summary: LibraryRestoreSummary, val merge: Boolean) : LibraryBackupStatus
+
+    data class RestoreSuccess(val summary: LibraryRestoreSummary, val merge: Boolean) :
+        LibraryBackupStatus
 
     data object RestoreError : LibraryBackupStatus
 }
 
 @HiltViewModel
-class LibraryBackupViewModel @Inject constructor(
+class LibraryBackupViewModel
+@Inject
+constructor(
     private val repository: LibraryBackupRepository,
     private val changes: ru.landilf.memeorganizer.domain.repository.ChangeBackupScheduler,
     private val imports: ru.landilf.memeorganizer.domain.usecase.meme.ImportMemesUseCase,
-) :
-    ViewModel() {
+) : ViewModel() {
     private val _status = MutableStateFlow<LibraryBackupStatus>(LibraryBackupStatus.Idle)
     val status = _status.asStateFlow()
 
@@ -66,7 +70,9 @@ class LibraryBackupViewModel @Inject constructor(
     private val _safety = MutableStateFlow<Uri?>(null)
     val safety = _safety.asStateFlow()
 
-    init { viewModelScope.launch { _safety.value = repository.safetyCopy() } }
+    init {
+        viewModelScope.launch { _safety.value = repository.safetyCopy() }
+    }
 
     fun preview(source: Uri) {
         if (status.value.isBusy()) return
@@ -105,4 +111,6 @@ class LibraryBackupViewModel @Inject constructor(
 }
 
 fun LibraryBackupStatus.isBusy(): Boolean =
-    this is LibraryBackupStatus.Inspecting || this is LibraryBackupStatus.Creating || this is LibraryBackupStatus.Restoring
+    this is LibraryBackupStatus.Inspecting ||
+        this is LibraryBackupStatus.Creating ||
+        this is LibraryBackupStatus.Restoring

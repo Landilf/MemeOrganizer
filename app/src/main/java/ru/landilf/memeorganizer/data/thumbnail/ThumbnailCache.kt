@@ -64,7 +64,10 @@ constructor(@param:ApplicationContext private val context: Context, private val 
         suspend fun loadVisible(source: File, target: File, video: Boolean): Bitmap? =
             withContext(Dispatchers.IO) {
                 lock(target).withLock {
-                    if (target.isFile) BitmapFactory.decodeFile(target.path)?.let { return@withLock it }
+                    if (target.isFile)
+                        BitmapFactory.decodeFile(target.path)?.let {
+                            return@withLock it
+                        }
                     if (generate(source, target, video)) BitmapFactory.decodeFile(target.path)
                     else null
                 }
@@ -74,12 +77,12 @@ constructor(@param:ApplicationContext private val context: Context, private val 
             if (!source.isFile) return false
             val bitmap =
                 runCatching {
-                        if (video) {
-                            extractVideoFrame(source)
-                        } else {
-                            decodeImage(source)
-                        }
+                    if (video) {
+                        extractVideoFrame(source)
+                    } else {
+                        decodeImage(source)
                     }
+                }
                     .getOrNull() ?: return false
 
             target.parentFile?.mkdirs()
@@ -89,8 +92,7 @@ constructor(@param:ApplicationContext private val context: Context, private val 
                     val format =
                         if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSLESS
                         else {
-                            @Suppress("DEPRECATION")
-                            Bitmap.CompressFormat.WEBP
+                            @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
                         }
                     if (!bitmap.compress(format, 100, output)) return false
                 }

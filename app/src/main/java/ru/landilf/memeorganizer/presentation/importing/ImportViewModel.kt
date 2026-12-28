@@ -57,8 +57,9 @@ constructor(
         MutableStateFlow(
             ImportUiState(
                 sources = savedStateHandle["sources"] ?: emptyList(),
-                detailsBySource = savedStateHandle.get<ArrayList<String>>("draftKeys").orEmpty()
-                    .associateWith { key ->
+                detailsBySource =
+                    savedStateHandle.get<ArrayList<String>>("draftKeys").orEmpty().associateWith {
+                        key ->
                         val values = savedStateHandle.get<ArrayList<String>>("draft:$key").orEmpty()
                         MemeDetails(values.firstOrNull().orEmpty(), values.drop(1))
                     },
@@ -83,25 +84,27 @@ constructor(
         }
         val unique = sources.distinct()
         persistSources(unique)
-        _state.value = ImportUiState(
-            sources = unique,
-            detailsBySource = _state.value.detailsBySource.filterKeys { it in unique },
-        )
+        _state.value =
+            ImportUiState(
+                sources = unique,
+                detailsBySource = _state.value.detailsBySource.filterKeys { it in unique },
+            )
     }
 
     private fun persistSources(sources: List<String>) {
         savedStateHandle["sources"] = ArrayList(sources)
         val drafts = _state.value.detailsBySource.keys
-        (drafts - sources.toSet()).forEach { savedStateHandle.remove<ArrayList<String>>("draft:$it") }
+        (drafts - sources.toSet()).forEach {
+            savedStateHandle.remove<ArrayList<String>>("draft:$it")
+        }
         savedStateHandle["draftKeys"] = ArrayList(drafts.intersect(sources.toSet()))
     }
 
-    fun toggle(source: String) =
-        _state.update {
-            it.copy(
-                selected = if (source in it.selected) it.selected - source else it.selected + source
-            )
-        }
+    fun toggle(source: String) = _state.update {
+        it.copy(
+            selected = if (source in it.selected) it.selected - source else it.selected + source
+        )
+    }
 
     fun clearSelection() = _state.update { it.copy(selected = emptySet()) }
 
@@ -192,10 +195,15 @@ constructor(
                         sources = remaining.toList(),
                         detailsBySource =
                             it.detailsBySource.filterKeys { source -> source in remaining },
-                        summary = ImportSummary.Completed(
-                            imported, duplicates, failed, trashed, originals,
-                            if (deleteOriginals) imported - originals.size else 0,
-                        ),
+                        summary =
+                            ImportSummary.Completed(
+                                imported,
+                                duplicates,
+                                failed,
+                                trashed,
+                                originals,
+                                if (deleteOriginals) imported - originals.size else 0,
+                            ),
                     )
                 }
             } catch (exception: kotlinx.coroutines.CancellationException) {
@@ -208,7 +216,8 @@ constructor(
                     it.copy(
                         importing = false,
                         sources = remaining.toList(),
-                        detailsBySource = it.detailsBySource.filterKeys { source -> source in remaining },
+                        detailsBySource =
+                            it.detailsBySource.filterKeys { source -> source in remaining },
                         summary = ImportSummary.Interrupted(imported),
                     )
                 }

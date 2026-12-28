@@ -11,6 +11,9 @@ class BackupFolderTest {
 
     @Test
     fun reinstallLeavesPriorFoldersAlone() {
-        assertEquals("MemeOrganizer (3)", nextBackupFolder(setOf("MEMEORGANIZER", "MemeOrganizer (2)")))
+        assertEquals(
+            "MemeOrganizer (3)",
+            nextBackupFolder(setOf("MEMEORGANIZER", "MemeOrganizer (2)")),
+        )
     }
 }

@@ -64,16 +64,19 @@ class SearchRepositoryUpdatesTest {
                 )
             repository.corpusCache.enter()
             val memeId =
-                database.memeDao().insert(imageEntity(fileName = "cat.png", description = "hello :)"))
+                database
+                    .memeDao()
+                    .insert(imageEntity(fileName = "cat.png", description = "hello :)"))
             database
                 .textEmbeddingDao()
                 .upsert(TextEmbeddingEntity(memeId, hash, "fingerprint", byteArrayOf(), 1))
 
             assertEquals(1, repository.search(":)").size)
             val model = requireNotNull(installer.activePackage())
-            suspend fun retained() = repository.corpusCache.get(model, SearchTimings(), symbols = true) {
-                error("Expected an unchanged corpus")
-            }
+            suspend fun retained() =
+                repository.corpusCache.get(model, SearchTimings(), symbols = true) {
+                    error("Expected an unchanged corpus")
+                }
             val first = retained()
             database.memeDao().markUsed(memeId, 10)
             database.memeDao().updateFavorite(memeId, true)
@@ -121,9 +124,13 @@ class SearchRepositoryUpdatesTest {
             database.memeDao().updateDescription(memeId, "")
             database.textEmbeddingDao().deleteByMemeId(memeId)
             assertEquals(0, repository.search(")").size)
-            database.extractedTextChunkDao().insertAll(
-                listOf(ExtractedTextChunkEntity(0, memeId, "ocr", null, ")", model.releaseTag, 5))
-            )
+            database
+                .extractedTextChunkDao()
+                .insertAll(
+                    listOf(
+                        ExtractedTextChunkEntity(0, memeId, "ocr", null, ")", model.releaseTag, 5)
+                    )
+                )
             repeat(2) { assertEquals(memeId, repository.search(")").single().meme.id) }
             assertEquals(0, repository.search("))").size)
             database.memeDao().deleteById(memeId)

@@ -11,7 +11,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,14 +20,15 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.backup.AutomaticBackupScheduler
 import ru.landilf.memeorganizer.data.backup.ImmediateBackupStatus
-import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_LOCATION
-import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_PATH
-import ru.landilf.memeorganizer.domain.model.settings.BackupMode
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
+import ru.landilf.memeorganizer.domain.model.settings.BackupMode
+import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_LOCATION
+import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_PATH
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 
 @HiltViewModel
@@ -45,15 +45,17 @@ constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    internal val automaticStatus = settings.map { it.backupMode }
-        .distinctUntilChanged()
-        .flatMapLatest { mode ->
-            scheduler.automaticStatus(mode).catch { error ->
-                AppLogger.app { "backup.status.failed type=${error.javaClass.simpleName}" }
-                emit(null)
+    internal val automaticStatus =
+        settings
+            .map { it.backupMode }
+            .distinctUntilChanged()
+            .flatMapLatest { mode ->
+                scheduler.automaticStatus(mode).catch { error ->
+                    AppLogger.app { "backup.status.failed type=${error.javaClass.simpleName}" }
+                    emit(null)
+                }
             }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _notice = MutableStateFlow<AutomaticBackupNotice?>(null)
     val notice = _notice.asStateFlow()
@@ -66,8 +68,11 @@ constructor(
     }
 
     fun setMode(mode: BackupMode) {
-        if (mode != BackupMode.Manual && android.os.Build.VERSION.SDK_INT < 29 &&
-            settings.value.automaticBackupDirectoryUri == null) {
+        if (
+            mode != BackupMode.Manual &&
+                android.os.Build.VERSION.SDK_INT < 29 &&
+                settings.value.automaticBackupDirectoryUri == null
+        ) {
             _notice.value = AutomaticBackupNotice.DirectoryRequired
             return
         }
@@ -79,7 +84,10 @@ constructor(
 
     fun useDefaultFolder() {
         viewModelScope.launch {
-            settingsRepository.setAutomaticBackupDirectory(DEFAULT_BACKUP_LOCATION, DEFAULT_BACKUP_PATH)
+            settingsRepository.setAutomaticBackupDirectory(
+                DEFAULT_BACKUP_LOCATION,
+                DEFAULT_BACKUP_PATH,
+            )
             _notice.value = AutomaticBackupNotice.DirectorySaved
         }
     }
@@ -99,21 +107,24 @@ constructor(
         _notice.value = null
         viewModelScope.launch {
             try {
-                val (destination, name) = withContext(Dispatchers.IO) {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                    )
-                    val parent = requireNotNull(DocumentFile.fromTreeUri(context, uri))
-                    check(parent.isDirectory && parent.canWrite())
-                    if (setup) {
-                        val folder = nextBackupFolder(parent.listFiles().mapNotNull { it.name }.toSet())
-                        val child = requireNotNull(parent.createDirectory(folder))
-                        check(child.isDirectory && child.canWrite() && child.uri != parent.uri)
-                        check(DocumentFile.fromTreeUri(context, child.uri)?.uri == child.uri)
-                        child.uri to listOfNotNull(parent.name, child.name).joinToString("/")
-                    } else uri to (parent.name ?: uri.lastPathSegment)
-                }
+                val (destination, name) =
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                        )
+                        val parent = requireNotNull(DocumentFile.fromTreeUri(context, uri))
+                        check(parent.isDirectory && parent.canWrite())
+                        if (setup) {
+                            val folder =
+                                nextBackupFolder(parent.listFiles().mapNotNull { it.name }.toSet())
+                            val child = requireNotNull(parent.createDirectory(folder))
+                            check(child.isDirectory && child.canWrite() && child.uri != parent.uri)
+                            check(DocumentFile.fromTreeUri(context, child.uri)?.uri == child.uri)
+                            child.uri to listOfNotNull(parent.name, child.name).joinToString("/")
+                        } else uri to (parent.name ?: uri.lastPathSegment)
+                    }
                 settingsRepository.setAutomaticBackupDirectory(destination.toString(), name, setup)
                 _notice.value = AutomaticBackupNotice.DirectorySaved
             } catch (error: CancellationException) {
@@ -140,7 +151,9 @@ constructor(
                 .runNow()
                 .catch { error ->
                     if (error is CancellationException) throw error
-                    AppLogger.app { "backup.automatic.observe.failed type=${error.javaClass.simpleName}" }
+                    AppLogger.app {
+                        "backup.automatic.observe.failed type=${error.javaClass.simpleName}"
+                    }
                     emit(ImmediateBackupStatus.Unconfirmed)
                 }
                 .collect { _runStatus.value = it }

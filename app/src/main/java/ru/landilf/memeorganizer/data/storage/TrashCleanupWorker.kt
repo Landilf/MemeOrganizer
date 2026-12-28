@@ -18,12 +18,15 @@ import ru.landilf.memeorganizer.data.storage.dao.MemeDao
 import ru.landilf.memeorganizer.data.storage.repository.MemeDetailsRepositoryImpl
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 
-class TrashCleanupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+class TrashCleanupWorker(context: Context, params: WorkerParameters) :
+    CoroutineWorker(context, params) {
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface Dependencies {
         fun settings(): AppSettingsRepository
+
         fun memes(): MemeDao
+
         fun details(): MemeDetailsRepositoryImpl
     }
 
@@ -48,11 +51,12 @@ class TrashCleanupWorker(context: Context, params: WorkerParameters) : Coroutine
 
     companion object {
         fun schedule(context: Context) {
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                "trash_cleanup",
-                ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<TrashCleanupWorker>(1, TimeUnit.DAYS).build(),
-            )
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(
+                    "trash_cleanup",
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    PeriodicWorkRequestBuilder<TrashCleanupWorker>(1, TimeUnit.DAYS).build(),
+                )
         }
     }
 }

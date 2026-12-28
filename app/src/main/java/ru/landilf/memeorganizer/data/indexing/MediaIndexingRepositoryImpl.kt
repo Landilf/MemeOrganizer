@@ -53,10 +53,13 @@ constructor(
 
     internal suspend fun recoverOnStartup() = scheduling.withLock {
         if (queueController.isPaused()) return@withLock
-        val active = database.withTransaction {
-            indexingDao.getByStatus(MediaIndexingStatus.Pending.storageValue) +
-                indexingDao.getByStatus(MediaIndexingStatus.Running.storageValue)
-        }.filter { it.runId != null && it.lastError != CANCELLED_REASON }
+        val active =
+            database
+                .withTransaction {
+                    indexingDao.getByStatus(MediaIndexingStatus.Pending.storageValue) +
+                        indexingDao.getByStatus(MediaIndexingStatus.Running.storageValue)
+                }
+                .filter { it.runId != null && it.lastError != CANCELLED_REASON }
         if (active.isEmpty()) return@withLock
         if (modelInstaller.activePackage() == null) {
             indexingRunDao.pauseActive(System.currentTimeMillis())
@@ -105,8 +108,9 @@ constructor(
                 ?.lastError
         }
 
-    private suspend fun queueChange(block: suspend () -> Unit) =
-        scheduling.withLock { withContext(Dispatchers.IO) { block() } }
+    private suspend fun queueChange(block: suspend () -> Unit) = scheduling.withLock {
+        withContext(Dispatchers.IO) { block() }
+    }
 
     private suspend fun detachActiveItem(previous: MediaIndexingEntity?, at: Long) {
         if (previous == null) return
@@ -118,79 +122,74 @@ constructor(
         }
     }
 
-    override suspend fun simulateFailureForDebug(memeId: Long) =
-        queueChange {
-            workScheduler.cancel(memeId)
-            database.withTransaction {
-                detachActiveItem(indexingDao.getByMemeId(memeId), System.currentTimeMillis())
-                indexingDao.upsert(
-                    MediaIndexingEntity(
-                        memeId = memeId,
-                        status = MediaIndexingStatus.Failed.storageValue,
-                        attemptCount = DEBUG_FAILURE_ATTEMPTS,
-                        lastError = DEBUG_FAILURE_REASON,
-                        updatedAtMillis = System.currentTimeMillis(),
-                    )
+    override suspend fun simulateFailureForDebug(memeId: Long) = queueChange {
+        workScheduler.cancel(memeId)
+        database.withTransaction {
+            detachActiveItem(indexingDao.getByMemeId(memeId), System.currentTimeMillis())
+            indexingDao.upsert(
+                MediaIndexingEntity(
+                    memeId = memeId,
+                    status = MediaIndexingStatus.Failed.storageValue,
+                    attemptCount = DEBUG_FAILURE_ATTEMPTS,
+                    lastError = DEBUG_FAILURE_REASON,
+                    updatedAtMillis = System.currentTimeMillis(),
                 )
-            }
+            )
         }
+    }
 
-    override suspend fun pauseQueue() =
-        queueChange {
-            queueController.setPaused(true)
-            workScheduler.cancelAll()
-            val now = System.currentTimeMillis()
-            val scheduledMemeIds =
-                (indexingDao.getByStatus(MediaIndexingStatus.Pending.storageValue) +
-                        indexingDao.getByStatus(MediaIndexingStatus.Running.storageValue))
-                    .map(MediaIndexingEntity::memeId)
-            indexingRunDao.pauseActive(now)
-            indexingDao.moveRunningToPending(
-                runningStatus = MediaIndexingStatus.Running.storageValue,
+    override suspend fun pauseQueue() = queueChange {
+        queueController.setPaused(true)
+        workScheduler.cancelAll()
+        val now = System.currentTimeMillis()
+        val scheduledMemeIds =
+            (indexingDao.getByStatus(MediaIndexingStatus.Pending.storageValue) +
+                    indexingDao.getByStatus(MediaIndexingStatus.Running.storageValue))
+                .map(MediaIndexingEntity::memeId)
+        indexingRunDao.pauseActive(now)
+        indexingDao.moveRunningToPending(
+            runningStatus = MediaIndexingStatus.Running.storageValue,
+            pendingStatus = MediaIndexingStatus.Pending.storageValue,
+            reason = PAUSED_REASON,
+            updatedAtMillis = now,
+        )
+        workScheduler.cancelAll()
+        scheduledMemeIds.forEach { workScheduler.cancel(it) }
+        indexingNotifier.clearProgress()
+        Unit
+    }
+
+    override suspend fun resumeQueue() = queueChange {
+        queueController.setPaused(false)
+        resumeLocked()
+    }
+
+    override suspend fun cancelQueue() = queueChange {
+        val now = System.currentTimeMillis()
+        queueController.setPaused(false)
+        database.withTransaction {
+            indexingDao.cancelActiveRuns(
                 pendingStatus = MediaIndexingStatus.Pending.storageValue,
-                reason = PAUSED_REASON,
+                runningStatus = MediaIndexingStatus.Running.storageValue,
+                reason = CANCELLED_REASON,
                 updatedAtMillis = now,
             )
-            workScheduler.cancelAll()
-            scheduledMemeIds.forEach { workScheduler.cancel(it) }
-            indexingNotifier.clearProgress()
-            Unit
+            indexingRunDao.cancelActive(now)
         }
-
-    override suspend fun resumeQueue() =
-        queueChange {
-            queueController.setPaused(false)
-            resumeLocked()
-        }
-
-    override suspend fun cancelQueue() =
-        queueChange {
-            val now = System.currentTimeMillis()
-            queueController.setPaused(false)
-            database.withTransaction {
-                indexingDao.cancelActiveRuns(
-                    pendingStatus = MediaIndexingStatus.Pending.storageValue,
-                    runningStatus = MediaIndexingStatus.Running.storageValue,
-                    reason = CANCELLED_REASON,
-                    updatedAtMillis = now,
-                )
-                indexingRunDao.cancelActive(now)
-            }
-            workScheduler.cancelAll()
-            indexingNotifier.clearProgress()
-            indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
-            AppLogger.ml { "media_indexing.cancelled" }
-        }
+        workScheduler.cancelAll()
+        indexingNotifier.clearProgress()
+        indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
+        AppLogger.ml { "media_indexing.cancelled" }
+    }
 
     override suspend fun reprocessAll(): Int = scheduleNewRun(memeDao.getAll().map { it.id })
 
     private suspend fun scheduleNewRun(
         memeIds: List<Long>,
         annotationEdit: Boolean = false,
-    ): Int =
-        scheduling.withLock {
-            scheduleLocked(memeIds, annotationEdit)
-        }
+    ): Int = scheduling.withLock {
+        scheduleLocked(memeIds, annotationEdit)
+    }
 
     private suspend fun scheduleLocked(memeIds: List<Long>, annotationEdit: Boolean): Int =
         withContext(Dispatchers.IO) {
@@ -201,10 +200,7 @@ constructor(
             val waitingForModel = modelInstaller.activePackage() == null
             val scheduled =
                 database.withTransaction {
-                    val existingIds =
-                        memeDao.getByIds(requestedIds)
-                            .map { it.id }
-                            .toSet()
+                    val existingIds = memeDao.getByIds(requestedIds).map { it.id }.toSet()
                     val distinctIds = requestedIds.filter { it in existingIds }
                     if (distinctIds.isEmpty()) return@withTransaction null
                     val runId =
@@ -311,7 +307,7 @@ internal fun displayIndexingStatus(
 
 internal fun MediaIndexingEntity?.reusableRelease(): String? =
     when (this?.status) {
-        MediaIndexingStatus.Partial.storageValue, MediaIndexingStatus.Done.storageValue ->
-            modelReleaseTag
+        MediaIndexingStatus.Partial.storageValue,
+        MediaIndexingStatus.Done.storageValue -> modelReleaseTag
         else -> null
     }

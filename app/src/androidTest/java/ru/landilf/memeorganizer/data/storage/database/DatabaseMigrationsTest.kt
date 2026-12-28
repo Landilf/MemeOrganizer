@@ -45,7 +45,8 @@ class DatabaseMigrationsTest {
                 "INSERT INTO memes (fileName, mediaType, mimeType, addedAtMillis, contentHash, storedFileName) VALUES ('a', 'Image', 'image/png', 1, 'hash', 'file')"
             )
         }
-        helper.runMigrationsAndValidate(databaseName, 16, true, DatabaseMigrations.MIGRATION_15_16)
+        helper
+            .runMigrationsAndValidate(databaseName, 16, true, DatabaseMigrations.MIGRATION_15_16)
             .use { db ->
                 db.query("SELECT storedFileName, trashedAtMillis FROM memes").use {
                     assertTrue(it.moveToFirst())

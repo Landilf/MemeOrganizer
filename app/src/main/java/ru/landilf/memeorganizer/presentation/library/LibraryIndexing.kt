@@ -106,11 +106,10 @@ internal class LibraryIndexing(
 
     private fun enqueueQueueOperation(action: suspend () -> Unit) {
         val previous = queueOperation
-        queueOperation =
-            scope.launch {
-                previous?.join()
-                action()
-            }
+        queueOperation = scope.launch {
+            previous?.join()
+            action()
+        }
     }
 
     fun pauseIndexingQueue() {

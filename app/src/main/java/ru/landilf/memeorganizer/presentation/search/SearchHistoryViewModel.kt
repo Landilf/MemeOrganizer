@@ -22,7 +22,8 @@ data class SearchHistoryUiState(
 }
 
 @HiltViewModel
-class SearchHistoryViewModel @Inject constructor(private val store: SearchHistoryStore) : ViewModel() {
+class SearchHistoryViewModel @Inject constructor(private val store: SearchHistoryStore) :
+    ViewModel() {
     private val _state = MutableStateFlow(SearchHistoryUiState())
     val state = _state.asStateFlow()
 

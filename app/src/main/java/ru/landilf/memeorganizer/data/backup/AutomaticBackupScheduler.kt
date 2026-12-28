@@ -53,14 +53,16 @@ constructor(
     }
 
     fun scheduleIntegrityCheck() {
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            "library_backup_integrity", ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<AutomaticLibraryBackupWorker>(7, TimeUnit.DAYS)
-                .setInputData(workDataOf(AutomaticLibraryBackupWorker.CHANGES to true))
-                .setInitialDelay(7, TimeUnit.DAYS)
-                .addTag("library_backup_integrity")
-                .build(),
-        )
+        WorkManager.getInstance(context)
+            .enqueueUniquePeriodicWork(
+                "library_backup_integrity",
+                ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<AutomaticLibraryBackupWorker>(7, TimeUnit.DAYS)
+                    .setInputData(workDataOf(AutomaticLibraryBackupWorker.CHANGES to true))
+                    .setInitialDelay(7, TimeUnit.DAYS)
+                    .addTag("library_backup_integrity")
+                    .build(),
+            )
     }
 
     fun cancelPeriodic() {
@@ -90,26 +92,29 @@ constructor(
         val jobs = manager.getWorkInfosByTagFlow(CHANGE_WORK_NAME).first()
         if (!needsChangeRequest(jobs)) return
         // Independent requests survive a failed in-flight write. changeLock serializes admission.
-        manager.enqueue(
-            OneTimeWorkRequestBuilder<AutomaticLibraryBackupWorker>()
-                .addTag(CHANGE_WORK_NAME)
-                .setInputData(workDataOf(AutomaticLibraryBackupWorker.CHANGES to true))
-                .setInitialDelay(15, TimeUnit.MINUTES)
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
-                .build()
-        ).await()
+        manager
+            .enqueue(
+                OneTimeWorkRequestBuilder<AutomaticLibraryBackupWorker>()
+                    .addTag(CHANGE_WORK_NAME)
+                    .setInputData(workDataOf(AutomaticLibraryBackupWorker.CHANGES to true))
+                    .setInitialDelay(15, TimeUnit.MINUTES)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+                    .build()
+            )
+            .await()
     }
 
     internal fun automaticStatus(mode: BackupMode): Flow<AutomaticBackupStatus?> = flow {
         val manager = WorkManager.getInstance(context)
-        val jobs = when (mode) {
-            BackupMode.Manual -> {
-                emit(null)
-                return@flow
+        val jobs =
+            when (mode) {
+                BackupMode.Manual -> {
+                    emit(null)
+                    return@flow
+                }
+                BackupMode.Changes -> manager.getWorkInfosByTagFlow(CHANGE_WORK_NAME)
+                BackupMode.Scheduled -> manager.getWorkInfosForUniqueWorkFlow(PERIODIC_WORK_NAME)
             }
-            BackupMode.Changes -> manager.getWorkInfosByTagFlow(CHANGE_WORK_NAME)
-            BackupMode.Scheduled -> manager.getWorkInfosForUniqueWorkFlow(PERIODIC_WORK_NAME)
-        }
         emitAll(jobs.map { automaticBackupStatus(it, mode) })
     }
 
@@ -135,10 +140,16 @@ constructor(
     }
 }
 
-internal enum class AutomaticBackupStatus { Waiting, Scheduled, Running, Retrying }
+internal enum class AutomaticBackupStatus {
+    Waiting,
+    Scheduled,
+    Running,
+    Retrying,
+}
 
-internal fun needsChangeRequest(jobs: List<WorkInfo>): Boolean =
-    jobs.none { it.state == WorkInfo.State.ENQUEUED }
+internal fun needsChangeRequest(jobs: List<WorkInfo>): Boolean = jobs.none {
+    it.state == WorkInfo.State.ENQUEUED
+}
 
 internal fun automaticBackupStatus(jobs: List<WorkInfo>, mode: BackupMode): AutomaticBackupStatus? {
     val waiting = jobs.filter { it.state == WorkInfo.State.ENQUEUED }
@@ -182,11 +193,17 @@ internal suspend fun scheduleChangeBackup(
 
 internal sealed interface ImmediateBackupStatus {
     data object Queued : ImmediateBackupStatus
+
     data object Running : ImmediateBackupStatus
+
     data class Created(val summary: LibraryBackupSummary) : ImmediateBackupStatus
+
     data object Failed : ImmediateBackupStatus
+
     data object Cancelled : ImmediateBackupStatus
+
     data object Skipped : ImmediateBackupStatus
+
     data object Unconfirmed : ImmediateBackupStatus
 
     val busy: Boolean
@@ -213,7 +230,8 @@ internal fun Flow<List<WorkInfo>>.backupStatuses(): Flow<ImmediateBackupStatus> 
 
 private fun WorkInfo.backupStatus(): ImmediateBackupStatus =
     when (state) {
-        WorkInfo.State.BLOCKED, WorkInfo.State.ENQUEUED -> ImmediateBackupStatus.Queued
+        WorkInfo.State.BLOCKED,
+        WorkInfo.State.ENQUEUED -> ImmediateBackupStatus.Queued
         WorkInfo.State.RUNNING -> ImmediateBackupStatus.Running
         WorkInfo.State.CANCELLED -> ImmediateBackupStatus.Cancelled
         WorkInfo.State.FAILED -> ImmediateBackupStatus.Failed

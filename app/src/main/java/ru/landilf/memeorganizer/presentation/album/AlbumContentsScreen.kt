@@ -200,8 +200,7 @@ fun AlbumContentsScreen(
                         MediaIndexingBadge(
                             status = indexingStatuses[meme.id],
                             modifier =
-                                Modifier.align(Alignment.BottomEnd)
-                                    .padding(AppSpacing.mediaGrid),
+                                Modifier.align(Alignment.BottomEnd).padding(AppSpacing.mediaGrid),
                             onClick =
                                 if (indexingStatuses[meme.id] == MediaIndexingStatus.Failed) {
                                     { onIndexingFailure(meme.id) }

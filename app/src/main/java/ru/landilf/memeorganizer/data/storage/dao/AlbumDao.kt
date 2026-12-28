@@ -33,7 +33,9 @@ interface AlbumDao {
 
     @Query("SELECT * FROM albums ORDER BY id") suspend fun getAll(): List<AlbumEntity>
 
-    @Query("SELECT albumId, memeId FROM album_memes WHERE memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL) ORDER BY albumId, rowid")
+    @Query(
+        "SELECT albumId, memeId FROM album_memes WHERE memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL) ORDER BY albumId, rowid"
+    )
     suspend fun getAllMemeLinks(): List<AlbumMemeSnapshot>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(album: AlbumEntity): Long

@@ -9,8 +9,7 @@ import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 
 @Dao
 interface MemeDao {
-    @Query("SELECT * FROM memes ORDER BY id")
-    suspend fun includingTrash(): List<MemeEntity>
+    @Query("SELECT * FROM memes ORDER BY id") suspend fun includingTrash(): List<MemeEntity>
 
     @Query("UPDATE memes SET storedFileName = :name WHERE id = :id AND storedFileName = :previous")
     suspend fun replaceMediaFile(id: Long, previous: String, name: String): Int
@@ -44,7 +43,8 @@ interface MemeDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(memes: List<MemeEntity>): List<Long>
 
-    @Query("SELECT * FROM memes WHERE trashedAtMillis IS NULL AND id = :id") suspend fun getById(id: Long): MemeEntity?
+    @Query("SELECT * FROM memes WHERE trashedAtMillis IS NULL AND id = :id")
+    suspend fun getById(id: Long): MemeEntity?
 
     @Query("SELECT * FROM memes WHERE trashedAtMillis IS NULL AND id IN (:ids)")
     suspend fun getIdBatch(ids: List<Long>): List<MemeEntity>
@@ -53,7 +53,8 @@ interface MemeDao {
     suspend fun getByIds(ids: List<Long>): List<MemeEntity> =
         ids.distinct().chunked(500).flatMap { getIdBatch(it) }
 
-    @Query("SELECT * FROM memes WHERE trashedAtMillis IS NULL ORDER BY id") suspend fun getAll(): List<MemeEntity>
+    @Query("SELECT * FROM memes WHERE trashedAtMillis IS NULL ORDER BY id")
+    suspend fun getAll(): List<MemeEntity>
 
     @Query("UPDATE memes SET description = :description WHERE id = :id")
     suspend fun updateDescription(id: Long, description: String): Int
