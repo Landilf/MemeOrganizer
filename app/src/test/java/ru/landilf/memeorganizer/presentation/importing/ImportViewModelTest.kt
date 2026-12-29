@@ -27,6 +27,8 @@ class ImportViewModelTest {
     @get:Rule val mainDispatcher = MainDispatcherRule()
     private val meme = imageMeme(id = 7, fileName = "cat.png")
     private val attempts = mutableListOf<String>()
+    private var failQueue = false
+    private var failDetails = false
     private val queued = mutableListOf<List<Long>>()
     private val saved = mutableMapOf<Long, MemeDetails>()
     private var importFile: (String) -> ImportResult = {
@@ -43,6 +45,7 @@ class ImportViewModelTest {
             override suspend fun load(memeId: Long) = MemeDetails("", emptyList())
 
             override suspend fun save(memeId: Long, details: MemeDetails) {
+                check(!failDetails)
                 saved[memeId] = details
             }
 
@@ -58,6 +61,7 @@ class ImportViewModelTest {
 
             override suspend fun enqueueAll(memeIds: List<Long>): Int {
                 queued.add(memeIds.toList())
+                check(!failQueue)
                 return memeIds.size
             }
 
@@ -86,6 +90,52 @@ class ImportViewModelTest {
             override suspend fun clearFinishedRuns() = Unit
 
             override fun observeQueuePaused() = flowOf(false)
+        }
+
+    @Test
+    fun oversizedBatchIsNeverPartiallyRestoredAndShrinkingRestoresDrafts() {
+        val handle = SavedStateHandle()
+        val vm = createViewModel(handle)
+        val sources = List(10000) { "content://media/external/$it" }
+        vm.setSources(sources)
+        val draft = MemeDetails("cat", emptyList())
+        vm.updateDetails(sources.first(), draft)
+        assertEquals(sources, vm.state.value.sources)
+        val restored = createViewModel(handle)
+        assertTrue(restored.state.value.sources.isEmpty())
+        assertEquals(ImportSummary.DraftUnavailable, restored.state.value.summary)
+        vm.remove(sources.drop(1).toSet())
+        assertEquals(
+            mapOf(sources.first() to draft),
+            createViewModel(handle).state.value.detailsBySource,
+        )
+    }
+
+    @Test
+    fun failedRetryIsVisible() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = createViewModel(SavedStateHandle())
+            importFile = { ImportResult.Imported(meme) }
+            failQueue = true
+            vm.setSources(listOf("one"))
+            vm.startImport()
+            testScheduler.advanceUntilIdle()
+            assertEquals(2, queued.size)
+            assertEquals(ImportSummary.Interrupted(1, true), vm.state.value.summary)
+        }
+
+    @Test
+    fun savedFileIsQueuedEvenWhenDetailsFail() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = createViewModel(SavedStateHandle())
+            importFile = { ImportResult.Imported(meme) }
+            failDetails = true
+            vm.setSources(listOf("one"))
+            vm.updateDetails("one", MemeDetails("cat", emptyList()))
+            vm.startImport()
+            testScheduler.advanceUntilIdle()
+            assertEquals(listOf(listOf(7L)), queued)
+            assertEquals(ImportSummary.Interrupted(1), vm.state.value.summary)
         }
 
     private fun createViewModel(savedState: SavedStateHandle) =

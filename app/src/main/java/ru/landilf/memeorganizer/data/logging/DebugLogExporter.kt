@@ -1,4 +1,4 @@
-package ru.landilf.memeorganizer.core.logging
+package ru.landilf.memeorganizer.data.logging
 
 import android.content.Context
 import android.net.Uri
@@ -18,6 +18,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ru.landilf.memeorganizer.BuildConfig
+import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.storage.dao.ExtractedTextChunkDao
 import ru.landilf.memeorganizer.data.storage.dao.LightLogDao

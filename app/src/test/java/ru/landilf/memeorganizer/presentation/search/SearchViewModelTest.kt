@@ -8,7 +8,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import ru.landilf.memeorganizer.R
-import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
+import ru.landilf.memeorganizer.data.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.domain.model.ml.IndexingProfile
 import ru.landilf.memeorganizer.domain.model.search.MemeSearchResult
 import ru.landilf.memeorganizer.domain.model.search.SearchPreparation

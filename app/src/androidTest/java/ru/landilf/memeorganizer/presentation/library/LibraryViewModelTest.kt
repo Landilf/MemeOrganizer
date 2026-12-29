@@ -22,9 +22,9 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStages
 import ru.landilf.memeorganizer.data.indexing.IndexingEstimateSource
+import ru.landilf.memeorganizer.data.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase

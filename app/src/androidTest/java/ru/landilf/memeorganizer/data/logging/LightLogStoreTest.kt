@@ -1,4 +1,4 @@
-package ru.landilf.memeorganizer.core.logging
+package ru.landilf.memeorganizer.data.logging
 
 import android.content.Context
 import android.content.ContextWrapper

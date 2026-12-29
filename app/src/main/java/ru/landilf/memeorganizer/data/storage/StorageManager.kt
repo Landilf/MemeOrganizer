@@ -8,7 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import ru.landilf.memeorganizer.core.logging.DebugLogExporter
+import ru.landilf.memeorganizer.data.logging.DebugLogExporter
 import ru.landilf.memeorganizer.data.ml.GitHubModelUpdater
 import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase

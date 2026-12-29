@@ -5,6 +5,10 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import javax.inject.Inject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -14,6 +18,16 @@ import ru.landilf.memeorganizer.domain.model.importing.Original
 import ru.landilf.memeorganizer.domain.repository.DeviceMediaRepository
 import ru.landilf.memeorganizer.domain.repository.MemeExportRepository
 import ru.landilf.memeorganizer.domain.repository.TrashRepository
+
+internal class MediaDay(val label: String) {
+    private val rows = mutableStateListOf<MediaItem>()
+    val items: List<MediaItem>
+        get() = rows.toList()
+
+    fun append(page: List<MediaItem>) {
+        rows.addAll(page)
+    }
+}
 
 internal enum class BrowserMode(val route: String, val title: Int) {
     Gallery("gallery", R.string.library_import_gallery),
@@ -29,6 +43,22 @@ constructor(
     private val trash: TrashRepository,
     private val exporter: MemeExportRepository,
 ) : ViewModel() {
+    private val byUri = mutableMapOf<String, MediaItem>()
+    private val days = mutableStateListOf<MediaDay>()
+    val galleryDays: List<MediaDay>
+        get() = days.toList()
+
+    private fun append(rows: List<MediaItem>) {
+        loadedItems.addAll(rows)
+        rows.associateByTo(byUri) { it.uri }
+    }
+
+    private fun resetRows() {
+        loadedItems.clear()
+        byUri.clear()
+        days.clear()
+    }
+
     private val loadedItems = mutableStateListOf<MediaItem>()
     val items: List<MediaItem>
         get() = loadedItems.toList()
@@ -119,7 +149,7 @@ constructor(
         loading = true
         more = false
         skipped = 0
-        loadedItems.clear()
+        resetRows()
         val pages = Channel<Unit>(Channel.CONFLATED)
         next = pages
         val group = folder?.album
@@ -128,19 +158,34 @@ constructor(
                 try {
                     if (mode == BrowserMode.Trash) {
                         trash.observeTrash().collect { rows ->
-                            loadedItems.clear()
-                            loadedItems.addAll(rows)
-                            selected.keys.retainAll(rows.mapTo(hashSetOf()) { it.uri })
+                            resetRows()
+                            append(rows)
+                            selected.keys.retainAll(byUri.keys)
                             loading = false
                         }
                     } else
                         withContext(Dispatchers.IO) {
+                            val date =
+                                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                                    .withZone(ZoneId.systemDefault())
+                            val dayIndex = linkedMapOf<String, MediaDay>()
                             media.browse(album = group, scan = mode == BrowserMode.Originals) {
                                 page,
                                 last,
                                 missed ->
+                                val groups =
+                                    if (mode == BrowserMode.Gallery)
+                                        page.groupBy { date.format(Instant.ofEpochMilli(it.time)) }
+                                    else emptyMap()
                                 withContext(Dispatchers.Main) {
-                                    loadedItems.addAll(page)
+                                    append(page)
+                                    groups.forEach { (label, rows) ->
+                                        dayIndex
+                                            .getOrPut(label) {
+                                                MediaDay(label).also { days.add(it) }
+                                            }
+                                            .append(rows)
+                                    }
                                     more = !last
                                     skipped = missed
                                     loading = false
@@ -163,7 +208,7 @@ constructor(
     }
 
     fun toggle(item: MediaItem) {
-        if (busy || selectedAlbums.isNotEmpty() || item !in items) return
+        if (busy || selectedAlbums.isNotEmpty() || byUri[item.uri] != item) return
         if (selected.remove(item.uri) == null) selected[item.uri] = item
     }
 
@@ -203,6 +248,7 @@ constructor(
         originals = null
         selected.clear()
         val sources = deleted.mapTo(hashSetOf()) { it.toString() }
+        sources.forEach(byUri::remove)
         loadedItems.removeAll { it.uri in sources }
     }
 }

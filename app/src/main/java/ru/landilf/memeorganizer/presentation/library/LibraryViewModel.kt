@@ -17,9 +17,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.core.logging.AppLogger
-import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStages
 import ru.landilf.memeorganizer.data.indexing.IndexingEstimateSource
+import ru.landilf.memeorganizer.data.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.update.UpdateHistoryStore
 import ru.landilf.memeorganizer.domain.model.meme.Meme

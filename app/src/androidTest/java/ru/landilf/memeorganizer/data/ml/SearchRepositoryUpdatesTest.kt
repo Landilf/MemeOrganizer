@@ -11,8 +11,8 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
-import ru.landilf.memeorganizer.core.logging.LightLogStore
 import ru.landilf.memeorganizer.data.logging.IndexingEventLogger
+import ru.landilf.memeorganizer.data.logging.LightLogStore
 import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeTagEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.TagEntity

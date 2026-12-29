@@ -5,8 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -14,10 +12,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
@@ -25,15 +19,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,18 +37,14 @@ import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.presentation.album.AlbumContentsScreen
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
-import ru.landilf.memeorganizer.presentation.common.ButtonLabel
-import ru.landilf.memeorganizer.presentation.common.DROPDOWN_MENU_ANIMATION_DURATION_MILLIS
 import ru.landilf.memeorganizer.presentation.common.EmptyState
 import ru.landilf.memeorganizer.presentation.common.MediaGrid
-import ru.landilf.memeorganizer.presentation.importing.ImportSourceMenu
 import ru.landilf.memeorganizer.presentation.importing.ImportSummary
 import ru.landilf.memeorganizer.presentation.importing.ImportSummaryDialog
 import ru.landilf.memeorganizer.presentation.indexing.ManualIndexingRequest
 import ru.landilf.memeorganizer.presentation.indexing.createManualIndexingRequest
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
 import ru.landilf.memeorganizer.presentation.library.LibraryViewer
-import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 private const val RECENT_ALBUM_PERIOD_MILLIS = 30L * 24 * 60 * 60 * 1_000
 
@@ -172,60 +158,36 @@ internal fun MainTabsScreen(
                 }
         }
     }
+    val now by
+        produceState(System.currentTimeMillis()) {
+            while (true) {
+                delay(60_000)
+                value = System.currentTimeMillis()
+            }
+        }
+    val recentStartMillis = now - RECENT_ALBUM_PERIOD_MILLIS
+    val albumState =
+        rememberAlbumSelectionState(
+            selectedAlbums,
+            memes,
+            albums,
+            libraryViewModel,
+            recentStartMillis,
+        )
     val albumSelected = selectedAlbums.isNotEmpty()
-    val customIds =
-        remember(selectedAlbums) {
-            selectedAlbums.filterIsInstance<AlbumSelection.Custom>().mapTo(linkedSetOf()) { it.id }
-        }
-    val singleAlbum = selectedAlbums.singleOrNull()
-    val albumWithOptions =
-        (singleAlbum as? AlbumSelection.Custom)?.let { target ->
-            albums.firstOrNull { it.id == target.id }
-        }
-    val albumTitle =
-        when (singleAlbum) {
-            is SystemAlbum -> stringResource(singleAlbum.title)
-            is AlbumSelection.Custom -> albumWithOptions?.name
-            null ->
-                if (albumSelected)
-                    stringResource(R.string.import_selected_count, selectedAlbums.size)
-                else null
-        }
+    val albumTargets = albumState.targets
     val albumMemesState by libraryViewModel.albumMemes.collectAsStateWithLifecycle()
     val albumMemes =
         albumMemesState.memes.takeIf { albumMemesState.albumId == openedAlbumId }.orEmpty()
     val openedAlbum = albums.firstOrNull { it.id == openedAlbumId }
-    val recentStartMillis = System.currentTimeMillis() - RECENT_ALBUM_PERIOD_MILLIS
     val systemAlbumMemes =
-        when (openedSystemAlbum) {
-            SystemAlbum.RecentlyAdded -> memes.recentlyAdded(recentStartMillis)
-            SystemAlbum.RecentlyUsed -> memes.recentlyUsed(recentStartMillis)
-            null -> emptyList()
-        }
-    val albumTargets: Set<Long>? =
-        if (albumSelected) {
-            key(selectedAlbums) {
-                val membership =
-                    remember(memes, selectedAlbums) {
-                        val start = recentStartMillis
-                        libraryViewModel
-                            .observeMemeIdsByAlbum(customIds)
-                            .map { idsByAlbum ->
-                                selectedAlbums.flatMapTo(linkedSetOf<Long>()) { album ->
-                                    when (album) {
-                                        is AlbumSelection.Custom -> idsByAlbum[album.id].orEmpty()
-                                        SystemAlbum.RecentlyAdded ->
-                                            memes.recentlyAdded(start).map(Meme::id)
-                                        SystemAlbum.RecentlyUsed ->
-                                            memes.recentlyUsed(start).map(Meme::id)
-                                    }
-                                }
-                            }
-                            .flowOn(Dispatchers.Default)
-                    }
-                membership.collectAsStateWithLifecycle(initialValue = null).value
+        remember(memes, openedSystemAlbum, recentStartMillis) {
+            when (openedSystemAlbum) {
+                SystemAlbum.RecentlyAdded -> memes.recentlyAdded(recentStartMillis)
+                SystemAlbum.RecentlyUsed -> memes.recentlyUsed(recentStartMillis)
+                null -> emptyList()
             }
-        } else null
+        }
     LaunchedEffect(pagerState.currentPage) {
         if (tabs[pagerState.currentPage] != MainTab.Albums) albumSelection = emptySet()
     }
@@ -363,22 +325,7 @@ internal fun MainTabsScreen(
         }
     summary?.let { ImportSummaryDialog(it, onSummaryShown) }
 
-    // A fresh Room subscription has no value yet, which is different from an empty album.
-    val hasItems =
-        when {
-            !albumSelected -> currentMemes.isNotEmpty()
-            albumTargets != null -> albumTargets.isNotEmpty()
-            else ->
-                remember(albumSelection, albums, memes) {
-                    albums.any { it.id in customIds && it.coverMemeId != null } ||
-                        (SystemAlbum.RecentlyAdded in selectedAlbums &&
-                            memes.any { it.addedAt.toEpochMilli() >= recentStartMillis }) ||
-                        (SystemAlbum.RecentlyUsed in selectedAlbums &&
-                            memes.any {
-                                (it.lastUsedAt?.toEpochMilli() ?: 0L) >= recentStartMillis
-                            })
-                }
-        }
+    val hasItems = if (albumSelected) albumState.hasItems else currentMemes.isNotEmpty()
     var awaitingAlbumIds by remember(albumSelection) { mutableStateOf(false) }
     LaunchedEffect(awaitingAlbumIds, albumTargets, processingEnabled) {
         if (awaitingAlbumIds && (albumTargets != null || !processingEnabled)) {
@@ -391,7 +338,7 @@ internal fun MainTabsScreen(
     Scaffold(
         topBar = {
             LibraryTopBar(
-                albumName = albumTitle,
+                albumName = albumState.title,
                 selectionCount = selected.size,
                 albumsTab = tabs[pagerState.currentPage] == MainTab.Albums,
                 hasItems = hasItems,
@@ -429,8 +376,8 @@ internal fun MainTabsScreen(
                     scope.launch { pagerState.animateScrollToPage(index) }
                 },
                 albumCount = selectedAlbums.size,
-                deletableAlbumIds = customIds,
-                albumWithOptions = albumWithOptions,
+                deletableAlbumIds = albumState.customIds,
+                albumWithOptions = albumState.editable,
                 onRename = ::requestAlbumRename,
                 onDeleteAlbum = ::requestAlbumDeletion,
                 hasSelection = selected.isNotEmpty(),
@@ -440,62 +387,21 @@ internal fun MainTabsScreen(
             )
         },
         floatingActionButton = {
-            if (
-                tabs[pagerState.currentPage] == MainTab.Albums &&
-                    selected.isEmpty() &&
-                    !albumSelected
-            ) {
-                FloatingActionButton(
-                    onClick = {
-                        libraryViewModel.clearAlbumCreationError()
-                        albumDialogVisible = true
-                    }
-                ) {
-                    Icon(Icons.Default.CreateNewFolder, stringResource(R.string.albums_create))
-                }
-            } else if (tabs[pagerState.currentPage] == MainTab.Home && selected.isEmpty()) {
-                val addIconRotation by
-                    animateFloatAsState(
-                        targetValue = if (menuExpanded) 45f else 0f,
-                        animationSpec = tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS),
-                        label = "importMenuIconRotation",
-                    )
-                Box {
-                    FloatingActionButton(
-                        onClick = {
-                            menuExpanded = !menuExpanded
-                            if (menuExpanded) sortMenuExpanded = false
-                        }
-                    ) {
-                        Icon(
-                            Icons.Default.Add,
-                            stringResource(
-                                if (menuExpanded) R.string.library_import_close_menu
-                                else R.string.library_add
-                            ),
-                            modifier = Modifier.graphicsLayer { rotationZ = addIconRotation },
-                        )
-                    }
-                    ImportSourceMenu(
-                        expanded = menuExpanded,
-                        onDismiss = { menuExpanded = false },
-                        onGallery = {
-                            menuExpanded = false
-                            scope.launch {
-                                delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.toLong())
-                                onGallery()
-                            }
-                        },
-                        onFiles = {
-                            menuExpanded = false
-                            scope.launch {
-                                delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.toLong())
-                                filePicker.launch(arrayOf("image/*", "video/*"))
-                            }
-                        },
-                    )
-                }
-            }
+            LibraryAddButton(
+                tab = tabs[pagerState.currentPage],
+                selecting = selected.isNotEmpty() || albumSelected,
+                menuExpanded = menuExpanded,
+                onMenuChange = {
+                    menuExpanded = it
+                    if (it) sortMenuExpanded = false
+                },
+                onCreate = {
+                    libraryViewModel.clearAlbumCreationError()
+                    albumDialogVisible = true
+                },
+                onGallery = onGallery,
+                onFiles = { filePicker.launch(arrayOf("image/*", "video/*")) },
+            )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -507,48 +413,7 @@ internal fun MainTabsScreen(
             )
             val waitingForModel = modelAvailable == false
             if (indexingProgress != null && (waitingForModel || queuePaused)) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        Modifier.padding(
-                            horizontal = AppSpacing.section,
-                            vertical = AppSpacing.element,
-                        )
-                    ) {
-                        Text(
-                            text =
-                                if (waitingForModel)
-                                    stringResource(R.string.indexing_waiting_for_model)
-                                else
-                                    stringResource(
-                                        R.string.indexing_paused_hint,
-                                        stringResource(R.string.indexing_resume),
-                                    ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color =
-                                if (waitingForModel) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Button(
-                            onClick =
-                                if (waitingForModel) onOpenModelSettings
-                                else onIndexingHistoryClick,
-                            modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
-                        ) {
-                            ButtonLabel(
-                                stringResource(
-                                    if (waitingForModel) R.string.indexing_open_model_settings
-                                    else R.string.indexing_history_open
-                                )
-                            )
-                        }
-                    }
-                }
+                IndexingPausedBanner(waitingForModel, onOpenModelSettings, onIndexingHistoryClick)
             }
             HorizontalPager(
                 state = pagerState,

@@ -1,4 +1,4 @@
-package ru.landilf.memeorganizer.core.logging
+package ru.landilf.memeorganizer.data.logging
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals

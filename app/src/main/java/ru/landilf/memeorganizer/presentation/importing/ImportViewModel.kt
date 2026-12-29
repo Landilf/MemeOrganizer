@@ -20,6 +20,8 @@ import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
 import ru.landilf.memeorganizer.domain.usecase.meme.ImportMemesUseCase
 import ru.landilf.memeorganizer.domain.usecase.meme.SaveMemeDetailsUseCase
 
+private const val MAX_SAVED_UTF16_UNITS = 64 * 1024
+
 data class ImportUiState(
     val sources: List<String> = emptyList(),
     val selected: Set<String> = emptySet(),
@@ -40,7 +42,9 @@ sealed interface ImportSummary {
         val unsupported: Int = 0,
     ) : ImportSummary
 
-    data class Interrupted(val imported: Int) : ImportSummary
+    data object DraftUnavailable : ImportSummary
+
+    data class Interrupted(val imported: Int, val queueFailed: Boolean = false) : ImportSummary
 }
 
 @HiltViewModel
@@ -57,6 +61,10 @@ constructor(
         MutableStateFlow(
             ImportUiState(
                 sources = savedStateHandle["sources"] ?: emptyList(),
+                summary =
+                    if (savedStateHandle.get<Boolean>("oversized") == true)
+                        ImportSummary.DraftUnavailable
+                    else null,
                 detailsBySource =
                     savedStateHandle.get<ArrayList<String>>("draftKeys").orEmpty().associateWith {
                         key ->
@@ -82,22 +90,42 @@ constructor(
             _state.update { it.copy(sources = combined) }
             return
         }
-        val unique = sources.distinct()
-        persistSources(unique)
+        val unique = sources.toCollection(linkedSetOf())
+        val batch = unique.toList()
+        persistSources(batch)
         _state.value =
             ImportUiState(
-                sources = unique,
+                sources = batch,
                 detailsBySource = _state.value.detailsBySource.filterKeys { it in unique },
             )
     }
 
+    // SavedState shares the activity transaction with navigation and every other screen.
+    // Keep oversized selections in the ViewModel, never restore a truncated batch.
     private fun persistSources(sources: List<String>) {
-        savedStateHandle["sources"] = ArrayList(sources)
-        val drafts = _state.value.detailsBySource.keys
-        (drafts - sources.toSet()).forEach {
-            savedStateHandle.remove<ArrayList<String>>("draft:$it")
+        val details = _state.value.detailsBySource
+        val keys = sources.filter { it in details }
+        val units =
+            sources.sumOf { it.length.toLong() + 8 } +
+                keys.sumOf {
+                    val draft = details.getValue(it)
+                    2L * it.length +
+                        64 +
+                        draft.description.length +
+                        draft.tags.sumOf { tag -> tag.length + 8L }
+                }
+        val oversized = units > MAX_SAVED_UTF16_UNITS
+        val keep = if (oversized) emptySet() else keys.toSet()
+        savedStateHandle.get<ArrayList<String>>("draftKeys").orEmpty().forEach {
+            if (it !in keep) savedStateHandle.remove<ArrayList<String>>("draft:$it")
         }
-        savedStateHandle["draftKeys"] = ArrayList(drafts.intersect(sources.toSet()))
+        savedStateHandle["oversized"] = oversized
+        savedStateHandle["sources"] = if (oversized) arrayListOf<String>() else ArrayList(sources)
+        savedStateHandle["draftKeys"] = ArrayList(keep)
+        keep.forEach {
+            val draft = details.getValue(it)
+            savedStateHandle["draft:$it"] = ArrayList(listOf(draft.description) + draft.tags)
+        }
     }
 
     fun toggle(source: String) =
@@ -119,20 +147,23 @@ constructor(
             it.copy(
                 sources = remaining,
                 selected = emptySet(),
-                detailsBySource = it.detailsBySource.filterKeys { source -> source in remaining },
+                detailsBySource = it.detailsBySource.filterKeys { source -> source !in sources },
             )
         }
     }
 
     fun updateDetails(source: String, details: MemeDetails) {
-        savedStateHandle["draft:$source"] = ArrayList(listOf(details.description) + details.tags)
-        savedStateHandle["draftKeys"] = ArrayList(_state.value.detailsBySource.keys + source)
         _state.update { current ->
             current.copy(detailsBySource = current.detailsBySource + (source to details))
         }
+        persistSources(_state.value.sources)
     }
 
-    fun clearSummary() = _state.update { it.copy(summary = null) }
+    fun clearSummary() {
+        if (_state.value.summary == ImportSummary.DraftUnavailable)
+            savedStateHandle["oversized"] = false
+        _state.update { it.copy(summary = null) }
+    }
 
     fun startImport(deleteOriginals: Boolean = false) {
         if (_state.value.importing || _state.value.sources.isEmpty()) return
@@ -147,81 +178,82 @@ constructor(
             var failed = 0
             val importedMemeIds = mutableListOf<Long>()
             var indexingQueued = false
-            val remaining = sources.map { it.identifier }.toMutableList()
+            val remaining = sources.mapTo(linkedSetOf()) { it.identifier }
             suspend fun enqueueImportedMemes() {
                 if (!indexingQueued && importedMemeIds.isNotEmpty()) {
                     mediaIndexingRepository.enqueueAll(importedMemeIds)
                     indexingQueued = true
                 }
             }
-            try {
-                importMemes(sources).collect { progress ->
-                    val result = progress.latestResult
-                    when (result) {
-                        is ImportResult.Imported -> {
-                            imported++
-                            progress.latestSource?.identifier?.let { source ->
-                                val details = _state.value.detailsBySource[source]
-                                if (
-                                    details != null &&
-                                        (details.description.isNotBlank() ||
-                                            details.tags.isNotEmpty())
-                                ) {
-                                    saveMemeDetails(result.meme.id, details)
-                                }
+            val summary =
+                try {
+                    importMemes(sources).collect { progress ->
+                        val result = progress.latestResult
+                        when (result) {
+                            is ImportResult.Imported -> {
+                                imported++
                                 importedMemeIds += result.meme.id
-                                if (deleteOriginals && source in eligible)
-                                    originals.add(Original(source, result.meme.contentHash))
-                                remaining.remove(source)
+                                progress.latestSource?.identifier?.let { source ->
+                                    val details = _state.value.detailsBySource[source]
+                                    if (
+                                        details != null &&
+                                            (details.description.isNotBlank() ||
+                                                details.tags.isNotEmpty())
+                                    ) {
+                                        saveMemeDetails(result.meme.id, details)
+                                    }
+                                    if (deleteOriginals && source in eligible)
+                                        originals.add(Original(source, result.meme.contentHash))
+                                    remaining.remove(source)
+                                }
                             }
-                        }
 
-                        is ImportResult.Duplicate -> {
-                            duplicates++
-                            if (result.inTrash) trashed++
-                            remaining.remove(progress.latestSource?.identifier)
-                        }
+                            is ImportResult.Duplicate -> {
+                                duplicates++
+                                if (result.inTrash) trashed++
+                                remaining.remove(progress.latestSource?.identifier)
+                            }
 
-                        is ImportResult.Failed -> failed++
-                        null -> Unit
+                            is ImportResult.Failed -> failed++
+                            null -> Unit
+                        }
+                        _state.update { it.copy(completed = progress.completed) }
                     }
-                    _state.update { it.copy(completed = progress.completed) }
-                }
-                enqueueImportedMemes()
-                remaining.addAll(_state.value.sources.drop(sources.size))
-                persistSources(remaining)
-                _state.update {
-                    it.copy(
-                        importing = false,
-                        sources = remaining.toList(),
-                        detailsBySource =
-                            it.detailsBySource.filterKeys { source -> source in remaining },
-                        summary =
-                            ImportSummary.Completed(
-                                imported,
-                                duplicates,
-                                failed,
-                                trashed,
-                                originals,
-                                if (deleteOriginals) imported - originals.size else 0,
-                            ),
+                    enqueueImportedMemes()
+                    ImportSummary.Completed(
+                        imported,
+                        duplicates,
+                        failed,
+                        trashed,
+                        originals,
+                        if (deleteOriginals) imported - originals.size else 0,
                     )
+                } catch (exception: kotlinx.coroutines.CancellationException) {
+                    throw exception
+                } catch (_: Exception) {
+                    val queueFailed =
+                        try {
+                            enqueueImportedMemes()
+                            false
+                        } catch (exception: kotlinx.coroutines.CancellationException) {
+                            throw exception
+                        } catch (_: Exception) {
+                            true
+                        }
+                    ImportSummary.Interrupted(imported, queueFailed)
                 }
-            } catch (exception: kotlinx.coroutines.CancellationException) {
-                throw exception
-            } catch (_: Exception) {
-                runCatching { enqueueImportedMemes() }
-                remaining.addAll(_state.value.sources.drop(sources.size))
-                persistSources(remaining)
-                _state.update {
-                    it.copy(
-                        importing = false,
-                        sources = remaining.toList(),
-                        detailsBySource =
-                            it.detailsBySource.filterKeys { source -> source in remaining },
-                        summary = ImportSummary.Interrupted(imported),
-                    )
-                }
+            remaining.addAll(_state.value.sources.drop(sources.size))
+            val pending = remaining.toList()
+            persistSources(pending)
+            _state.update {
+                it.copy(
+                    importing = false,
+                    sources = pending,
+                    selected = emptySet(),
+                    detailsBySource =
+                        it.detailsBySource.filterKeys { source -> source in remaining },
+                    summary = summary,
+                )
             }
         }
     }

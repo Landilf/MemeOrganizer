@@ -12,7 +12,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import ru.landilf.memeorganizer.core.logging.LightLogStore
+import ru.landilf.memeorganizer.data.logging.LightLogStore
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.album.AlbumEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity

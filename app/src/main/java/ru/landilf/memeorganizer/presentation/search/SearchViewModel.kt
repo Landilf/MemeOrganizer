@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
-import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
+import ru.landilf.memeorganizer.data.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.domain.model.search.MemeSearchResult
 import ru.landilf.memeorganizer.domain.usecase.search.PrepareMemeSearchUseCase
 import ru.landilf.memeorganizer.domain.usecase.search.SearchMemesUseCase

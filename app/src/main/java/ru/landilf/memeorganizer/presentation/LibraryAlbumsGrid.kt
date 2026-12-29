@@ -78,23 +78,28 @@ internal fun LibraryAlbumsGrid(
     val memesById = remember(memes) { memes.associateBy(Meme::id) }
     AlbumGrid(albumsGridState) {
         items(visibleSystemAlbums, key = { "system_${it.name}" }) { album ->
-            val contents =
-                when (album) {
-                    SystemAlbum.RecentlyAdded -> memes.recentlyAdded(recentStartMillis)
-                    SystemAlbum.RecentlyUsed ->
-                        memes.filter {
-                            (it.lastUsedAt?.toEpochMilli() ?: Long.MIN_VALUE) >= recentStartMillis
+            val (count, cover) =
+                remember(album, memes, recentStartMillis) {
+                    val contents =
+                        when (album) {
+                            SystemAlbum.RecentlyAdded -> memes.recentlyAdded(recentStartMillis)
+                            SystemAlbum.RecentlyUsed ->
+                                memes.filter {
+                                    (it.lastUsedAt?.toEpochMilli() ?: Long.MIN_VALUE) >=
+                                        recentStartMillis
+                                }
                         }
-                }
-            val cover =
-                when (album) {
-                    SystemAlbum.RecentlyAdded -> contents.maxByOrNull { it.addedAt }
-                    SystemAlbum.RecentlyUsed ->
-                        contents.maxByOrNull { it.lastUsedAt ?: java.time.Instant.MIN }
+                    val cover =
+                        when (album) {
+                            SystemAlbum.RecentlyAdded -> contents.maxByOrNull { it.addedAt }
+                            SystemAlbum.RecentlyUsed ->
+                                contents.maxByOrNull { it.lastUsedAt ?: java.time.Instant.MIN }
+                        }
+                    contents.size to cover
                 }
             AlbumGridItem(
                 name = stringResource(album.title),
-                itemCount = contents.size,
+                itemCount = count,
                 cover = cover,
                 onOpen = { onOpenSystem(album) },
                 onToggle = { onToggle(album) },

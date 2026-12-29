@@ -1,4 +1,4 @@
-package ru.landilf.memeorganizer.core.logging
+package ru.landilf.memeorganizer.data.logging
 
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream

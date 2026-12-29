@@ -151,6 +151,7 @@ class MediaBrowserViewModelTest {
         vm.nextPage()
         nextRequested.await()
         val snapshot = vm.items
+        val firstDay = vm.galleryDays.first().items
         assertTrue(vm.more)
         vm.toggle(first)
         assertEquals(listOf(second), vm.readAlbumCovers())
@@ -162,11 +163,15 @@ class MediaBrowserViewModelTest {
         assertFalse(vm.more)
         assertEquals(1, vm.skipped)
         val both = vm.items
+        assertEquals(listOf(first), firstDay)
+        assertEquals(both, vm.galleryDays.flatMap { it.items })
         assertEquals(listOf(first, second), both)
         vm.toggle(second)
         vm.load(BrowserMode.Trash)
         testScheduler.runCurrent()
         assertEquals(listOf(second), vm.items)
+        assertTrue(vm.galleryDays.isEmpty())
+        vm.toggle(first)
         assertEquals(setOf(second.uri), vm.selected.keys)
         assertEquals(listOf(first), snapshot)
         assertEquals(listOf(first, second), both)

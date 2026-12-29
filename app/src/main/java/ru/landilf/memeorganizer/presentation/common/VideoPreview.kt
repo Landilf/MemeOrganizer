@@ -11,24 +11,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,7 +37,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -291,60 +280,23 @@ internal fun VideoPreview(
             }
         }
         if (started && active && controlsVisible) {
-            val sliderColors =
-                SliderDefaults.colors(
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = MaterialTheme.colorScheme.inversePrimary,
-                    disabledActiveTrackColor = MaterialTheme.colorScheme.primary,
-                    disabledInactiveTrackColor = MaterialTheme.colorScheme.inversePrimary,
-                )
-            Row(
-                Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = 80.dp)
-                    .fillMaxWidth()
-                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f))
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val progress = rememberSliderState()
-                progress.value =
-                    if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-                Slider(
-                    state = progress,
-                    onValueChange = {
-                        lastInteraction++
-                        scrubbing = true
-                        position = (it * duration).toInt()
-                    },
-                    onValueChangeFinished = {
-                        lastInteraction++
-                        scrubbing = false
-                        seekTo(position)
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = duration > 0 && seekAvailable,
-                    interactionSource = sliderInteractions,
-                    thumb = {
-                        Box(
-                            Modifier.size(20.dp)
-                                .background(MaterialTheme.colorScheme.primary, CircleShape)
-                        )
-                    },
-                    track = { sliderState ->
-                        SliderDefaults.Track(
-                            sliderState = sliderState,
-                            modifier = Modifier.height(10.dp),
-                            enabled = duration > 0 && seekAvailable,
-                            colors = sliderColors,
-                            thumbTrackGapSize = 0.dp,
-                        )
-                    },
-                )
-                Text(
-                    stringResource(R.string.video_position, position / 60000, position / 1000 % 60),
-                    color = androidx.compose.ui.graphics.Color.White,
-                )
-            }
+            VideoSeekBar(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                position = position,
+                duration = duration,
+                seekAvailable = seekAvailable,
+                sliderInteractions = sliderInteractions,
+                onScrub = {
+                    lastInteraction++
+                    scrubbing = true
+                    position = (it * duration).toInt()
+                },
+                onSeek = {
+                    lastInteraction++
+                    scrubbing = false
+                    seekTo(position)
+                },
+            )
         }
     }
 }

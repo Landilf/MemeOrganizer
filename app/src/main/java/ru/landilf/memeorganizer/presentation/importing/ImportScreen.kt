@@ -60,7 +60,7 @@ fun ImportScreen(
     var fullScreenSource by rememberSaveable { mutableStateOf<String?>(null) }
     var viewerControlsVisible by rememberSaveable { mutableStateOf(true) }
     var viewerInteraction by remember { mutableLongStateOf(0L) }
-    var pendingRemoval by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var pendingRemoval by remember { mutableStateOf<List<String>>(emptyList()) }
     var editingSource by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val tags by viewModel.tags.collectAsStateWithLifecycle()

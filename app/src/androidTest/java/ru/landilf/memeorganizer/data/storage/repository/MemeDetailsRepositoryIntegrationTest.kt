@@ -16,7 +16,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import ru.landilf.memeorganizer.core.logging.LightLogStore
+import ru.landilf.memeorganizer.data.logging.LightLogStore
 import ru.landilf.memeorganizer.data.storage.IndexingInProgress
 import ru.landilf.memeorganizer.data.storage.clearSearchData
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
