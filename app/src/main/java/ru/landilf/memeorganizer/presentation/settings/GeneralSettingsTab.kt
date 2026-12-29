@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
+import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.search.SearchHistoryViewModel
@@ -85,18 +86,18 @@ internal fun GeneralSettingsTab(
 private fun SearchHistorySettings(viewModel: SearchHistoryViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmClear by rememberSaveable { mutableStateOf(false) }
-    if (state.historyError) {
+    AnimatedExpander(state.historyError) {
         Text(stringResource(R.string.search_history_error), color = MaterialTheme.colorScheme.error)
     }
-    val history = state.history ?: return
+    val history = state.history
     SettingsSwitchRow(
         label = stringResource(R.string.search_history_enabled),
-        checked = history.enabled,
+        checked = history?.enabled,
         onCheckedChange = viewModel::setHistoryEnabled,
     )
     OutlinedButton(
         onClick = { confirmClear = true },
-        enabled = history.queries.isNotEmpty(),
+        enabled = !history?.queries.isNullOrEmpty(),
         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
     ) {
         ButtonLabel(stringResource(R.string.search_history_clear))

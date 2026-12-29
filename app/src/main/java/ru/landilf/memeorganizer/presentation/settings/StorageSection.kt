@@ -13,7 +13,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.storage.StorageGroup
-import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
@@ -63,7 +62,7 @@ internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = 
             ButtonLabel(stringResource(R.string.storage_refresh))
         }
     }
-    if (state.busy) AppLinearProgressIndicator(Modifier.fillMaxWidth())
+    SettingsProgress(state.busy)
     state.notice?.let { message ->
         AlertDialog(
             onDismissRequest = viewModel::dismiss,

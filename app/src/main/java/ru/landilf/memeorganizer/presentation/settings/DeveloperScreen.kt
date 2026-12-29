@@ -35,6 +35,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import ru.landilf.memeorganizer.BuildConfig
 import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.domain.model.settings.AppSettings
+import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
 import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
@@ -44,15 +46,15 @@ import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeveloperScreen(
+    settings: AppSettings,
     viewModel: DeveloperViewModel,
     onDisableDeveloperMode: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val status by viewModel.status.collectAsStateWithLifecycle()
-    val memes by viewModel.memes.collectAsStateWithLifecycle()
+    val memes = viewModel.memes.collectAsStateWithLifecycle().value
     val modelReleaseState by viewModel.models.modelReleaseState.collectAsStateWithLifecycle()
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val parallelism =
         remember(settings.indexingParallelism) {
             SliderState(settings.indexingParallelism.toFloat(), steps = 5, trackRange = 1f..7f)
@@ -85,7 +87,7 @@ fun DeveloperScreen(
             )
         }
     ) { padding ->
-        if (failurePickerVisible) {
+        if (failurePickerVisible && memes != null) {
             AlertDialog(
                 onDismissRequest = { failurePickerVisible = false },
                 title = { Text(stringResource(R.string.developer_simulate_failure_title)) },
@@ -124,17 +126,13 @@ fun DeveloperScreen(
                 .padding(AppSpacing.screen)
                 .verticalScroll(rememberScrollState())
         ) {
-            OutlinedButton(
-                onClick = onDisableDeveloperMode,
-                modifier = Modifier.fillMaxWidth().padding(bottom = AppSpacing.section),
-            ) {
-                ButtonLabel(stringResource(R.string.developer_mode_disable))
-            }
-            SettingsSectionTitle(
+            SettingsSectionTitle(stringResource(R.string.developer_section_indexing))
+            SettingsSubsectionTitle(
                 stringResource(
                     R.string.developer_indexing_parallelism,
                     parallelism.value.roundToInt(),
-                )
+                ),
+                modifier = Modifier.padding(top = AppSpacing.subsection),
             )
             Slider(
                 state = parallelism,
@@ -147,7 +145,7 @@ fun DeveloperScreen(
                 stringResource(R.string.developer_indexing_parallelism_description),
                 modifier = Modifier.padding(bottom = AppSpacing.section),
             )
-            SettingsSectionTitle(
+            SettingsSubsectionTitle(
                 stringResource(
                     R.string.developer_video_ocr_fps,
                     videoOcrFpsQuarters.value.roundToInt() / 4f,
@@ -160,11 +158,13 @@ fun DeveloperScreen(
                     viewModel.setVideoOcrFpsQuarters(videoOcrFpsQuarters.value.roundToInt())
                 },
             )
-            SettingsCaption(
-                stringResource(R.string.developer_video_ocr_fps_description),
-                modifier = Modifier.padding(bottom = AppSpacing.section),
+            SettingsCaption(stringResource(R.string.developer_video_ocr_fps_description))
+            SettingsSectionDivider()
+            SettingsSectionTitle(stringResource(R.string.developer_section_logs))
+            SettingsDescription(
+                stringResource(R.string.developer_logs_description),
+                modifier = Modifier.padding(top = AppSpacing.caption),
             )
-            SettingsDescription(stringResource(R.string.developer_logs_description))
             androidx.compose.foundation.layout.Row(
                 Modifier.padding(top = AppSpacing.section),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -175,15 +175,19 @@ fun DeveloperScreen(
                     modifier = Modifier.padding(start = AppSpacing.element),
                 )
             }
-            if (includeMedia)
+            AnimatedExpander(includeMedia) {
                 SettingsCaption(stringResource(R.string.developer_include_media_warning))
+            }
             LogExportActions(
                 folderName = settings.logDirectoryName,
+                folderUri = settings.logDirectoryUri,
                 includeMedia = includeMedia,
                 enabled = !status.isBusy(),
                 onChooseFolder = viewModel::chooseLogFolder,
-                onExport = viewModel::export,
+                onExport = { viewModel.export(it, settings) },
             )
+            SettingsSectionDivider()
+            SettingsSectionTitle(stringResource(R.string.developer_section_library_models))
             OutlinedButton(
                 onClick = {
                     if (
@@ -206,6 +210,15 @@ fun DeveloperScreen(
                 ButtonLabel(stringResource(R.string.developer_reindex_all))
             }
             OutlinedButton(
+                onClick = viewModel.models::openModelReleasePicker,
+                enabled = !status.isBusy() && modelReleaseState.progress == null,
+                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
+            ) {
+                ButtonLabel(stringResource(R.string.developer_model_release_picker))
+            }
+            SettingsSectionDivider()
+            SettingsSectionTitle(stringResource(R.string.developer_section_diagnostics))
+            OutlinedButton(
                 onClick = viewModel::runFusionSmokeTest,
                 enabled = !status.isBusy(),
                 modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
@@ -226,27 +239,24 @@ fun DeveloperScreen(
             ) {
                 ButtonLabel(stringResource(R.string.developer_asr_smoke_test))
             }
-            OutlinedButton(
-                onClick = viewModel.models::openModelReleasePicker,
-                enabled = !status.isBusy() && modelReleaseState.progress == null,
-                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
-            ) {
-                ButtonLabel(stringResource(R.string.developer_model_release_picker))
-            }
             if (BuildConfig.DEBUG) {
                 OutlinedButton(
                     onClick = { failurePickerVisible = true },
-                    enabled = !status.isBusy() && memes.isNotEmpty(),
+                    enabled = !status.isBusy() && !memes.isNullOrEmpty(),
                     modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
                 ) {
                     ButtonLabel(stringResource(R.string.developer_simulate_failure))
                 }
-                if (memes.isEmpty()) {
+                if (memes?.isEmpty() == true) {
                     SettingsCaption(
                         stringResource(R.string.developer_simulate_failure_hint),
                         Modifier.padding(top = AppSpacing.caption),
                     )
                 }
+            }
+            SettingsSectionDivider()
+            OutlinedButton(onClick = onDisableDeveloperMode, modifier = Modifier.fillMaxWidth()) {
+                ButtonLabel(stringResource(R.string.developer_mode_disable))
             }
             DeveloperOperationDialog(viewModel, status)
             if (

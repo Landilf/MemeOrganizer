@@ -18,10 +18,6 @@ import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 @HiltViewModel
 class AppSettingsViewModel @Inject constructor(private val repository: AppSettingsRepository) :
     ViewModel() {
-    val settings =
-        repository
-            .observeSettings()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
     val loadedSettings: StateFlow<AppSettings?> =
         repository
             .observeSettings()

@@ -57,6 +57,7 @@ import androidx.lifecycle.withResumed
 import java.io.File
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.search.MemeSearchResult
+import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.EmptyState
@@ -190,7 +191,7 @@ fun SearchScreen(
                     Icon(Icons.Default.Search, stringResource(R.string.search_title))
                 }
             }
-            if (historyState.historyError) {
+            AnimatedExpander(historyState.historyError) {
                 Text(
                     stringResource(R.string.search_history_error),
                     Modifier.padding(AppSpacing.section),
@@ -201,7 +202,10 @@ fun SearchScreen(
                 LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                     items(historyState.recentQueries(state.query), key = { it }) { query ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(end = AppSpacing.element),
+                            modifier =
+                                Modifier.animateItem()
+                                    .fillMaxWidth()
+                                    .padding(end = AppSpacing.element),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(

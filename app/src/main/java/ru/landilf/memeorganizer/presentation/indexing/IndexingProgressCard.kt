@@ -38,6 +38,7 @@ import ru.landilf.memeorganizer.data.indexing.IndexingStage
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingProgress
 import ru.landilf.memeorganizer.domain.model.ml.estimateIndexingRemaining
 import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
+import ru.landilf.memeorganizer.presentation.common.AnimatedSection
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
@@ -130,45 +131,47 @@ fun IndexingProgressCard(
                 ),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            if (queuePaused || !waitingForModel)
-                Text(
-                    text =
-                        if (queuePaused) {
-                            stringResource(R.string.indexing_progress_paused)
-                        } else {
-                            smoothedRemaining?.let { remaining ->
-                                stringResource(
-                                    R.string.indexing_progress_remaining,
-                                    formatDuration(remaining),
-                                )
-                            }
-                                ?: stringResource(
-                                    if (progress.processedCount == 0)
-                                        R.string.indexing_progress_estimating
-                                    else R.string.indexing_progress_estimate_unavailable
-                                )
-                        },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            if (waitingForModel) {
-                Text(
-                    text = stringResource(R.string.indexing_waiting_for_model),
-                    modifier = Modifier.fillMaxWidth(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                )
-                Button(onClick = onOpenModelSettings, modifier = Modifier.fillMaxWidth()) {
-                    ButtonLabel(stringResource(R.string.indexing_open_model_settings))
+            AnimatedSection(AppSpacing.element) {
+                if (queuePaused || !waitingForModel)
+                    Text(
+                        text =
+                            if (queuePaused) {
+                                stringResource(R.string.indexing_progress_paused)
+                            } else {
+                                smoothedRemaining?.let { remaining ->
+                                    stringResource(
+                                        R.string.indexing_progress_remaining,
+                                        formatDuration(remaining),
+                                    )
+                                }
+                                    ?: stringResource(
+                                        if (progress.processedCount == 0)
+                                            R.string.indexing_progress_estimating
+                                        else R.string.indexing_progress_estimate_unavailable
+                                    )
+                            },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                if (waitingForModel) {
+                    Text(
+                        text = stringResource(R.string.indexing_waiting_for_model),
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Button(onClick = onOpenModelSettings, modifier = Modifier.fillMaxWidth()) {
+                        ButtonLabel(stringResource(R.string.indexing_open_model_settings))
+                    }
                 }
-            }
-            if (progress.failedCount > 0) {
-                Text(
-                    stringResource(R.string.indexing_progress_failed, progress.failedCount),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                if (progress.failedCount > 0) {
+                    Text(
+                        stringResource(R.string.indexing_progress_failed, progress.failedCount),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
             OutlinedButton(
                 onClick = if (queuePaused) onResumeQueue else onPauseQueue,

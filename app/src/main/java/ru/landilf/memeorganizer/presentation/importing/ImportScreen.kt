@@ -34,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
+import ru.landilf.memeorganizer.presentation.common.AnimatedSection
+import ru.landilf.memeorganizer.presentation.common.AnimatedSelectionBar
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
@@ -252,19 +254,21 @@ fun ImportScreen(
             )
         },
         bottomBar = {
-            if (state.selected.isNotEmpty() && !state.importing)
-                NavigationBar {
-                    SelectionAction(
-                        stringResource(R.string.import_select_all),
-                        Icons.Default.SelectAll,
-                        onClick = viewModel::selectAll,
-                    )
-                    SelectionAction(
-                        stringResource(R.string.import_delete),
-                        Icons.Default.Delete,
-                        onClick = { pendingRemoval = state.selected.toList() },
-                    )
-                }
+            AnimatedSelectionBar {
+                if (state.selected.isNotEmpty() && !state.importing)
+                    NavigationBar {
+                        SelectionAction(
+                            stringResource(R.string.import_select_all),
+                            Icons.Default.SelectAll,
+                            onClick = viewModel::selectAll,
+                        )
+                        SelectionAction(
+                            stringResource(R.string.import_delete),
+                            Icons.Default.Delete,
+                            onClick = { pendingRemoval = state.selected.toList() },
+                        )
+                    }
+            }
         },
         floatingActionButton = {
             if (state.selected.isEmpty() && !state.importing && state.sources.isNotEmpty()) {
@@ -275,17 +279,19 @@ fun ImportScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (state.importing) {
-                LinearProgressIndicator(
-                    progress = {
-                        if (state.total == 0) 0f else state.completed.toFloat() / state.total
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    stringResource(R.string.import_progress, state.completed, state.total),
-                    modifier = Modifier.padding(AppSpacing.subsection),
-                )
+            AnimatedSection {
+                if (state.importing) {
+                    LinearProgressIndicator(
+                        progress = {
+                            if (state.total == 0) 0f else state.completed.toFloat() / state.total
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        stringResource(R.string.import_progress, state.completed, state.total),
+                        modifier = Modifier.padding(AppSpacing.subsection),
+                    )
+                }
             }
             MediaGrid {
                 items(state.sources, key = { it }) { source ->

@@ -8,7 +8,7 @@ import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.UpdateCheckPeriod
-import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
@@ -37,7 +37,7 @@ internal fun UpdatesSettingsTab(
         stringResource(R.string.settings_update_check_period),
         modifier = Modifier.padding(top = AppSpacing.section),
     )
-    if (!appSettings.automaticUpdateChecksEnabled) {
+    AnimatedExpander(!appSettings.automaticUpdateChecksEnabled) {
         SettingsCaption(
             stringResource(R.string.settings_update_period_hint),
             Modifier.padding(top = AppSpacing.caption),
@@ -89,9 +89,7 @@ internal fun UpdatesSettingsTab(
                 else -> MaterialTheme.colorScheme.onSurface
             },
     )
-    if (modelStatus == ModelStatus.Installing || modelStatus == ModelStatus.Checking) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-    }
+    SettingsProgress(modelStatus == ModelStatus.Installing || modelStatus == ModelStatus.Checking)
     Button(
         onClick = onPickModel,
         enabled = modelStatus != ModelStatus.Installing && modelStatus != ModelStatus.Checking,

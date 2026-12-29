@@ -229,6 +229,8 @@ fun AppRoot(
                             ),
                     ) { entry ->
                         SettingsScreen(
+                            appSettings = rootSettings,
+                            appSettingsViewModel = rootSettingsViewModel,
                             appUpdateState = appUpdateState,
                             modelUpdateState = modelUpdateState,
                             openUpdates = entry.arguments?.getString("tab") == "updates",
@@ -253,6 +255,7 @@ fun AppRoot(
                     composable("developer") { entry ->
                         val developerViewModel: DeveloperViewModel = hiltViewModel()
                         DeveloperScreen(
+                            settings = rootSettings,
                             viewModel = developerViewModel,
                             onDisableDeveloperMode = {
                                 if (

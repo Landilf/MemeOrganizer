@@ -36,6 +36,7 @@ import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.presentation.album.AlbumContentsScreen
+import ru.landilf.memeorganizer.presentation.common.AnimatedSection
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.EmptyState
 import ru.landilf.memeorganizer.presentation.common.MediaGrid
@@ -412,8 +413,14 @@ internal fun MainTabsScreen(
                 onLibrarySortDirectionSelected,
             )
             val waitingForModel = modelAvailable == false
-            if (indexingProgress != null && (waitingForModel || queuePaused)) {
-                IndexingPausedBanner(waitingForModel, onOpenModelSettings, onIndexingHistoryClick)
+            AnimatedSection {
+                if (indexingProgress != null && (waitingForModel || queuePaused)) {
+                    IndexingPausedBanner(
+                        waitingForModel,
+                        onOpenModelSettings,
+                        onIndexingHistoryClick,
+                    )
+                }
             }
             HorizontalPager(
                 state = pagerState,

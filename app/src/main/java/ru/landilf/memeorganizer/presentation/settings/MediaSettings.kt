@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
+import ru.landilf.memeorganizer.presentation.common.AnimatedSection
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
@@ -46,24 +47,26 @@ internal fun MediaStorageSettings(
     var shorter by rememberSaveable { mutableStateOf<Int?>(null) }
     SettingsSectionTitle(stringResource(R.string.trash_title))
     SettingsSwitchRow(stringResource(R.string.trash_use), settings.useTrash, vm::setUseTrash)
-    SettingsDescription(
-        stringResource(if (settings.useTrash) R.string.trash_note else R.string.trash_off)
-    )
-    if (settings.useTrash) {
-        SettingsSubsectionTitle(stringResource(R.string.trash_retention))
-        SettingsRadioGroup(
-            options = listOf(7, 14, 30, 0),
-            selected = settings.trashDays,
-            onSelect = { days ->
-                if (days > 0 && (settings.trashDays == 0 || days < settings.trashDays))
-                    shorter = days
-                else vm.setTrashDays(days)
-            },
-            label = {
-                if (it == 0) stringResource(R.string.trash_never)
-                else stringResource(R.string.trash_days, it)
-            },
+    AnimatedSection {
+        SettingsDescription(
+            stringResource(if (settings.useTrash) R.string.trash_note else R.string.trash_off)
         )
+        if (settings.useTrash) {
+            SettingsSubsectionTitle(stringResource(R.string.trash_retention))
+            SettingsRadioGroup(
+                options = listOf(7, 14, 30, 0),
+                selected = settings.trashDays,
+                onSelect = { days ->
+                    if (days > 0 && (settings.trashDays == 0 || days < settings.trashDays))
+                        shorter = days
+                    else vm.setTrashDays(days)
+                },
+                label = {
+                    if (it == 0) stringResource(R.string.trash_never)
+                    else stringResource(R.string.trash_days, it)
+                },
+            )
+        }
     }
     shorter?.let { days ->
         ConfirmationDialog(

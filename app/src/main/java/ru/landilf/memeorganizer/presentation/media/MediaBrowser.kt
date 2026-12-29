@@ -153,17 +153,19 @@ internal fun MediaBrowser(
         topBar = { BrowserTopBar(vm, mode, current, selecting, ::back) },
         bottomBar = {
             if (preview == null)
-                BrowserBottomBar(
-                    vm,
-                    mode,
-                    pager,
-                    access,
-                    selecting,
-                    onRestore = { restore = true },
-                    onPurge = { purge = true },
-                    onExport = { export.launch(it) },
-                    onPick = { onPick(it, true) },
-                )
+                AnimatedSelectionBar {
+                    BrowserBottomBar(
+                        vm,
+                        mode,
+                        pager,
+                        access,
+                        selecting,
+                        onRestore = { restore = true },
+                        onPurge = { purge = true },
+                        onExport = { export.launch(it) },
+                        onPick = { onPick(it, true) },
+                    )
+                }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -260,7 +262,7 @@ internal fun MediaBrowser(
                 }
                 return@Column
             }
-            if (vm.loading || (!gallery && vm.busy)) {
+            AnimatedExpander(vm.loading || (!gallery && vm.busy)) {
                 AppLinearProgressIndicator(Modifier.fillMaxWidth())
             }
             if (vm.loading) {
@@ -281,16 +283,18 @@ internal fun MediaBrowser(
                     ),
                     Modifier.padding(AppSpacing.element),
                 )
-                if (vm.skipped > 0) Text(stringResource(R.string.originals_skipped, vm.skipped))
-                if (!trash && selected.isNotEmpty()) {
-                    val bytes = selected.values.sumOf { it.bytes }
-                    Text(
-                        stringResource(
-                            R.string.originals_selected,
-                            Formatter.formatFileSize(context, bytes),
-                        ),
-                        Modifier.padding(horizontal = AppSpacing.element),
-                    )
+                AnimatedSection {
+                    if (vm.skipped > 0) Text(stringResource(R.string.originals_skipped, vm.skipped))
+                    if (!trash && selected.isNotEmpty()) {
+                        val bytes = selected.values.sumOf { it.bytes }
+                        Text(
+                            stringResource(
+                                R.string.originals_selected,
+                                Formatter.formatFileSize(context, bytes),
+                            ),
+                            Modifier.padding(horizontal = AppSpacing.element),
+                        )
+                    }
                 }
             }
             if (vm.items.isEmpty()) {

@@ -40,6 +40,10 @@
     <string name="settings_theme_dark">Тёмная</string>
     <string name="developer_mode_enabled">Режим разработчика включён</string>
     <string name="developer_mode_already_enabled">Режим разработчика уже включён</string>
+    <string name="developer_section_indexing">Индексация и OCR</string>
+    <string name="developer_section_logs">Журналы</string>
+    <string name="developer_section_library_models">Библиотека и модели</string>
+    <string name="developer_section_diagnostics">Диагностика</string>
     <string name="developer_mode_disable">Отключить режим разработчика</string>
     <string name="settings_system_albums">Системные альбомы</string>
 
@@ -328,6 +332,8 @@
     <string name="settings_automatic_backup">Автоматическое резервное копирование</string>
     <string name="settings_automatic_backup_description">Архивы сохраняются в выбранной папке. Если число мемов уменьшится вдвое или сильнее, приложение сохранит минимум две версии. Точное время запуска зависит от ограничений Android.</string>
     <string name="settings_automatic_backup_choose_directory">Выбрать папку</string>
+    <string name="settings_open_folder">Открыть папку</string>
+    <string name="settings_open_folder_error">Не удалось открыть папку. Проверь доступ к ней и наличие файлового менеджера.</string>
     <string name="settings_automatic_backup_directory">Папка: %1$s</string>
     <string name="settings_automatic_backup_directory_not_selected">не выбрана</string>
     <string name="settings_automatic_backup_period">Периодичность</string>

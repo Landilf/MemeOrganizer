@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.album.Album
+import ru.landilf.memeorganizer.presentation.common.AnimatedSection
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
@@ -64,12 +65,14 @@ fun AlbumNameDialog(
                     singleLine = true,
                     isError = errorText != null,
                 )
-                if (errorText != null) {
-                    Text(
-                        text = stringResource(errorText),
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = AppSpacing.element),
-                    )
+                AnimatedSection {
+                    if (errorText != null) {
+                        Text(
+                            text = stringResource(errorText),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = AppSpacing.element),
+                        )
+                    }
                 }
             }
         },

@@ -40,6 +40,7 @@ import ru.landilf.memeorganizer.presentation.LibraryMemeTile
 import ru.landilf.memeorganizer.presentation.MemeSelection
 import ru.landilf.memeorganizer.presentation.common.ActionMenuItem
 import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
+import ru.landilf.memeorganizer.presentation.common.AnimatedSelectionBar
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.CancelSelectionButton
@@ -136,19 +137,21 @@ internal fun AlbumContentsScreen(
                 )
         },
         bottomBar = {
-            if (selected.isNotEmpty()) {
-                NavigationBar {
-                    SelectionAction(
-                        stringResource(R.string.import_select_all),
-                        Icons.Default.SelectAll,
-                        onClick = { selection.replace(memes.mapTo(linkedSetOf(), Meme::id)) },
-                    )
-                    if (onRemoveMemes != null) {
+            AnimatedSelectionBar {
+                if (selected.isNotEmpty()) {
+                    NavigationBar {
                         SelectionAction(
-                            stringResource(R.string.albums_remove_memes),
-                            Icons.Default.Delete,
-                            onClick = { pendingRemoval = selected.toLongArray() },
+                            stringResource(R.string.import_select_all),
+                            Icons.Default.SelectAll,
+                            onClick = { selection.replace(memes.mapTo(linkedSetOf(), Meme::id)) },
                         )
+                        if (onRemoveMemes != null) {
+                            SelectionAction(
+                                stringResource(R.string.albums_remove_memes),
+                                Icons.Default.Delete,
+                                onClick = { pendingRemoval = selected.toLongArray() },
+                            )
+                        }
                     }
                 }
             }

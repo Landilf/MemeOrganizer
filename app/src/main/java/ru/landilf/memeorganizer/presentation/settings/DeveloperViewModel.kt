@@ -123,12 +123,8 @@ constructor(
     private val _reindexedCount = MutableStateFlow(0)
     val reindexedCount = _reindexedCount.asStateFlow()
 
-    val settings =
-        settingsRepository
-            .observeSettings()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
     val memes =
-        observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setIndexingParallelism(value: Int) {
         viewModelScope.launch { settingsRepository.setIndexingParallelism(value) }
@@ -165,9 +161,8 @@ constructor(
         }
     }
 
-    fun export(includeMedia: Boolean) {
+    fun export(includeMedia: Boolean, current: AppSettings) {
         if (_status.value.isBusy()) return
-        val current = settings.value
         val directory = current.logDirectoryUri ?: return
         launchOperation(start = CoroutineStart.UNDISPATCHED) {
             writeLogs(directory, current.logDirectoryName.orEmpty(), includeMedia)

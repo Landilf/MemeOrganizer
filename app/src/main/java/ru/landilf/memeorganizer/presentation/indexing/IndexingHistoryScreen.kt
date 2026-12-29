@@ -173,7 +173,7 @@ fun IndexingHistoryScreen(
                     ) {
                         if (showProgress)
                             progress.let { current ->
-                                item {
+                                item(key = "active-progress") {
                                     IndexingProgressCard(
                                         progress = current,
                                         activeStages = activeStages,
@@ -189,7 +189,8 @@ fun IndexingHistoryScreen(
                                             cancelConfirmationVisible = true
                                         },
                                         modifier =
-                                            Modifier.fillMaxWidth()
+                                            Modifier.animateItem()
+                                                .fillMaxWidth()
                                                 .padding(
                                                     horizontal = AppSpacing.subsection,
                                                     vertical = AppSpacing.element,
@@ -199,7 +200,9 @@ fun IndexingHistoryScreen(
                             }
                         items(visibleEntries, key = { it.key }) { entry ->
                             val modifier =
-                                Modifier.fillMaxWidth().padding(horizontal = AppSpacing.subsection)
+                                Modifier.animateItem()
+                                    .fillMaxWidth()
+                                    .padding(horizontal = AppSpacing.subsection)
                             when (entry) {
                                 is HistoryEntry.Indexing -> IndexingRunCard(entry.run, modifier)
                                 is HistoryEntry.Update -> UpdateRunCard(entry.update, modifier)
