@@ -100,11 +100,12 @@ constructor(
         savedStateHandle["draftKeys"] = ArrayList(drafts.intersect(sources.toSet()))
     }
 
-    fun toggle(source: String) = _state.update {
-        it.copy(
-            selected = if (source in it.selected) it.selected - source else it.selected + source
-        )
-    }
+    fun toggle(source: String) =
+        _state.update {
+            it.copy(
+                selected = if (source in it.selected) it.selected - source else it.selected + source
+            )
+        }
 
     fun clearSelection() = _state.update { it.copy(selected = emptySet()) }
 

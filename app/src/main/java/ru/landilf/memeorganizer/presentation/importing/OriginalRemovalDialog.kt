@@ -52,6 +52,7 @@ constructor(
     val backupSettings = settings.observeSettings()
     var permissionDenied by mutableStateOf(false)
         private set
+
     var backupFirst = true
     var backupFailed by mutableStateOf(false)
     var saving by mutableStateOf(false)
@@ -82,39 +83,40 @@ constructor(
         if (started) return
         started = true
         active = originals
-        operation = viewModelScope.launch {
-            if (backupFirst) {
-                saving = true
-                try {
-                    imports.awaitIdle()
-                    val current = settings.observeSettings().first()
-                    val directory = requireNotNull(current.automaticBackupDirectoryUri)
-                    checkNotNull(
-                        backups.saveArchive(
-                            directory.toUri(),
-                            false,
-                            current.backupCopies,
-                            originals.mapTo(hashSetOf()) { it.hash },
+        operation =
+            viewModelScope.launch {
+                if (backupFirst) {
+                    saving = true
+                    try {
+                        imports.awaitIdle()
+                        val current = settings.observeSettings().first()
+                        val directory = requireNotNull(current.automaticBackupDirectoryUri)
+                        checkNotNull(
+                            backups.saveArchive(
+                                directory.toUri(),
+                                false,
+                                current.backupCopies,
+                                originals.mapTo(hashSetOf()) { it.hash },
+                            )
                         )
-                    )
-                    settings.recordAutomaticBackupSuccess(directory, System.currentTimeMillis())
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    backupFailed = true
-                    result = emptySet()
-                    return@launch
-                } finally {
-                    saving = false
+                        settings.recordAutomaticBackupSuccess(directory, System.currentTimeMillis())
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        backupFailed = true
+                        result = emptySet()
+                        return@launch
+                    } finally {
+                        saving = false
+                    }
                 }
+                result =
+                    removal.remove(originals) {
+                        response = CompletableDeferred()
+                        requests.send(it)
+                        response.await()
+                    }
             }
-            result =
-                removal.remove(originals) {
-                    response = CompletableDeferred()
-                    requests.send(it)
-                    response.await()
-                }
-        }
     }
 
     fun reset() {
@@ -183,8 +185,7 @@ internal fun OriginalRemovalDialog(
                 val backupNote =
                     when {
                         backupSettings == null -> ""
-                        !configured ->
-                            stringResource(R.string.originals_backup_setup)
+                        !configured -> stringResource(R.string.originals_backup_setup)
                         else ->
                             stringResource(
                                 R.string.backup_originals_location,
@@ -264,7 +265,8 @@ internal fun OriginalRemovalDialog(
                             val skipped = items.size - result.size
                             Text(stringResource(R.string.originals_result, result.size, skipped))
                             if (skipped > 0) Text(stringResource(R.string.originals_result_note))
-                            if (vm.backupFirst) Text(stringResource(R.string.originals_backup_saved))
+                            if (vm.backupFirst)
+                                Text(stringResource(R.string.originals_backup_saved))
                         }
                     }
                 }

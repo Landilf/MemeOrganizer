@@ -158,13 +158,7 @@ class MemeDetailsRepositoryIntegrationTest {
         File(root, "memes").mkdirs()
         File(root, "memes/$name").writeText(name)
         return db.memeDao()
-            .insert(
-                imageEntity(
-                    fileName = "$name.png",
-                    contentHash = name,
-                    storedFileName = name,
-                )
-            )
+            .insert(imageEntity(fileName = "$name.png", contentHash = name, storedFileName = name))
     }
 
     @Test

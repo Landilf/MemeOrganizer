@@ -20,7 +20,14 @@ class LogExportFolderTest {
     private val folder = LogExportFolder(context)
 
     private fun pending(uri: Uri): Int? =
-        resolver.query(uri, arrayOf(MediaColumns.IS_PENDING, MediaColumns.RELATIVE_PATH), null, null, null)
+        resolver
+            .query(
+                uri,
+                arrayOf(MediaColumns.IS_PENDING, MediaColumns.RELATIVE_PATH),
+                null,
+                null,
+                null,
+            )
             ?.use {
                 if (!it.moveToFirst()) return@use null
                 assertEquals(DEFAULT_LOG_PATH, it.getString(1).trimEnd('/'))

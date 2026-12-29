@@ -76,16 +76,20 @@ class DebugLogExporterTest {
     fun batchesEachSourceAndKeepsHashesAcrossPageBoundary() = runTest {
         val memes = (1L..251L).map { meme(it * 2) }
         val calls = mutableListOf<Pair<String, List<Long>>>()
-        val files = bundle(memes) { ids, source ->
-            calls.add(source to ids)
-            if (source == "ocr") emptyList()
-            else ids.filter { it >= 500 }.map { speech.copy(memeId = it) }
-        }
+        val files =
+            bundle(memes) { ids, source ->
+                calls.add(source to ids)
+                if (source == "ocr") emptyList()
+                else ids.filter { it >= 500 }.map { speech.copy(memeId = it) }
+            }
         val pages = memes.map { it.id }.chunked(250)
         assertEquals(listOf("ocr", "asr").flatMap { src -> pages.map { src to it } }, calls)
         assertTrue(files.getValue("ocr_text.jsonl").isEmpty())
         val lines = files.getValue("asr_text.jsonl").decodeToString().trimEnd().lines()
-        assertEquals(listOf("hash500", "hash502"), lines.map { JSONObject(it).getString("file_hash") })
+        assertEquals(
+            listOf("hash500", "hash502"),
+            lines.map { JSONObject(it).getString("file_hash") },
+        )
         assertEquals(251, files.getValue("memes.jsonl").decodeToString().count { it == '\n' })
     }
 
@@ -99,7 +103,8 @@ class DebugLogExporterTest {
             files.keys.toList(),
         )
         assertTrue(content.contentEquals(files.getValue("media/hash2")))
-        val rows = files.getValue("memes.jsonl").decodeToString().trimEnd().lines().map(::JSONObject)
+        val rows =
+            files.getValue("memes.jsonl").decodeToString().trimEnd().lines().map(::JSONObject)
         assertEquals(listOf(false, true), rows.map { it.getBoolean("included") })
         assertEquals(listOf(1L, 2L), rows.map { it.getLong("meme_id") })
         assertEquals(meme(2).fileName, rows.last().getString("file_name"))

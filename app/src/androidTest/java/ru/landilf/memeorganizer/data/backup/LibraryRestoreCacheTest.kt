@@ -189,11 +189,7 @@ class LibraryRestoreCacheTest {
         database
             .memeDao()
             .insert(
-                imageEntity(
-                    fileName = "meme.png",
-                    contentHash = hash,
-                    storedFileName = oldName,
-                )
+                imageEntity(fileName = "meme.png", contentHash = hash, storedFileName = oldName)
             )
         val repository = backupRepository()
         val archive = File(root, "backup.zip")
@@ -464,9 +460,7 @@ class LibraryRestoreCacheTest {
         val recovery = LibraryMergeRecovery(context.filesDir)
         recovery.publish(
             candidate,
-            listOf(
-                LibraryMergeRecovery.Move("new", "fixture".toByteArray().sha256Hex(), "fixture")
-            ),
+            listOf(LibraryMergeRecovery.Move("new", "fixture".toByteArray().sha256Hex(), "fixture")),
         )
         assertEquals(1, database.memeDao().replaceMediaFile(id, "fixture", "new"))
         val sql = database.openHelper.writableDatabase
@@ -560,10 +554,8 @@ class LibraryRestoreCacheTest {
         repo.create(uri)
         val preview = repo.preview(uri)
         database.memeDao().updateDescription(id, "edited")
-        val error = runCatching {
-            repo.restore(uri, merge = false, preview = preview)
-        }
-            .exceptionOrNull()
+        val error =
+            runCatching { repo.restore(uri, merge = false, preview = preview) }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
         assertEquals("edited", database.memeDao().getById(id)?.description)
         assertEquals("fixture", File(context.filesDir, "memes/fixture").readText())
@@ -668,11 +660,7 @@ class LibraryRestoreCacheTest {
         database
             .memeDao()
             .insert(
-                imageEntity(
-                    fileName = "meme.png",
-                    contentHash = hash,
-                    storedFileName = "original",
-                )
+                imageEntity(fileName = "meme.png", contentHash = hash, storedFileName = "original")
             )
         val repository = backupRepository { error("scheduler unavailable") }
         val archive = File(root, "backup.zip")

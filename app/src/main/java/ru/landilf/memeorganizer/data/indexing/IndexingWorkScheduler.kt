@@ -26,9 +26,7 @@ class IndexingWorkScheduler internal constructor(private val workManager: WorkMa
                 .getWorkInfosByTag(MediaIndexingRepositoryImpl.INDEXING_WORK_TAG)
                 .get()
                 .filterNot { it.state.isFinished }
-        val byItem = work.associateBy { info ->
-            info.tags.firstOrNull { it.startsWith("item:") }
-        }
+        val byItem = work.associateBy { info -> info.tags.firstOrNull { it.startsWith("item:") } }
         for (item in items) {
             val run = item.runId ?: continue
             val existing =

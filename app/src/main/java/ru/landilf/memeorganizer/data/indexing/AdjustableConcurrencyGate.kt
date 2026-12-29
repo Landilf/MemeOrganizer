@@ -16,12 +16,13 @@ internal class AdjustableConcurrencyGate(private val limit: Flow<Int>) {
     suspend fun <T> withPermit(block: suspend () -> T): T {
         while (true) {
             combine(limit, active) { maximum, count -> count < maximum }.first { it }
-            val acquired = mutex.withLock {
-                if (active.value < limit.first()) {
-                    active.value++
-                    true
-                } else false
-            }
+            val acquired =
+                mutex.withLock {
+                    if (active.value < limit.first()) {
+                        active.value++
+                        true
+                    } else false
+                }
             if (acquired) break
         }
         try {

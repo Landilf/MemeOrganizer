@@ -29,7 +29,8 @@ data class SearchHistoryUiState(
 }
 
 @HiltViewModel
-class SearchHistoryViewModel internal constructor(
+class SearchHistoryViewModel
+internal constructor(
     history: Flow<SearchHistory>,
     private val logFailure: (Exception) -> Unit,
     private val updateHistory: suspend ((SearchHistory) -> SearchHistory) -> Unit,

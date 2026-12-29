@@ -53,57 +53,62 @@ internal class LogExportFolder(private val context: Context) {
 
     @RequiresApi(29)
     private fun createPending(archive: LogArchive): Uri {
-        val values = ContentValues().apply {
-            put(MediaColumns.DISPLAY_NAME, archive.name)
-            put(MediaColumns.MIME_TYPE, archive.mime)
-            put(MediaColumns.RELATIVE_PATH, "$DEFAULT_LOG_PATH/")
-            put(MediaColumns.IS_PENDING, 1)
-        }
+        val values =
+            ContentValues().apply {
+                put(MediaColumns.DISPLAY_NAME, archive.name)
+                put(MediaColumns.MIME_TYPE, archive.mime)
+                put(MediaColumns.RELATIVE_PATH, "$DEFAULT_LOG_PATH/")
+                put(MediaColumns.IS_PENDING, 1)
+            }
         val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         return resolver.insert(files, values) ?: throw IOException("Cannot create log archive")
     }
 
     private fun displayName(uri: Uri): String? =
         runCatching {
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                if (it.moveToFirst()) it.getString(0) else null
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                }
             }
-        }.getOrNull()
+            .getOrNull()
 
     suspend fun publish(
         directory: String,
         archive: LogArchive,
         write: suspend (Uri) -> Unit,
-    ): String = withContext(Dispatchers.IO) {
-        val standard = directory == DEFAULT_LOG_LOCATION
-        val document =
-            if (standard) null
-            else {
-                val tree = requireNotNull(DocumentFile.fromTreeUri(context, directory.toUri()))
-                tree.createFile(archive.mime, archive.name)
-                    ?: throw IOException("Cannot create log document")
+    ): String =
+        withContext(Dispatchers.IO) {
+            val standard = directory == DEFAULT_LOG_LOCATION
+            val document =
+                if (standard) null
+                else {
+                    val tree = requireNotNull(DocumentFile.fromTreeUri(context, directory.toUri()))
+                    tree.createFile(archive.mime, archive.name)
+                        ?: throw IOException("Cannot create log document")
+                }
+            val destination =
+                document?.uri
+                    ?: if (Build.VERSION.SDK_INT >= 29) createPending(archive)
+                    else error("The default log folder requires Android 10 or later")
+            try {
+                currentCoroutineContext().ensureActive()
+                write(destination)
+                currentCoroutineContext().ensureActive()
+                if (standard && Build.VERSION.SDK_INT >= 29) {
+                    val values = ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }
+                    check(resolver.update(destination, values, null, null) == 1)
+                }
+                displayName(destination) ?: archive.name
+            } catch (error: Exception) {
+                // Only remove the document allocated for this attempt, never an earlier export.
+                val removed =
+                    runCatching {
+                            if (standard) resolver.delete(destination, null, null) == 1
+                            else DocumentsContract.deleteDocument(resolver, destination)
+                        }
+                        .getOrDefault(false)
+                if (!removed) throw LogCleanupException(error)
+                throw error
             }
-        val destination =
-            document?.uri
-                ?: if (Build.VERSION.SDK_INT >= 29) createPending(archive)
-                else error("The default log folder requires Android 10 or later")
-        try {
-            currentCoroutineContext().ensureActive()
-            write(destination)
-            currentCoroutineContext().ensureActive()
-            if (standard && Build.VERSION.SDK_INT >= 29) {
-                val values = ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }
-                check(resolver.update(destination, values, null, null) == 1)
-            }
-            displayName(destination) ?: archive.name
-        } catch (error: Exception) {
-            // Only remove the document allocated for this attempt, never an earlier export.
-            val removed = runCatching {
-                if (standard) resolver.delete(destination, null, null) == 1
-                else DocumentsContract.deleteDocument(resolver, destination)
-            }.getOrDefault(false)
-            if (!removed) throw LogCleanupException(error)
-            throw error
         }
-    }
 }

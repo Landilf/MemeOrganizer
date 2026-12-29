@@ -171,7 +171,9 @@ internal class SearchDiagnostics(
                                 .put("bm25_raw", scores.bm25Scores[index])
                                 .put(
                                     "text_normalized",
-                                    if (denseUsed) ranking?.normalizedDenseByIndex?.get(index) ?: JSONObject.NULL
+                                    if (denseUsed)
+                                        ranking?.normalizedDenseByIndex?.get(index)
+                                            ?: JSONObject.NULL
                                     else JSONObject.NULL,
                                 )
                                 .put(

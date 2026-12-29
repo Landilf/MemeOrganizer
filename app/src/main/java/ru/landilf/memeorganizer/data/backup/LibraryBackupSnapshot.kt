@@ -64,10 +64,11 @@ internal fun stageBackup(
 internal fun LibraryBackupSnapshot.onlyMissing(known: Set<String>): LibraryBackupSnapshot {
     if (known.isEmpty()) return this
     val missing = memes.filterNot { it.contentHash in known }
-    val albumsWithNewMedia = albums.mapNotNull { album ->
-        val links = album.memeHashes.filterNot(known::contains)
-        if (links.isEmpty()) null else album.copy(memeHashes = links)
-    }
+    val albumsWithNewMedia =
+        albums.mapNotNull { album ->
+            val links = album.memeHashes.filterNot(known::contains)
+            if (links.isEmpty()) null else album.copy(memeHashes = links)
+        }
     return LibraryBackupSnapshot(missing, albumsWithNewMedia)
 }
 

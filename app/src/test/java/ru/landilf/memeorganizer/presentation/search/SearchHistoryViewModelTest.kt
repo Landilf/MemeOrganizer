@@ -69,10 +69,11 @@ class SearchHistoryViewModelTest {
     @Test
     fun cancellationDoesNotRetryOrReportFailure() = runTest {
         var attempts = 0
-        val history = flow<SearchHistory> {
-            attempts++
-            throw CancellationException()
-        }
+        val history =
+            flow<SearchHistory> {
+                attempts++
+                throw CancellationException()
+            }
         val vm = SearchHistoryViewModel(history, { fail() }) { throw CancellationException() }
         vm.clearHistory()
         advanceUntilIdle()

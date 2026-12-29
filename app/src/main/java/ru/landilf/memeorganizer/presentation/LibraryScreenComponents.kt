@@ -181,10 +181,7 @@ internal fun LibraryMemeTile(
         Modifier.fillMaxWidth()
             .aspectRatio(1f)
             .semantics { selected = checked }
-            .combinedClickable(
-                onClick = { selection.tap(meme.id, open) },
-                onLongClick = onHold,
-            )
+            .combinedClickable(onClick = { selection.tap(meme.id, open) }, onLongClick = onHold)
     ) {
         MediaThumbnail(
             Uri.fromFile(File(LocalContext.current.filesDir, "memes/${meme.storedFileName}")),

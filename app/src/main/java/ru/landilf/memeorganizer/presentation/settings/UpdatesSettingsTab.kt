@@ -51,10 +51,8 @@ internal fun UpdatesSettingsTab(
         label = { period ->
             stringResource(
                 when (period) {
-                    UpdateCheckPeriod.Every3Days ->
-                        R.string.settings_automatic_backup_period_3_days
-                    UpdateCheckPeriod.Weekly ->
-                        R.string.settings_automatic_backup_period_week
+                    UpdateCheckPeriod.Every3Days -> R.string.settings_automatic_backup_period_3_days
+                    UpdateCheckPeriod.Weekly -> R.string.settings_automatic_backup_period_week
                     UpdateCheckPeriod.Every2Weeks ->
                         R.string.settings_automatic_backup_period_2_weeks
                 }
@@ -63,8 +61,7 @@ internal fun UpdatesSettingsTab(
     )
     OutlinedButton(
         onClick = onCheckApp,
-        enabled =
-            !appUpdateState.checking && appUpdateState.downloadProgress == null,
+        enabled = !appUpdateState.checking && appUpdateState.downloadProgress == null,
         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
     ) {
         ButtonLabel(stringResource(R.string.settings_app_check_update))
@@ -75,12 +72,10 @@ internal fun UpdatesSettingsTab(
         stringResource(
             when (modelStatus) {
                 ModelStatus.Checking -> R.string.settings_model_checking
-                ModelStatus.NotInstalled ->
-                    R.string.settings_model_not_installed
+                ModelStatus.NotInstalled -> R.string.settings_model_not_installed
                 ModelStatus.Installing -> R.string.settings_model_installing
                 ModelStatus.Installed -> R.string.settings_model_installed
-                ModelStatus.InsufficientStorage ->
-                    R.string.settings_model_storage_error
+                ModelStatus.InsufficientStorage -> R.string.settings_model_storage_error
                 ModelStatus.Incompatible -> R.string.settings_model_incompatible
                 ModelStatus.Error -> R.string.settings_model_error
             }
@@ -94,29 +89,21 @@ internal fun UpdatesSettingsTab(
                 else -> MaterialTheme.colorScheme.onSurface
             },
     )
-    if (
-        modelStatus == ModelStatus.Installing ||
-            modelStatus == ModelStatus.Checking
-    ) {
+    if (modelStatus == ModelStatus.Installing || modelStatus == ModelStatus.Checking) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
     }
     Button(
         onClick = onPickModel,
-        enabled =
-            modelStatus != ModelStatus.Installing &&
-                modelStatus != ModelStatus.Checking,
+        enabled = modelStatus != ModelStatus.Installing && modelStatus != ModelStatus.Checking,
         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
     ) {
         ButtonLabel(stringResource(R.string.settings_model_choose))
     }
     OutlinedButton(
         onClick = onCheckModel,
-        enabled =
-            !modelUpdateState.checking && modelUpdateState.progress == null,
+        enabled = !modelUpdateState.checking && modelUpdateState.progress == null,
         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
     ) {
-        ButtonLabel(
-            stringResource(R.string.settings_model_check_update)
-        )
+        ButtonLabel(stringResource(R.string.settings_model_check_update))
     }
 }

@@ -93,9 +93,7 @@ constructor(
     }
 
     fun setPeriod(period: AutomaticBackupPeriod) {
-        viewModelScope.launch {
-            settingsRepository.setAutomaticBackupPeriod(period)
-        }
+        viewModelScope.launch { settingsRepository.setAutomaticBackupPeriod(period) }
     }
 
     private val _saving = MutableStateFlow(false)

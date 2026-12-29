@@ -20,9 +20,7 @@ internal fun ImportSettings(settings: AppSettings, vm: AppSettingsViewModel) {
     SettingsSwitchRow(
         stringResource(R.string.originals_after_import),
         settings.deleteOriginals,
-        {
-            if (it) confirm = true else vm.setDeleteOriginals(false)
-        },
+        { if (it) confirm = true else vm.setDeleteOriginals(false) },
     )
     SettingsDescription(stringResource(R.string.originals_note))
     if (confirm)

@@ -48,7 +48,6 @@ internal fun List<Meme>.recentlyAdded(startMillis: Long) = filter {
     it.addedAt.toEpochMilli() >= startMillis
 }
 
-internal fun List<Meme>.recentlyUsed(startMillis: Long) = filter { meme ->
-    meme.lastUsedAt?.toEpochMilli()?.let { it >= startMillis } == true
-}
-    .sortedByDescending { it.lastUsedAt }
+internal fun List<Meme>.recentlyUsed(startMillis: Long) =
+    filter { meme -> meme.lastUsedAt?.toEpochMilli()?.let { it >= startMillis } == true }
+        .sortedByDescending { it.lastUsedAt }

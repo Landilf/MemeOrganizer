@@ -4,9 +4,8 @@ import ru.landilf.memeorganizer.domain.model.meme.Meme
 
 internal class ViewerCandidates(private val ids: List<Long>) {
     // Ranks belong to the original impression even after a result has been deleted.
-    private val ranks = buildMap<Long, Int> {
-        ids.forEachIndexed { index, id -> put(id, index + 1) }
-    }
+    private val ranks =
+        buildMap<Long, Int> { ids.forEachIndexed { index, id -> put(id, index + 1) } }
 
     fun rankOf(id: Long): Int? = ranks[id]
 

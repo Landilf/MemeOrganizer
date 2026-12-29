@@ -87,10 +87,7 @@ internal fun ModelDownloadProgressDialog(progress: ModelDownloadProgress, onCanc
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { confirmCancel = true },
-                enabled = !cancelling,
-            ) {
+            TextButton(onClick = { confirmCancel = true }, enabled = !cancelling) {
                 ButtonLabel(stringResource(R.string.cancel_button))
             }
         },

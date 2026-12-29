@@ -35,10 +35,7 @@ fun ImportSourceMenu(
     onGallery: () -> Unit,
     onFiles: () -> Unit,
 ) {
-    AnimatedDropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-    ) {
+    AnimatedDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         StaggeredMenuItem(order = 1, itemCount = 2, fromBelow = true) {
             ImportSourceItem(
                 title = R.string.library_import_gallery,

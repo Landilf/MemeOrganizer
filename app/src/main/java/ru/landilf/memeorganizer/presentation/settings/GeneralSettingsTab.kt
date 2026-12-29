@@ -22,10 +22,7 @@ internal fun GeneralSettingsTab(
     appSettingsViewModel: AppSettingsViewModel,
     onThemeChange: (ThemeMode) -> Unit,
 ) {
-    ThemeSettingsSection(
-        selected = appSettings.themeMode,
-        onSelect = onThemeChange,
-    )
+    ThemeSettingsSection(selected = appSettings.themeMode, onSelect = onThemeChange)
     SettingsSectionDivider()
     SettingsSectionTitle(stringResource(R.string.settings_dropdown_menu_style))
     SettingsRadioGroup(

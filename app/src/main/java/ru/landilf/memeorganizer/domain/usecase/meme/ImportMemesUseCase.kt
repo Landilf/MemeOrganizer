@@ -32,25 +32,26 @@ constructor(
     operator fun invoke(sources: List<ImportSource>): Flow<ImportProgress> {
         val pendingSources = sources.toList()
         return flow {
-            emit(ImportProgress(total = pendingSources.size, completed = 0))
-            var requestedBackup = false
-            pendingSources.forEachIndexed { index, source ->
-                val result = memeRepository.importMeme(source)
-                // Register before reporting success. The worker waits for all batches to finish.
-                if (!requestedBackup && result is ImportResult.Imported) {
-                    backups.afterChanges()
-                    requestedBackup = true
-                }
-                emit(
-                    ImportProgress(
-                        total = pendingSources.size,
-                        completed = index + 1,
-                        latestSource = source,
-                        latestResult = result,
+                emit(ImportProgress(total = pendingSources.size, completed = 0))
+                var requestedBackup = false
+                pendingSources.forEachIndexed { index, source ->
+                    val result = memeRepository.importMeme(source)
+                    // Register before reporting success. The worker waits for all batches to
+                    // finish.
+                    if (!requestedBackup && result is ImportResult.Imported) {
+                        backups.afterChanges()
+                        requestedBackup = true
+                    }
+                    emit(
+                        ImportProgress(
+                            total = pendingSources.size,
+                            completed = index + 1,
+                            latestSource = source,
+                            latestResult = result,
+                        )
                     )
-                )
+                }
             }
-        }
             .onStart { batches.update { it + 1 } }
             .onCompletion { batches.update { it - 1 } }
     }

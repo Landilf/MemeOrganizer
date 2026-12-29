@@ -33,15 +33,13 @@ internal fun NavGraphBuilder.searchDestinations(
     composable("search", popEnterTransition = { EnterTransition.None }) { entry ->
         val searchViewModel: SearchViewModel = hiltViewModel()
         LaunchedEffect(entry) {
-            entry.savedStateHandle
-                .getStateFlow(REMOVED_IDS_KEY, arrayListOf<Long>())
-                .collect { removed ->
-                    if (removed.isNotEmpty()) {
-                        searchViewModel.removeResults(removed.toSet())
-                        entry.savedStateHandle[REMOVED_IDS_KEY] =
-                            arrayListOf<Long>()
-                    }
+            entry.savedStateHandle.getStateFlow(REMOVED_IDS_KEY, arrayListOf<Long>()).collect {
+                removed ->
+                if (removed.isNotEmpty()) {
+                    searchViewModel.removeResults(removed.toSet())
+                    entry.savedStateHandle[REMOVED_IDS_KEY] = arrayListOf<Long>()
                 }
+            }
         }
         LaunchedEffect(entry) {
             entry.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -53,9 +51,7 @@ internal fun NavGraphBuilder.searchDestinations(
         val searchState by searchViewModel.state.collectAsStateWithLifecycle()
         SearchScreen(
             state = searchState,
-            onQueryChanged = { query ->
-                searchViewModel.updateQuery(query, searchAsYouType)
-            },
+            onQueryChanged = { query -> searchViewModel.updateQuery(query, searchAsYouType) },
             historyState = historyState,
             onConfirmQuery = {
                 searchViewModel.submitQuery()
@@ -88,8 +84,7 @@ internal fun NavGraphBuilder.searchDestinations(
         )
     }
     composable(
-        route =
-            "viewer/{memeId}?searchId={searchId}&rank={rank}&impressionAtMs={impressionAtMs}",
+        route = "viewer/{memeId}?searchId={searchId}&rank={rank}&impressionAtMs={impressionAtMs}",
         popExitTransition = { ExitTransition.None },
         arguments =
             listOf(
@@ -125,20 +120,16 @@ internal fun NavGraphBuilder.searchDestinations(
             }
         val candidates =
             remember(searchId, searchCandidateIds) {
-                if (searchId == null) null
-                else ViewerCandidates(searchCandidateIds.orEmpty())
+                if (searchId == null) null else ViewerCandidates(searchCandidateIds.orEmpty())
             }
-        val viewerMemes =
-            remember(memes, candidates) { candidates?.resolve(memes) ?: memes }
+        val viewerMemes = remember(memes, candidates) { candidates?.resolve(memes) ?: memes }
         if (memeId != null)
             LibraryViewer(
                 memes = viewerMemes,
                 initialId = memeId,
                 onDeleted = { id ->
-                    navController.previousBackStackEntry?.savedStateHandle?.let {
-                        state ->
-                        val old =
-                            state.get<ArrayList<Long>>(REMOVED_IDS_KEY).orEmpty()
+                    navController.previousBackStackEntry?.savedStateHandle?.let { state ->
+                        val old = state.get<ArrayList<Long>>(REMOVED_IDS_KEY).orEmpty()
                         state[REMOVED_IDS_KEY] = ArrayList(old + id)
                     }
                 },
@@ -168,12 +159,7 @@ internal fun NavGraphBuilder.searchDestinations(
                 },
                 onFavorite = { meme, isFavorite ->
                     val actionRank = candidates?.rankOf(meme.id) ?: rank
-                    if (
-                        isFavorite &&
-                            searchId != null &&
-                            actionRank > 0 &&
-                            impressionAtMs > 0
-                    ) {
+                    if (isFavorite && searchId != null && actionRank > 0 && impressionAtMs > 0) {
                         libraryViewModel.recordSearchFavorite(
                             searchId,
                             meme,

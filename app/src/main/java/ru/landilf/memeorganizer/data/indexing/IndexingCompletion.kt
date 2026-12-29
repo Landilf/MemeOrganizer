@@ -9,7 +9,8 @@ import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 private const val MAX_FAILURE_MESSAGE_LENGTH = 200
 private const val MAX_ATTEMPTS = 3
 
-internal class IndexingCompletion private constructor(
+internal class IndexingCompletion
+private constructor(
     val status: MediaIndexingStatus,
     val attempts: Int,
     val reason: String?,
@@ -25,24 +26,29 @@ internal class IndexingCompletion private constructor(
         withContext(NonCancellable) {
             database.withTransaction {
                 val updated =
-                    database.mediaIndexingDao().finishIfRunning(
-                        memeId,
-                        runId,
-                        MediaIndexingStatus.Running.storageValue,
-                        status.storageValue,
-                        attempts,
-                        reason,
-                        finishedAtMillis,
-                        releaseTag(),
-                    ) > 0
+                    database
+                        .mediaIndexingDao()
+                        .finishIfRunning(
+                            memeId,
+                            runId,
+                            MediaIndexingStatus.Running.storageValue,
+                            status.storageValue,
+                            attempts,
+                            reason,
+                            finishedAtMillis,
+                            releaseTag(),
+                        ) > 0
                 if (updated && status != MediaIndexingStatus.Pending) {
-                    database.mediaIndexingRunDao().recordTerminalResult(
-                        runId = runId,
-                        completedIncrement = if (status == MediaIndexingStatus.Partial) 1 else 0,
-                        failedIncrement = if (status == MediaIndexingStatus.Failed) 1 else 0,
-                        durationMillis = finishedAtMillis - startedAtMillis,
-                        finishedAtMillis = finishedAtMillis,
-                    )
+                    database
+                        .mediaIndexingRunDao()
+                        .recordTerminalResult(
+                            runId = runId,
+                            completedIncrement =
+                                if (status == MediaIndexingStatus.Partial) 1 else 0,
+                            failedIncrement = if (status == MediaIndexingStatus.Failed) 1 else 0,
+                            durationMillis = finishedAtMillis - startedAtMillis,
+                            finishedAtMillis = finishedAtMillis,
+                        )
                 }
                 updated
             }

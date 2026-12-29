@@ -51,27 +51,26 @@ constructor(
         return scheduleNewRun(memeIds)
     }
 
-    internal suspend fun recoverOnStartup() = scheduling.withLock {
-        if (queueController.isPaused()) return@withLock
-        val active =
-            database
-                .withTransaction {
-                    indexingDao.getByStatus(MediaIndexingStatus.Pending.storageValue) +
-                        indexingDao.getByStatus(MediaIndexingStatus.Running.storageValue)
-                }
-                .filter { it.runId != null && it.lastError != CANCELLED_REASON }
-        if (active.isEmpty()) return@withLock
-        if (modelInstaller.activePackage() == null) {
-            indexingRunDao.pauseActive(System.currentTimeMillis())
-            return@withLock
+    internal suspend fun recoverOnStartup() =
+        scheduling.withLock {
+            if (queueController.isPaused()) return@withLock
+            val active =
+                database
+                    .withTransaction {
+                        indexingDao.getByStatus(MediaIndexingStatus.Pending.storageValue) +
+                            indexingDao.getByStatus(MediaIndexingStatus.Running.storageValue)
+                    }
+                    .filter { it.runId != null && it.lastError != CANCELLED_REASON }
+            if (active.isEmpty()) return@withLock
+            if (modelInstaller.activePackage() == null) {
+                indexingRunDao.pauseActive(System.currentTimeMillis())
+                return@withLock
+            }
+            indexingRunDao.resumeActive(System.currentTimeMillis())
+            workScheduler.reconcile(active)
         }
-        indexingRunDao.resumeActive(System.currentTimeMillis())
-        workScheduler.reconcile(active)
-    }
 
-    override suspend fun resumePending() = scheduling.withLock {
-        resumeLocked()
-    }
+    override suspend fun resumePending() = scheduling.withLock { resumeLocked() }
 
     private suspend fun resumeLocked() {
         if (queueController.isPaused()) return
@@ -108,9 +107,8 @@ constructor(
                 ?.lastError
         }
 
-    private suspend fun queueChange(block: suspend () -> Unit) = scheduling.withLock {
-        withContext(Dispatchers.IO) { block() }
-    }
+    private suspend fun queueChange(block: suspend () -> Unit) =
+        scheduling.withLock { withContext(Dispatchers.IO) { block() } }
 
     private suspend fun detachActiveItem(previous: MediaIndexingEntity?, at: Long) {
         if (previous == null) return
@@ -184,12 +182,8 @@ constructor(
 
     override suspend fun reprocessAll(): Int = scheduleNewRun(memeDao.getAll().map { it.id })
 
-    private suspend fun scheduleNewRun(
-        memeIds: List<Long>,
-        annotationEdit: Boolean = false,
-    ): Int = scheduling.withLock {
-        scheduleLocked(memeIds, annotationEdit)
-    }
+    private suspend fun scheduleNewRun(memeIds: List<Long>, annotationEdit: Boolean = false): Int =
+        scheduling.withLock { scheduleLocked(memeIds, annotationEdit) }
 
     private suspend fun scheduleLocked(memeIds: List<Long>, annotationEdit: Boolean): Int =
         withContext(Dispatchers.IO) {

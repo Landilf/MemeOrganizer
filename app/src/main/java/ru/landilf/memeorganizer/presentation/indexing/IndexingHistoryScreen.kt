@@ -258,21 +258,22 @@ internal fun filterHistory(
     runs: List<MediaIndexingRun>,
     updates: List<UpdateHistoryEntry>,
     filter: HistoryFilter,
-): List<HistoryEntry> = buildList {
-    if (filter == HistoryFilter.All || filter == HistoryFilter.Indexing) {
-        addAll(runs.filterNot { it.isActive }.map { HistoryEntry.Indexing(it) })
-    }
-    addAll(
-        updates
-            .filter {
-                filter == HistoryFilter.All ||
-                    (filter == HistoryFilter.Model && it.kind == UpdateKind.Model) ||
-                    (filter == HistoryFilter.App && it.kind == UpdateKind.App)
+): List<HistoryEntry> =
+    buildList {
+            if (filter == HistoryFilter.All || filter == HistoryFilter.Indexing) {
+                addAll(runs.filterNot { it.isActive }.map { HistoryEntry.Indexing(it) })
             }
-            .map { HistoryEntry.Update(it) }
-    )
-}
-    .sortedByDescending { it.startedAtMillis }
+            addAll(
+                updates
+                    .filter {
+                        filter == HistoryFilter.All ||
+                            (filter == HistoryFilter.Model && it.kind == UpdateKind.Model) ||
+                            (filter == HistoryFilter.App && it.kind == UpdateKind.App)
+                    }
+                    .map { HistoryEntry.Update(it) }
+            )
+        }
+        .sortedByDescending { it.startedAtMillis }
 
 @Composable
 private fun UpdateRunCard(update: UpdateHistoryEntry, modifier: Modifier = Modifier) {

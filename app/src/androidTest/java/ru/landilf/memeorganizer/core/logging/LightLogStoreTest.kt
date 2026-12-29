@@ -23,9 +23,10 @@ class LightLogStoreTest {
     @Test
     fun cancelledInsertPropagatesWithoutReportingDroppedEvent() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Context>()
-        val context = object : ContextWrapper(app) {
-            override fun getFilesDir() = folder.root
-        }
+        val context =
+            object : ContextWrapper(app) {
+                override fun getFilesDir() = folder.root
+            }
         val cancellation = CancellationException("cancelled insert")
         val dao =
             object : LightLogDao {
@@ -33,7 +34,8 @@ class LightLogStoreTest {
 
                 override suspend fun payloadBytes() = error("Unexpected size query")
 
-                override suspend fun getAfterId(afterId: Long, limit: Int) = error("Unexpected read")
+                override suspend fun getAfterId(afterId: Long, limit: Int) =
+                    error("Unexpected read")
 
                 override suspend fun trimTo(maxEvents: Int) = error("Unexpected trim")
 

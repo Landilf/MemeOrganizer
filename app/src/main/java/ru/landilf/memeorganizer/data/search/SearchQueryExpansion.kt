@@ -13,9 +13,8 @@ internal object SearchQueryExpansion {
     fun expand(query: String): ExpandedSearchQuery {
         val normalizedQuery = query.trim().lowercase(Locale.ROOT)
         val tokens = SimpleBm25.tokenize(normalizedQuery)
-        val containsLaughter = tokens.any { token ->
-            cyrillicLaughter.matches(token) || latinLaughter.matches(token)
-        }
+        val containsLaughter =
+            tokens.any { token -> cyrillicLaughter.matches(token) || latinLaughter.matches(token) }
         if (!containsLaughter) return ExpandedSearchQuery(normalizedQuery, VERSION)
 
         val additions = canonicalLaughterTerms.filterNot(tokens::contains)
