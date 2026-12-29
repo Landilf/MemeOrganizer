@@ -5,12 +5,15 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.ContentCopy
@@ -19,6 +22,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
@@ -33,6 +37,11 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.core.storage.mediaContentUri
@@ -44,8 +53,10 @@ import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.MediaPager
+import ru.landilf.memeorganizer.presentation.common.OperationDialog
 import ru.landilf.memeorganizer.presentation.common.PreviewCheckbox
 import ru.landilf.memeorganizer.presentation.common.observeViewerInteractions
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,6 +81,7 @@ internal fun LibraryViewer(
     var pendingRemoval by rememberSaveable(currentAlbumId) { mutableStateOf<Long?>(null) }
     var pendingAlbumMemeId by rememberSaveable { mutableStateOf<Long?>(null) }
     var secondaryMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    var infoId by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingExportId by rememberSaveable { mutableStateOf<Long?>(null) }
     var hasShownMedia by remember(initialId) { mutableStateOf(false) }
     val context = LocalContext.current
@@ -121,6 +133,10 @@ internal fun LibraryViewer(
         if (pager.currentPage >= memes.size) {
             pager.scrollToPage(memes.lastIndex)
         }
+    }
+    infoId?.let { id ->
+        memes.firstOrNull { it.id == id }?.let { meme -> FileInfoDialog(meme) { infoId = null } }
+            ?: LaunchedEffect(id) { infoId = null }
     }
     if (pendingDelete != null) {
         DeleteMemesConfirmationDialog(
@@ -178,6 +194,7 @@ internal fun LibraryViewer(
                 interactionVersion = viewerInteraction,
                 autoHideEnabled =
                     !secondaryMenuExpanded &&
+                        infoId == null &&
                         edit == null &&
                         pendingAlbumMemeId == null &&
                         pendingDelete == null &&
@@ -321,7 +338,7 @@ internal fun LibraryViewer(
                                 onDismissRequest = { secondaryMenuExpanded = false },
                                 offset = DpOffset(x = 16.dp, y = 0.dp),
                             ) {
-                                val itemCount = if (currentAlbumId != null) 4 else 3
+                                val itemCount = if (currentAlbumId != null) 5 else 4
                                 ActionMenuItem(
                                     0,
                                     itemCount,
@@ -368,6 +385,16 @@ internal fun LibraryViewer(
                                         },
                                     )
                                 }
+                                ActionMenuItem(
+                                    itemCount - 1,
+                                    itemCount,
+                                    stringResource(R.string.library_file_info),
+                                    Icons.Default.Info,
+                                    onClick = {
+                                        secondaryMenuExpanded = false
+                                        infoId = memes.getOrNull(pager.currentPage)?.id
+                                    },
+                                )
                             }
                         }
                     }
@@ -403,4 +430,54 @@ private fun memeContentUri(context: android.content.Context, meme: Meme): Uri {
     val file = File(File(context.filesDir, "memes"), meme.storedFileName)
     check(file.isFile)
     return mediaContentUri(context, file, meme.fileName, meme.mimeType)
+}
+
+@Composable
+private fun FileInfoDialog(meme: Meme, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val bytes by
+        produceState<Long?>(null, meme.storedFileName) {
+            value =
+                withContext(Dispatchers.IO) {
+                    val file = File(context.filesDir, "memes/${meme.storedFileName}")
+                    if (file.isFile) file.length() else null
+                }
+        }
+    val date =
+        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+            .withZone(ZoneId.systemDefault())
+    OperationDialog(
+        title = stringResource(R.string.library_file_info),
+        busy = false,
+        onCancel = null,
+        onDismiss = onDismiss,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.subsection),
+        ) {
+            FileInfoField(R.string.library_file_name, meme.fileName)
+            FileInfoField(
+                R.string.library_file_size,
+                bytes?.let { Formatter.formatFileSize(context, it) }
+                    ?: stringResource(R.string.library_info_missing),
+            )
+            FileInfoField(R.string.library_file_type, meme.mimeType)
+            FileInfoField(R.string.library_file_added, date.format(meme.addedAt))
+            FileInfoField(R.string.library_file_usage, meme.usageCount.toString())
+            meme.lastUsedAt?.let { FileInfoField(R.string.library_file_last_used, date.format(it)) }
+        }
+    }
+}
+
+@Composable
+private fun FileInfoField(@androidx.annotation.StringRes label: Int, value: String) {
+    Column {
+        Text(
+            stringResource(label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
 }

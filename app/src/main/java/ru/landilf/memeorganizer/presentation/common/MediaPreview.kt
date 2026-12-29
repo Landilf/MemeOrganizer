@@ -14,10 +14,10 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,6 +42,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 private suspend fun loadOriginalImage(context: android.content.Context, uri: Uri): Bitmap? =
     withContext(Dispatchers.IO) {
@@ -162,7 +163,7 @@ internal fun BoxScope.SelectionIndicator() {
     Checkbox(
         checked = true,
         onCheckedChange = null,
-        modifier = Modifier.align(Alignment.TopEnd).minimumInteractiveComponentSize(),
+        modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacing.mediaGrid),
     )
 }
 

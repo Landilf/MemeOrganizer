@@ -78,19 +78,23 @@ internal fun LibraryAlbumsGrid(
     val memesById = remember(memes) { memes.associateBy(Meme::id) }
     AlbumGrid(albumsGridState) {
         items(visibleSystemAlbums, key = { "system_${it.name}" }) { album ->
+            val contents =
+                when (album) {
+                    SystemAlbum.RecentlyAdded -> memes.recentlyAdded(recentStartMillis)
+                    SystemAlbum.RecentlyUsed ->
+                        memes.filter {
+                            (it.lastUsedAt?.toEpochMilli() ?: Long.MIN_VALUE) >= recentStartMillis
+                        }
+                }
             val cover =
                 when (album) {
-                    SystemAlbum.RecentlyAdded ->
-                        memes
-                            .filter { it.addedAt.toEpochMilli() >= recentStartMillis }
-                            .maxByOrNull { it.addedAt }
+                    SystemAlbum.RecentlyAdded -> contents.maxByOrNull { it.addedAt }
                     SystemAlbum.RecentlyUsed ->
-                        memes
-                            .filter { (it.lastUsedAt?.toEpochMilli() ?: 0L) >= recentStartMillis }
-                            .maxByOrNull { it.lastUsedAt ?: java.time.Instant.MIN }
+                        contents.maxByOrNull { it.lastUsedAt ?: java.time.Instant.MIN }
                 }
             AlbumGridItem(
                 name = stringResource(album.title),
+                itemCount = contents.size,
                 cover = cover,
                 onOpen = { onOpenSystem(album) },
                 onToggle = { onToggle(album) },
@@ -102,6 +106,7 @@ internal fun LibraryAlbumsGrid(
             val target = AlbumSelection.Custom(album.id)
             AlbumGridItem(
                 name = album.name,
+                itemCount = album.itemCount,
                 cover = album.coverMemeId?.let(memesById::get),
                 onOpen = { onOpen(album.id) },
                 onToggle = { onToggle(target) },

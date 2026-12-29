@@ -23,7 +23,9 @@ constructor(
     override fun observeAlbums() =
         albumDao.observeAlbums().map { albums ->
             albums.map { album ->
-                mapper.toDomain(album.album).copy(coverMemeId = album.coverMemeId)
+                mapper
+                    .toDomain(album.album)
+                    .copy(coverMemeId = album.coverMemeId, itemCount = album.itemCount)
             }
         }
 

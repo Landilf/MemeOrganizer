@@ -36,10 +36,8 @@ internal suspend fun InputStream.mediaHash(): String {
 
 internal class DeviceMedia
 @Inject
-constructor(
-    @param:ApplicationContext private val context: Context,
-    private val memes: MemeDao,
-) : DeviceMediaRepository {
+constructor(@param:ApplicationContext private val context: Context, private val memes: MemeDao) :
+    DeviceMediaRepository {
     private val resolver = context.contentResolver
 
     private fun local(row: MemeEntity) = File(context.filesDir, "memes/${row.storedFileName}")
@@ -55,7 +53,7 @@ constructor(
         val sizes = library.mapTo(hashSetOf()) { local(it).length() }
         val byHash = library.associateBy { it.contentHash }
         val verified = mutableSetOf<String>()
-        val albums = mutableSetOf<String>()
+        val albumSizes = mutableMapOf<String, Int>()
         val batch = mutableListOf<MediaItem>()
         var skipped = 0
         val projection =
@@ -86,7 +84,12 @@ constructor(
             while (it.moveToNext()) {
                 currentCoroutineContext().ensureActive()
                 val bucket = it.getString(5).orEmpty()
-                if (albumsOnly && (bucket.isEmpty() || !albums.add(bucket))) continue
+                if (albumsOnly) {
+                    if (bucket.isEmpty()) continue
+                    val count = (albumSizes[bucket] ?: 0) + 1
+                    albumSizes[bucket] = count
+                    if (count > 1) continue
+                }
                 val size = it.getLong(3)
                 if (scan && (size <= 0 || size !in sizes)) continue
                 val base =
@@ -136,6 +139,9 @@ constructor(
                     batch.clear()
                 }
             }
+        }
+        if (albumsOnly) {
+            batch.replaceAll { it.copy(albumSize = albumSizes.getValue(it.album)) }
         }
         page(batch, true, skipped)
     }

@@ -47,6 +47,7 @@ class AlbumRepositoryIntegrationTest {
         assertFalse(repository.create(" коты ", setOf(other)))
         val album = repository.observeAlbums().first().single()
         assertEquals(second, album.coverMemeId)
+        assertEquals(2, album.itemCount)
         assertEquals(listOf(second, first), repository.observeMemes(album.id).first().map { it.id })
     }
 

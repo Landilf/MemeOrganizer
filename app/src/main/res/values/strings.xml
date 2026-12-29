@@ -219,6 +219,14 @@
     <string name="library_share">Поделиться</string>
     <string name="library_share_chooser">Отправить мем</string>
     <string name="library_share_error">Не удалось открыть меню отправки</string>
+    <string name="library_file_info">Сведения</string>
+    <string name="library_file_name">Имя файла</string>
+    <string name="library_file_size">Размер файла</string>
+    <string name="library_file_type">Тип файла</string>
+    <string name="library_file_added">Добавлен в библиотеку</string>
+    <string name="library_file_usage">Количество использований</string>
+    <string name="library_file_last_used">Последнее использование</string>
+    <string name="library_info_missing">—</string>
     <string name="library_export">Сохранить копию</string>
     <string name="library_export_success">Копия мема сохранена</string>
     <string name="library_export_error">Не удалось сохранить копию мема</string>
@@ -460,6 +468,8 @@
     <string name="trash_never">Никогда</string>
     <string name="trash_move">В корзину</string>
     <string name="trash_move_message">Мемы можно будет восстановить из корзины в настройках хранилища. Файлы в галерее останутся на месте.</string>
+    <string name="trash_restore_title">Восстановить из корзины?</string>
+    <string name="trash_restore_message">Выбранные мемы снова появятся в библиотеке.</string>
     <string name="trash_purge">Удалить безвозвратно?</string>
     <string name="trash_warning">Выбранные мемы и их данные будут удалены из приложения. Это могут быть единственные копии.</string>
     <string name="trash_empty">Корзина пуста</string>

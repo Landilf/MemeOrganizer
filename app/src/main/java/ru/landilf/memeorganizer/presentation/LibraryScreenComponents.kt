@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +80,7 @@ internal fun SortDirectionIcon(direction: SortDirection) {
 @Composable
 internal fun AlbumGridItem(
     name: String,
+    itemCount: Int,
     cover: Meme?,
     selected: Boolean,
     selecting: Boolean,
@@ -85,7 +88,7 @@ internal fun AlbumGridItem(
     onToggle: () -> Unit,
 ) {
     val context = LocalContext.current
-    AlbumCard(name, selected, selecting, onOpen, onToggle) {
+    AlbumCard(name, itemCount, selected, selecting, onOpen, onToggle) {
         if (cover != null) {
             MediaThumbnail(
                 uri = Uri.fromFile(File(context.filesDir, "memes/${cover.storedFileName}")),
@@ -107,6 +110,7 @@ internal fun AlbumGridItem(
 @Composable
 internal fun AlbumCard(
     name: String,
+    itemCount: Int,
     selected: Boolean,
     selecting: Boolean,
     onOpen: () -> Unit,
@@ -133,13 +137,31 @@ internal fun AlbumCard(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier =
+                            Modifier.weight(1f)
+                                .basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    initialDelayMillis = 2500,
+                                    repeatDelayMillis = 2500,
+                                    velocity = 30.dp,
+                                ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        stringResource(R.string.import_file_count, itemCount),
+                        modifier = Modifier.padding(start = AppSpacing.caption),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -154,13 +176,14 @@ internal fun LibraryMemeTile(
     open: () -> Unit,
 ) {
     val checked = meme.id in selection.ids
+    val onHold = { selection.hold(meme.id, open) }
     Box(
         Modifier.fillMaxWidth()
             .aspectRatio(1f)
             .semantics { selected = checked }
             .combinedClickable(
                 onClick = { selection.tap(meme.id, open) },
-                onLongClick = { selection.hold(meme.id, open) },
+                onLongClick = onHold,
             )
     ) {
         MediaThumbnail(
@@ -169,6 +192,7 @@ internal fun LibraryMemeTile(
             Modifier.fillMaxSize(),
         )
         MediaIndexingBadge(
+            onLongClick = onHold,
             status = status,
             modifier = Modifier.align(Alignment.BottomEnd).padding(AppSpacing.mediaGrid),
             onClick =

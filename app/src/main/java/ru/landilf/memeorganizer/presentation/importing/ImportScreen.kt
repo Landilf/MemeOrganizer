@@ -233,9 +233,13 @@ fun ImportScreen(
     }
     Scaffold(
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 colors = appTopBarColors(),
-                title = {},
+                title = {
+                    val count =
+                        if (state.selected.isEmpty()) state.sources.size else state.selected.size
+                    Text(stringResource(R.string.import_selected_count, count))
+                },
                 navigationIcon = {
                     if (state.selected.isNotEmpty() && !state.importing) {
                         CancelSelectionButton(onClick = viewModel::clearSelection)
@@ -244,14 +248,6 @@ fun ImportScreen(
                             ButtonLabel(stringResource(R.string.cancel_button))
                         }
                     }
-                },
-                actions = {
-                    Text(
-                        if (state.selected.isEmpty())
-                            stringResource(R.string.import_file_count, state.sources.size)
-                        else stringResource(R.string.import_selected_count, state.selected.size),
-                        Modifier.padding(end = 20.dp),
-                    )
                 },
             )
         },

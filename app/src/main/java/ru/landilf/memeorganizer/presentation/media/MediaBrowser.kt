@@ -83,6 +83,7 @@ internal fun MediaBrowser(
     val context = LocalContext.current
     val gallery = mode == BrowserMode.Gallery
     val trash = mode == BrowserMode.Trash
+    val originals = mode == BrowserMode.Originals
     var grants by
         remember(mode) { mutableStateOf(if (trash) emptySet<String>() else context.mediaGrants()) }
     val access = trash || grants.isNotEmpty()
@@ -90,7 +91,7 @@ internal fun MediaBrowser(
     var preview by remember { mutableStateOf<MediaItem?>(null) }
     val previewItems = vm.items
     val previewPager =
-        if (gallery && preview != null) {
+        if (!originals && preview != null) {
             val start = remember(preview) { previewItems.indexOf(preview).coerceAtLeast(0) }
             rememberPagerState(initialPage = start) { previewItems.size }
         } else null
@@ -99,8 +100,11 @@ internal fun MediaBrowser(
         LaunchedEffect(previewItems.size) { vm.nextPage() }
     }
     var purge by remember { mutableStateOf(false) }
+    var restore by remember { mutableStateOf(false) }
     val selected = vm.selected
     val selecting = selected.isNotEmpty() || (gallery && vm.busy)
+    val selectionCount =
+        if (vm.selectedAlbums.isNotEmpty()) vm.selectedAlbums.size else selected.size
     val folder = vm.folder
     val recentGrid = rememberLazyGridState()
     val albumsGrid = rememberLazyGridState()
@@ -184,7 +188,7 @@ internal fun MediaBrowser(
     fun back() {
         when {
             preview != null -> preview = null
-            gallery && selecting -> vm.clearSelection()
+            !originals && selecting -> vm.clearSelection()
             folder != null -> {
                 vm.folder = null
                 vm.load(mode)
@@ -195,6 +199,18 @@ internal fun MediaBrowser(
     }
     BackHandler { back() }
     vm.originals?.let { OriginalRemovalDialog(it, onDone = vm::finished) }
+    if (restore && selected.isNotEmpty()) {
+        ConfirmationDialog(
+            title = R.string.trash_restore_title,
+            message = R.string.trash_restore_message,
+            confirmLabel = R.string.dialog_restore,
+            onConfirm = {
+                restore = false
+                vm.trashAction(false)
+            },
+            onDismiss = { restore = false },
+        )
+    }
     if (purge && selected.isNotEmpty()) {
         ConfirmationDialog(
             title = R.string.trash_purge,
@@ -222,52 +238,63 @@ internal fun MediaBrowser(
     Scaffold(
         topBar = {
             Box {
-                TopAppBar(
-                    colors = appTopBarColors(),
-                    navigationIcon = {
-                        if (gallery && selecting && preview == null)
-                            CancelSelectionButton { back() }
-                        else BackButton { back() }
-                    },
-                    title = {
-                        Text(
-                            current?.name ?: folder?.folder ?: stringResource(mode.title),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    actions = {
-                        if (gallery && current != null) {
-                            PreviewCheckbox(current.name, current.uri in selected) {
-                                vm.toggle(current)
+                if (!originals && selecting && preview == null) {
+                    CenterAlignedTopAppBar(
+                        colors = appTopBarColors(),
+                        navigationIcon = { CancelSelectionButton { back() } },
+                        title = {
+                            Text(
+                                if (selectionCount > 0)
+                                    stringResource(R.string.import_selected_count, selectionCount)
+                                else folder?.folder ?: stringResource(mode.title),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                } else
+                    TopAppBar(
+                        colors = appTopBarColors(),
+                        navigationIcon = { BackButton { back() } },
+                        title = {
+                            Text(
+                                current?.name ?: folder?.folder ?: stringResource(mode.title),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        actions = {
+                            if (!originals && current != null) {
+                                PreviewCheckbox(current.name, current.uri in selected) {
+                                    vm.toggle(current)
+                                }
                             }
-                        }
-                        if (
-                            !gallery &&
-                                preview == null &&
-                                access &&
-                                !vm.error &&
-                                vm.items.isNotEmpty()
-                        ) {
-                            IconButton(
-                                enabled = !vm.busy,
-                                onClick = {
-                                    if (selected.size == vm.items.size) selected.clear()
-                                    else vm.items.forEach { selected[it.uri] = it }
-                                },
+                            if (
+                                originals &&
+                                    preview == null &&
+                                    access &&
+                                    !vm.error &&
+                                    vm.items.isNotEmpty()
                             ) {
-                                Icon(
-                                    Icons.Default.SelectAll,
-                                    stringResource(
-                                        if (selected.size == vm.items.size)
-                                            R.string.cancel_selection
-                                        else R.string.import_select_all
-                                    ),
-                                )
+                                IconButton(
+                                    enabled = !vm.busy,
+                                    onClick = {
+                                        if (selected.size == vm.items.size) selected.clear()
+                                        else vm.items.forEach { selected[it.uri] = it }
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.Default.SelectAll,
+                                        stringResource(
+                                            if (selected.size == vm.items.size)
+                                                R.string.cancel_selection
+                                            else R.string.import_select_all
+                                        ),
+                                    )
+                                }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
                 if (gallery && vm.busy) {
                     var visible by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
@@ -286,11 +313,14 @@ internal fun MediaBrowser(
             if (showTabs && access && preview == null && !selecting) GalleryTabs(pager)
             else if (selecting && preview == null) {
                 NavigationBar {
-                    if (gallery && (!showTabs || pager.currentPage == 0)) {
+                    if (!originals && (!showTabs || pager.currentPage == 0)) {
                         SelectionAction(
                             stringResource(R.string.import_select_all),
                             Icons.Default.SelectAll,
-                            onClick = { vm.selectGroup(folder?.album) },
+                            onClick = {
+                                if (trash) vm.items.forEach { selected[it.uri] = it }
+                                else vm.selectGroup(folder?.album)
+                            },
                             enabled = access && !vm.error && !vm.busy && vm.items.isNotEmpty(),
                         )
                     }
@@ -298,7 +328,7 @@ internal fun MediaBrowser(
                         SelectionAction(
                             stringResource(R.string.dialog_restore),
                             Icons.Default.Restore,
-                            { vm.trashAction(false) },
+                            { restore = true },
                             !vm.busy,
                         )
                         SelectionAction(
@@ -314,9 +344,11 @@ internal fun MediaBrowser(
                         )
                     }
                     SelectionAction(
-                        stringResource(
-                            if (gallery) R.string.import_confirm else R.string.dialog_delete
-                        ) + " (${selected.size})",
+                        when {
+                            gallery -> stringResource(R.string.import_confirm)
+                            trash -> stringResource(R.string.dialog_delete)
+                            else -> stringResource(R.string.dialog_delete) + " (${selected.size})"
+                        },
                         if (gallery) Icons.Default.Check else Icons.Default.Delete,
                         {
                             when {
@@ -553,6 +585,7 @@ private fun PickerAlbums(
         items(covers, key = { it.album }) { item ->
             AlbumCard(
                 name = item.folder,
+                itemCount = item.albumSize,
                 selected = item.album in selected,
                 selecting = selected.isNotEmpty() || vm.busy,
                 onOpen = {
@@ -616,9 +649,9 @@ private fun BrowserGrid(
                 }
             items(rows, key = { it.uri }) { item ->
                 val checked = item.uri in vm.selected
-                val open = { if (!gallery || !vm.busy) preview(item) }
+                val open = { if (mode == BrowserMode.Originals || !vm.busy) preview(item) }
                 val toggle = { vm.toggle(item) }
-                val tapToSelect = !gallery || selecting
+                val tapToSelect = mode == BrowserMode.Originals || selecting
                 Column(
                     Modifier.fillMaxWidth()
                         .semantics {
@@ -636,7 +669,7 @@ private fun BrowserGrid(
                         else if (size > 0) {
                             PickerThumbnail(uri, item.type, size, prefetch, Modifier.fillMaxSize())
                         }
-                        if (gallery && checked) {
+                        if (mode != BrowserMode.Originals && checked) {
                             SelectionIndicator()
                         } else if (checked) {
                             Surface(

@@ -1,6 +1,6 @@
 package ru.landilf.memeorganizer.presentation.common
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +31,7 @@ import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 @Composable
 fun MediaIndexingBadge(
     status: MediaIndexingStatus?,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
@@ -122,7 +123,10 @@ fun MediaIndexingBadge(
     }
     Surface(
         modifier =
-            modifier.clickable { if (onClick != null) onClick() else showDescription = true },
+            modifier.combinedClickable(
+                onClick = onClick ?: { showDescription = true },
+                onLongClick = onLongClick,
+            ),
         color = appearance.containerColor,
         contentColor = appearance.contentColor,
         shape = MaterialTheme.shapes.small,

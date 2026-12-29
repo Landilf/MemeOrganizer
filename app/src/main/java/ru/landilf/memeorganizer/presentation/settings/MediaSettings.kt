@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.presentation.settings
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -10,6 +11,7 @@ import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 @Composable
 internal fun ImportSettings(settings: AppSettings, vm: AppSettingsViewModel) {
@@ -77,13 +79,19 @@ internal fun MediaStorageSettings(
             onDismiss = { shorter = null },
         )
     }
-    OutlinedButton(onClick = onTrash, modifier = Modifier.fillMaxWidth()) {
+    OutlinedButton(
+        onClick = onTrash,
+        modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
+    ) {
         ButtonLabel(stringResource(R.string.trash_open))
     }
     SettingsSectionDivider()
     SettingsSectionTitle(stringResource(R.string.originals_title))
     SettingsDescription(stringResource(R.string.originals_description))
-    OutlinedButton(onClick = onOriginals, modifier = Modifier.fillMaxWidth()) {
+    OutlinedButton(
+        onClick = onOriginals,
+        modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
+    ) {
         ButtonLabel(stringResource(R.string.originals_scan))
     }
     SettingsSectionDivider()

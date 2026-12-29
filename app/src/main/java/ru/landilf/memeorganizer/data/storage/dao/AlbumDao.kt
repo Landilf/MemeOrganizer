@@ -12,7 +12,11 @@ import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 
 data class AlbumMemeSnapshot(val albumId: Long, val memeId: Long)
 
-data class AlbumWithCover(@Embedded val album: AlbumEntity, val coverMemeId: Long?)
+data class AlbumWithCover(
+    @Embedded val album: AlbumEntity,
+    val coverMemeId: Long?,
+    val itemCount: Int,
+)
 
 @Dao
 interface AlbumDao {
@@ -25,7 +29,11 @@ interface AlbumDao {
             SELECT memeId FROM album_memes
             WHERE albumId = albums.id AND memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL)
             ORDER BY rowid DESC LIMIT 1
-        ) AS coverMemeId
+        ) AS coverMemeId, (
+            SELECT COUNT(*) FROM album_memes AS links
+            JOIN memes ON memes.id = links.memeId
+            WHERE links.albumId = albums.id AND memes.trashedAtMillis IS NULL
+        ) AS itemCount
         FROM albums ORDER BY createdAtMillis DESC, id DESC
         """
     )

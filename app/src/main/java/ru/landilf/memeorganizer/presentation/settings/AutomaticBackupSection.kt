@@ -189,7 +189,7 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
         ) {
             OutlinedButton(
                 onClick = viewModel::useDefaultFolder,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
             ) {
                 ButtonLabel(
                     stringResource(R.string.backup_default_folder, DEFAULT_BACKUP_PATH)

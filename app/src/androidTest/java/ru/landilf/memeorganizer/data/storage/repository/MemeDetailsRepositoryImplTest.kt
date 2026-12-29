@@ -98,6 +98,7 @@ class MemeDetailsRepositoryImplTest {
         assertTrue(database.textEmbeddingDao().searchDocuments().isEmpty())
         assertTrue(database.albumDao().getAllMemeLinks().isEmpty())
         assertNull(database.albumDao().observeAlbums().first().single().coverMemeId)
+        assertEquals(0, database.albumDao().observeAlbums().first().single().itemCount)
         assertEquals(0, repository.observeTags().first().single().usageCount)
         assertEquals(id, database.memeDao().observeTrash().first().single().id)
 
