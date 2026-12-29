@@ -27,6 +27,7 @@ import ru.landilf.memeorganizer.data.indexing.IndexingEstimateSource
 import ru.landilf.memeorganizer.data.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
+import ru.landilf.memeorganizer.data.settings.ShareUsageStore
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.update.UpdateHistoryStore
 import ru.landilf.memeorganizer.domain.model.album.Album
@@ -202,6 +203,7 @@ class LibraryViewModelTest {
             ActiveIndexingStages(),
             IndexingEstimateSource(testContext, db.mediaIndexingDao()),
             history,
+            ShareUsageStore(testContext),
         )
     }
 

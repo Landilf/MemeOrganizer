@@ -47,6 +47,10 @@ class AppSettingsViewModel @Inject constructor(private val repository: AppSettin
         viewModelScope.launch { repository.setExpandableSortMenu(enabled) }
     }
 
+    fun setSystemShareMenu(enabled: Boolean) {
+        viewModelScope.launch { repository.setSystemShareMenu(enabled) }
+    }
+
     fun setAlternativeDropdownMenus(enabled: Boolean) {
         viewModelScope.launch { repository.setAlternativeDropdownMenus(enabled) }
     }

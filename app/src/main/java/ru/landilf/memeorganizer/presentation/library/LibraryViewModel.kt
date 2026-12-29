@@ -23,10 +23,12 @@ import ru.landilf.memeorganizer.data.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.update.UpdateHistoryStore
 import ru.landilf.memeorganizer.domain.model.meme.Meme
+import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
 import ru.landilf.memeorganizer.domain.repository.MemeExportRepository
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
+import ru.landilf.memeorganizer.domain.repository.ShareUsageRepository
 import ru.landilf.memeorganizer.domain.usecase.album.AddMemesToAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.CreateAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.DeleteAlbumUseCase
@@ -63,10 +65,23 @@ constructor(
     activeIndexingStages: ActiveIndexingStages,
     indexingEstimateSource: IndexingEstimateSource,
     updateHistory: UpdateHistoryStore,
+    private val shareUsage: ShareUsageRepository,
 ) : ViewModel() {
     init {
         viewModelScope.launch { memeThumbnailRepository.scheduleMissing() }
         viewModelScope.launch { modelInstaller.activePackage() }
+    }
+
+    suspend fun sharePreferences() = shareUsage.preferences()
+
+    suspend fun saveShareTypes(packageName: String, types: Set<MemeMediaType>) =
+        shareUsage.saveFileTypes(packageName, types)
+
+    suspend fun setShareActionVisible(action: String, visible: Boolean) =
+        shareUsage.setActionVisible(action, visible)
+
+    fun recordShareTarget(packageName: String) {
+        viewModelScope.launch { shareUsage.record(packageName) }
     }
 
     val modelAvailable = modelInstaller.modelAvailable

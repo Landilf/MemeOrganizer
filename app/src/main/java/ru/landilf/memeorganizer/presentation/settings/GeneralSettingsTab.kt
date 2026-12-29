@@ -46,6 +46,14 @@ internal fun GeneralSettingsTab(
         modifier = Modifier.padding(top = AppSpacing.caption),
     )
     SettingsSectionDivider()
+    SettingsSectionTitle(stringResource(R.string.library_share))
+    SettingsSwitchRow(
+        label = stringResource(R.string.settings_system_share_menu),
+        checked = appSettings.systemShareMenu,
+        onCheckedChange = appSettingsViewModel::setSystemShareMenu,
+    )
+    SettingsDescription(stringResource(R.string.settings_share_menu_note))
+    SettingsSectionDivider()
     ImportSettings(appSettings, appSettingsViewModel)
     SettingsSectionDivider()
     SettingsSectionTitle(stringResource(R.string.settings_system_albums))

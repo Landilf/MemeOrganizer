@@ -75,6 +75,43 @@ internal fun LibraryViewer(
     var pendingExportId by rememberSaveable { mutableStateOf<Long?>(null) }
     var hasShownMedia by remember(initialId) { mutableStateOf(false) }
     val context = LocalContext.current
+
+    val systemShareMenu = LocalSystemShareMenu.current
+    var sharingId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    fun share(meme: Meme, asFile: Boolean = false, target: ShareTarget? = null) {
+        shareMeme(context, meme, asFile, target)
+            .onSuccess {
+                sharingId = null
+                if (target != null) viewModel.recordShareTarget(target.component.packageName)
+                viewModel.markMemeUsed(meme.id)
+                onShare(meme)
+            }
+            .onFailure { error ->
+                AppLogger.app { "media.share.failed type=${error.javaClass.simpleName}" }
+                val message =
+                    if (target == null) R.string.library_share_error
+                    else R.string.library_share_target_error
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+    }
+
+    sharingId?.let { id ->
+        val selected = memes.firstOrNull { it.id == id }
+        if (selected != null) {
+            ShareMenu(
+                meme = selected,
+                loadPreferences = viewModel::sharePreferences,
+                saveTypes = viewModel::saveShareTypes,
+                saveAction = viewModel::setShareActionVisible,
+                onDismiss = { sharingId = null },
+                onShare = { target -> share(selected, target = target) },
+            )
+        } else if (hasShownMedia) {
+            LaunchedEffect(id) { sharingId = null }
+        }
+    }
+
     val exportLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) {
             destination ->
@@ -259,23 +296,8 @@ internal fun LibraryViewer(
                         }
                         IconButton(
                             onClick = {
-                                memes.getOrNull(pager.currentPage)?.let { meme ->
-                                    shareMeme(context, meme)
-                                        .onSuccess {
-                                            viewModel.markMemeUsed(meme.id)
-                                            onShare(meme)
-                                        }
-                                        .onFailure { error ->
-                                            AppLogger.app {
-                                                "media.share.failed type=${error.javaClass.simpleName}"
-                                            }
-                                            Toast.makeText(
-                                                    context,
-                                                    R.string.library_share_error,
-                                                    Toast.LENGTH_SHORT,
-                                                )
-                                                .show()
-                                        }
+                                memes.getOrNull(pager.currentPage)?.let {
+                                    if (systemShareMenu) share(it) else sharingId = it.id
                                 }
                             }
                         ) {
@@ -328,7 +350,12 @@ internal fun LibraryViewer(
                                 onDismissRequest = { secondaryMenuExpanded = false },
                                 offset = DpOffset(x = 16.dp, y = 0.dp),
                             ) {
-                                val itemCount = if (currentAlbumId != null) 5 else 4
+                                val gif =
+                                    memes.getOrNull(pager.currentPage)?.takeIf {
+                                        systemShareMenu && it.mediaType == MemeMediaType.Gif
+                                    }
+                                val infoIndex = if (currentAlbumId != null) 4 else 3
+                                val itemCount = infoIndex + if (gif != null) 2 else 1
                                 ActionMenuItem(
                                     0,
                                     itemCount,
@@ -376,7 +403,7 @@ internal fun LibraryViewer(
                                     )
                                 }
                                 ActionMenuItem(
-                                    itemCount - 1,
+                                    infoIndex,
                                     itemCount,
                                     stringResource(R.string.library_file_info),
                                     Icons.Default.Info,
@@ -385,6 +412,18 @@ internal fun LibraryViewer(
                                         infoId = memes.getOrNull(pager.currentPage)?.id
                                     },
                                 )
+                                if (gif != null) {
+                                    ActionMenuItem(
+                                        infoIndex + 1,
+                                        itemCount,
+                                        stringResource(R.string.library_share_as_file),
+                                        Icons.Default.Share,
+                                        onClick = {
+                                            secondaryMenuExpanded = false
+                                            share(gif, asFile = true)
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -398,21 +437,29 @@ private fun copyMemeToClipboard(context: android.content.Context, meme: Meme): R
     runCatching {
         val uri = memeContentUri(context, meme)
         val clipboard = context.getSystemService(ClipboardManager::class.java)
-        val clip =
-            ClipData(ClipDescription(meme.fileName, arrayOf(meme.mimeType)), ClipData.Item(uri))
-        clipboard.setPrimaryClip(clip)
+        clipboard.setPrimaryClip(memeClipData(meme, uri))
     }
 
-private fun shareMeme(context: android.content.Context, meme: Meme): Result<Unit> = runCatching {
+private fun memeClipData(meme: Meme, uri: Uri): ClipData =
+    ClipData(ClipDescription(meme.fileName, arrayOf(meme.mimeType)), ClipData.Item(uri))
+
+private fun shareMeme(
+    context: android.content.Context,
+    meme: Meme,
+    asFile: Boolean,
+    target: ShareTarget?,
+): Result<Unit> = runCatching {
     val uri = memeContentUri(context, meme)
     val intent =
         Intent(Intent.ACTION_SEND)
-            .setType(meme.mimeType)
+            .setType(if (asFile) FILE_MIME else target?.mime ?: meme.mimeType)
+            .setComponent(target?.component)
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            .apply { clipData = ClipData.newRawUri(meme.fileName, uri) }
+            .apply { clipData = memeClipData(meme, uri) }
     context.startActivity(
-        Intent.createChooser(intent, context.getString(R.string.library_share_chooser))
+        if (target != null) intent
+        else Intent.createChooser(intent, context.getString(R.string.library_share_chooser))
     )
 }
 

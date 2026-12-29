@@ -21,6 +21,7 @@ import androidx.navigation.navArgument
 import kotlinx.coroutines.flow.Flow
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
+import ru.landilf.memeorganizer.presentation.library.LocalSystemShareMenu
 import ru.landilf.memeorganizer.presentation.importing.ImportScreen
 import ru.landilf.memeorganizer.presentation.importing.ImportViewModel
 import ru.landilf.memeorganizer.presentation.indexing.IndexingHistoryScreen
@@ -127,6 +128,7 @@ fun AppRoot(
             )
         }
         CompositionLocalProvider(
+            LocalSystemShareMenu provides rootSettings.systemShareMenu,
             LocalAlternativeDropdownMenus provides rootSettings.alternativeDropdownMenus,
             ru.landilf.memeorganizer.presentation.library.LocalUseTrash provides
                 rootSettings.useTrash,

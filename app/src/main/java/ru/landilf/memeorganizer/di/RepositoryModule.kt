@@ -10,6 +10,7 @@ import ru.landilf.memeorganizer.data.backup.LibraryBackupRepositoryImpl
 import ru.landilf.memeorganizer.data.indexing.MediaIndexingRepositoryImpl
 import ru.landilf.memeorganizer.data.media.DeviceMedia
 import ru.landilf.memeorganizer.data.settings.AppSettingsRepositoryImpl
+import ru.landilf.memeorganizer.data.settings.ShareUsageStore
 import ru.landilf.memeorganizer.data.storage.repository.AlbumRepositoryImpl
 import ru.landilf.memeorganizer.data.storage.repository.MemeDetailsRepositoryImpl
 import ru.landilf.memeorganizer.data.storage.repository.MemeExportRepositoryImpl
@@ -28,6 +29,7 @@ import ru.landilf.memeorganizer.domain.repository.MemeExportRepository
 import ru.landilf.memeorganizer.domain.repository.MemeRepository
 import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
+import ru.landilf.memeorganizer.domain.repository.ShareUsageRepository
 import ru.landilf.memeorganizer.domain.repository.TrashRepository
 
 @Module
@@ -62,6 +64,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindAlbumRepository(implementation: AlbumRepositoryImpl): AlbumRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindShareUsageRepository(implementation: ShareUsageStore): ShareUsageRepository
 
     @Binds
     @Singleton
