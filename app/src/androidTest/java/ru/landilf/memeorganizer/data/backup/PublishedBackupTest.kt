@@ -30,6 +30,11 @@ class PublishedBackupTest {
             }
         try {
             publish()
+            val nameOnDisk = requireNotNull(state.getString("name", null))
+            assertTrue(
+                nameOnDisk.startsWith("meme-organizer-library-backup-auto-") &&
+                    nameOnDisk.endsWith(".zip")
+            )
             val old = requireNotNull(state.getString("uri", null)).toUri()
             val bytes = requireNotNull(resolver.openInputStream(old)).use { it.readBytes() }
             assertThrows(IOException::class.java) {

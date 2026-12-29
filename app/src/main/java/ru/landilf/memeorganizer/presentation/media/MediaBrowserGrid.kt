@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -110,9 +107,8 @@ internal fun BrowserGrid(
                 }
             items(rows, key = { it.uri }) { item ->
                 val checked = item.uri in vm.selected
-                val open = { if (mode == BrowserMode.Originals || !vm.busy) preview(item) }
+                val open = { if (!vm.busy) preview(item) }
                 val toggle = { vm.toggle(item) }
-                val tapToSelect = mode == BrowserMode.Originals || selecting
                 Column(
                     Modifier.fillMaxWidth()
                         .semantics {
@@ -120,8 +116,8 @@ internal fun BrowserGrid(
                             selected = checked
                         }
                         .combinedClickable(
-                            onClick = if (tapToSelect) toggle else open,
-                            onLongClick = if (tapToSelect) open else toggle,
+                            onClick = if (selecting) toggle else open,
+                            onLongClick = if (selecting) open else toggle,
                         )
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
@@ -130,18 +126,7 @@ internal fun BrowserGrid(
                         else if (size > 0) {
                             PickerThumbnail(uri, item.type, size, prefetch, Modifier.fillMaxSize())
                         }
-                        if (mode != BrowserMode.Originals && checked) {
-                            SelectionIndicator()
-                        } else if (checked) {
-                            Surface(
-                                modifier =
-                                    Modifier.align(Alignment.TopEnd).padding(AppSpacing.caption),
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.primary,
-                            ) {
-                                Icon(Icons.Default.Check, null)
-                            }
-                        }
+                        if (checked) SelectionIndicator()
                     }
                     if (mode == BrowserMode.Originals) {
                         val label = listOf(item.folder, item.name).joinToString("/")

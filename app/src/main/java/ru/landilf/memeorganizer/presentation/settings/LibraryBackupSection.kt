@@ -31,6 +31,7 @@ import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val safety by viewModel.safety.collectAsStateWithLifecycle()
+    val manualFileName = stringResource(R.string.settings_library_backup_manual_filename)
     val createLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/zip")
@@ -127,7 +128,7 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
         Button(
             onClick = {
                 viewModel.clearStatus()
-                createLauncher.launch("meme-organizer-library-backup.zip")
+                createLauncher.launch(manualFileName)
             },
             enabled = !status.isBusy(),
             modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),

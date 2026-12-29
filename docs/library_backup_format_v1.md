@@ -1,6 +1,8 @@
 # Формат ручной резервной копии v1
 
-Архив имеет имя по умолчанию `meme-organizer-library-backup.zip` и формат ZIP.
+При ручном сохранении предлагается имя `meme-organizer-library-backup-manual.zip`.
+Автоматические копии, в том числе по кнопке «Создать копию сейчас», получают имя
+`meme-organizer-library-backup-auto-<UUID>.zip`. Формат ZIP не зависит от имени файла.
 Его корневой файл `manifest.json` — обычный JSON (не JSON Lines); медиа находятся
 по путям `media/<sha256>`.
 

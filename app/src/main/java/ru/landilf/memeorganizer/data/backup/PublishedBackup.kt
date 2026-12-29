@@ -12,6 +12,8 @@ import java.io.OutputStream
 import java.util.UUID
 import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_PATH
 
+internal fun automaticBackupBaseName() = "meme-organizer-library-backup-auto-${UUID.randomUUID()}"
+
 @RequiresApi(29)
 internal class PublishedBackup(
     context: Context,
@@ -50,7 +52,7 @@ internal class PublishedBackup(
         revision: String? = null,
         write: (OutputStream) -> Unit,
     ) {
-        val name = "MemeOrganizer-" + UUID.randomUUID() + ".zip"
+        val name = "${automaticBackupBaseName()}.zip"
         val values =
             ContentValues().apply {
                 put(MediaColumns.DISPLAY_NAME, name)

@@ -25,18 +25,16 @@ internal fun BrowserTopBar(
     vm: MediaBrowserViewModel,
     mode: BrowserMode,
     current: MediaItem?,
-    access: Boolean,
     selecting: Boolean,
     back: () -> Unit,
 ) {
     val selected = vm.selected
     val gallery = mode == BrowserMode.Gallery
-    val originals = mode == BrowserMode.Originals
     val folder = vm.folder
     val selectionCount =
         if (vm.selectedAlbums.isNotEmpty()) vm.selectedAlbums.size else selected.size
     Box {
-        if (!originals && selecting && current == null) {
+        if (selecting && current == null) {
             CenterAlignedTopAppBar(
                 colors = appTopBarColors(),
                 navigationIcon = { CancelSelectionButton { back() } },
@@ -62,28 +60,9 @@ internal fun BrowserTopBar(
                     )
                 },
                 actions = {
-                    if (!originals && current != null) {
+                    if (current != null) {
                         PreviewCheckbox(current.name, current.uri in selected) {
                             vm.toggle(current)
-                        }
-                    }
-                    if (
-                        originals && current == null && access && !vm.error && vm.items.isNotEmpty()
-                    ) {
-                        IconButton(
-                            enabled = !vm.busy,
-                            onClick = {
-                                if (selected.size == vm.items.size) selected.clear()
-                                else vm.items.forEach { selected[it.uri] = it }
-                            },
-                        ) {
-                            Icon(
-                                Icons.Default.SelectAll,
-                                stringResource(
-                                    if (selected.size == vm.items.size) R.string.cancel_selection
-                                    else R.string.import_select_all
-                                ),
-                            )
                         }
                     }
                 },
@@ -115,20 +94,19 @@ internal fun BrowserBottomBar(
 ) {
     val selected = vm.selected
     val gallery = mode == BrowserMode.Gallery
-    val originals = mode == BrowserMode.Originals
     val folder = vm.folder
     val trash = mode == BrowserMode.Trash
     val showTabs = gallery && folder == null
     if (showTabs && access && !selecting) GalleryTabs(pager)
     else if (selecting) {
         NavigationBar {
-            if (!originals && (!showTabs || pager.currentPage == 0)) {
+            if (!showTabs || pager.currentPage == 0) {
                 SelectionAction(
                     stringResource(R.string.import_select_all),
                     Icons.Default.SelectAll,
                     onClick = {
-                        if (trash) vm.items.forEach { selected[it.uri] = it }
-                        else vm.selectGroup(folder?.album)
+                        if (gallery) vm.selectGroup(folder?.album)
+                        else vm.items.forEach { selected[it.uri] = it }
                     },
                     enabled = access && !vm.error && !vm.busy && vm.items.isNotEmpty(),
                 )
@@ -153,11 +131,7 @@ internal fun BrowserBottomBar(
                 )
             }
             SelectionAction(
-                when {
-                    gallery -> stringResource(R.string.import_confirm)
-                    trash -> stringResource(R.string.dialog_delete)
-                    else -> stringResource(R.string.dialog_delete) + " (${selected.size})"
-                },
+                stringResource(if (gallery) R.string.import_confirm else R.string.dialog_delete),
                 if (gallery) Icons.Default.Check else Icons.Default.Delete,
                 {
                     when {

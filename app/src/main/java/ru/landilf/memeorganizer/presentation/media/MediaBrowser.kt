@@ -103,12 +103,11 @@ internal fun MediaBrowser(
     fun back() {
         when {
             preview != null -> preview = null
-            !originals && selecting -> vm.clearSelection()
+            selecting -> vm.clearSelection()
             folder != null -> {
                 vm.folder = null
                 vm.load(mode)
             }
-            selected.isNotEmpty() -> selected.clear()
             else -> onBack()
         }
     }
@@ -151,7 +150,7 @@ internal fun MediaBrowser(
     }
 
     Scaffold(
-        topBar = { BrowserTopBar(vm, mode, current, access, selecting, ::back) },
+        topBar = { BrowserTopBar(vm, mode, current, selecting, ::back) },
         bottomBar = {
             if (preview == null)
                 BrowserBottomBar(
