@@ -8,7 +8,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
@@ -32,9 +31,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.R
@@ -51,8 +51,6 @@ import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.DROPDOWN_MENU_ANIMATION_DURATION_MILLIS
 import ru.landilf.memeorganizer.presentation.common.EmptyState
 import ru.landilf.memeorganizer.presentation.common.MediaGrid
-import ru.landilf.memeorganizer.presentation.common.MediaIndexingBadge
-import ru.landilf.memeorganizer.presentation.common.MediaThumbnail
 import ru.landilf.memeorganizer.presentation.importing.ImportSourceMenu
 import ru.landilf.memeorganizer.presentation.importing.ImportSummary
 import ru.landilf.memeorganizer.presentation.importing.ImportSummaryDialog
@@ -127,10 +125,10 @@ internal fun MainTabsScreen(
             LazyGridState()
         }
     var albumDialogVisible by rememberSaveable { mutableStateOf(false) }
-    var albumOptionsId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var albumSelection by rememberSaveable { mutableStateOf(emptySet<AlbumSelection>()) }
     var renamedAlbumName by rememberSaveable { mutableStateOf("") }
     var albumRenameId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var albumDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var albumDeleteIds by rememberSaveable { mutableStateOf(emptySet<Long>()) }
     val selection = rememberMemeSelection()
     val selected = selection.ids
     var selectionResetVersion by rememberSaveable { mutableIntStateOf(0) }
@@ -161,6 +159,38 @@ internal fun MainTabsScreen(
         )
             menuExpanded = false
     }
+    val albumMemeSelection =
+        key(openedAlbumId, openedSystemAlbum) { rememberMemeSelection(selectionResetVersion) }
+    val selectedAlbums =
+        if (tabs[pagerState.currentPage] == MainTab.Albums) albumSelection else emptySet()
+    LaunchedEffect(albums, albumsLoading) {
+        if (!albumsLoading && albumSelection.isNotEmpty()) {
+            val validIds = albums.mapTo(hashSetOf(), Album::id)
+            albumSelection =
+                albumSelection.filterTo(linkedSetOf()) {
+                    it !is AlbumSelection.Custom || it.id in validIds
+                }
+        }
+    }
+    val albumSelected = selectedAlbums.isNotEmpty()
+    val customIds =
+        remember(selectedAlbums) {
+            selectedAlbums.filterIsInstance<AlbumSelection.Custom>().mapTo(linkedSetOf()) { it.id }
+        }
+    val singleAlbum = selectedAlbums.singleOrNull()
+    val albumWithOptions =
+        (singleAlbum as? AlbumSelection.Custom)?.let { target ->
+            albums.firstOrNull { it.id == target.id }
+        }
+    val albumTitle =
+        when (singleAlbum) {
+            is SystemAlbum -> stringResource(singleAlbum.title)
+            is AlbumSelection.Custom -> albumWithOptions?.name
+            null ->
+                if (albumSelected)
+                    stringResource(R.string.import_selected_count, selectedAlbums.size)
+                else null
+        }
     val albumMemesState by libraryViewModel.albumMemes.collectAsStateWithLifecycle()
     val albumMemes =
         albumMemesState.memes.takeIf { albumMemesState.albumId == openedAlbumId }.orEmpty()
@@ -172,21 +202,42 @@ internal fun MainTabsScreen(
             SystemAlbum.RecentlyUsed -> memes.recentlyUsed(recentStartMillis)
             null -> emptyList()
         }
-    val albumWithOptions = albums.firstOrNull { it.id == albumOptionsId }
+    val albumTargets: Set<Long>? =
+        if (albumSelected) {
+            key(selectedAlbums) {
+                val membership =
+                    remember(memes, selectedAlbums) {
+                        val start = recentStartMillis
+                        libraryViewModel
+                            .observeMemeIdsByAlbum(customIds)
+                            .map { idsByAlbum ->
+                                selectedAlbums.flatMapTo(linkedSetOf<Long>()) { album ->
+                                    when (album) {
+                                        is AlbumSelection.Custom -> idsByAlbum[album.id].orEmpty()
+                                        SystemAlbum.RecentlyAdded ->
+                                            memes.recentlyAdded(start).map(Meme::id)
+                                        SystemAlbum.RecentlyUsed ->
+                                            memes.recentlyUsed(start).map(Meme::id)
+                                    }
+                                }
+                            }
+                            .flowOn(Dispatchers.Default)
+                    }
+                membership.collectAsStateWithLifecycle(initialValue = null).value
+            }
+        } else null
     LaunchedEffect(pagerState.currentPage) {
-        if (tabs[pagerState.currentPage] != MainTab.Albums) albumOptionsId = null
+        if (tabs[pagerState.currentPage] != MainTab.Albums) albumSelection = emptySet()
     }
     val albumToRename = albums.firstOrNull { it.id == albumRenameId }
-    val albumToDelete = albums.firstOrNull { it.id == albumDeleteId }
     fun requestAlbumRename(album: Album) {
         libraryViewModel.clearAlbumRenameError()
         renamedAlbumName = album.name
         albumRenameId = album.id
-        albumOptionsId = null
+        albumSelection = emptySet()
     }
-    fun requestAlbumDeletion(album: Album) {
-        albumDeleteId = album.id
-        albumOptionsId = null
+    fun requestAlbumDeletion(ids: Set<Long>) {
+        albumDeleteIds = ids
     }
     fun requestIndexing(ids: Collection<Long>, selectedOnly: Boolean = false) {
         manualIndexingRequest = createManualIndexingRequest(ids, indexingStatuses, selectedOnly)
@@ -201,6 +252,7 @@ internal fun MainTabsScreen(
         manualIndexingRequest,
         onDismissRequest = { manualIndexingRequest = null },
         onScheduled = {
+            albumSelection = emptySet()
             selection.clear()
             selectionResetVersion++
         },
@@ -215,6 +267,8 @@ internal fun MainTabsScreen(
             }
         LibraryViewer(
             memes = viewerMemes,
+            selection =
+                if (openedFromAlbum || openedSystemAlbum != null) albumMemeSelection else selection,
             initialId = openedId!!,
             viewModel = libraryViewModel,
             onBack = { openedId = null },
@@ -226,13 +280,19 @@ internal fun MainTabsScreen(
         libraryViewModel,
         albumDialogVisible,
         albumToRename,
-        albumToDelete,
+        albumDeleteIds,
         onCloseCreate = { albumDialogVisible = false },
         renamedAlbumName = renamedAlbumName,
         onRenameInput = { renamedAlbumName = it },
         onCloseRename = { albumRenameId = null },
-        onCloseDelete = { albumDeleteId = null },
-        onDeleted = { if (openedAlbumId == it) openedAlbumId = null },
+        onCloseDelete = { albumDeleteIds = emptySet() },
+        onDeleted = { ids ->
+            if (openedAlbumId in ids) openedAlbumId = null
+            albumSelection =
+                albumSelection.filterTo(linkedSetOf()) {
+                    it !is AlbumSelection.Custom || it.id !in ids
+                }
+        },
     )
     val systemAlbum = openedSystemAlbum
     if (openedAlbum != null || systemAlbum != null) {
@@ -240,11 +300,11 @@ internal fun MainTabsScreen(
         AlbumContentsScreen(
             title = openedAlbum?.name ?: stringResource(requireNotNull(systemAlbum).title),
             gridState = albumContentsGridState,
-            selectionResetVersion = selectionResetVersion,
+            selection = albumMemeSelection,
             memes = contents,
             loading =
-                openedAlbum != null &&
-                    (albumMemesState.albumId != openedAlbum.id || albumMemesState.memes == null),
+                (openedAlbum != null &&
+                    (albumMemesState.albumId != openedAlbum.id || albumMemesState.memes == null)),
             indexingStatuses = indexingStatuses,
             onBack = {
                 if (openedAlbum != null) openedAlbumId = null else openedSystemAlbum = null
@@ -258,7 +318,7 @@ internal fun MainTabsScreen(
             onIndexingFailure = libraryViewModel::openIndexingFailure,
             album = openedAlbum,
             onRenameAlbum = ::requestAlbumRename,
-            onDeleteAlbum = ::requestAlbumDeletion,
+            onDeleteAlbum = { requestAlbumDeletion(setOf(it.id)) },
             onRemoveMemes =
                 openedAlbum?.let { album ->
                     { ids -> libraryViewModel.removeMemesFromAlbum(album.id, ids) }
@@ -269,12 +329,10 @@ internal fun MainTabsScreen(
         )
         return
     }
-    LibrarySelectionDialogs(selectionDialog, libraryViewModel, selection) {
-        selectionDialog = null
-    }
-    BackHandler(enabled = selected.isNotEmpty() || albumWithOptions != null) {
+    LibrarySelectionDialogs(selectionDialog, libraryViewModel, selection) { selectionDialog = null }
+    BackHandler(enabled = selected.isNotEmpty() || albumSelected) {
         selection.clear()
-        albumOptionsId = null
+        albumSelection = emptySet()
     }
     BackHandler(enabled = sortMenuExpanded || menuExpanded) {
         sortMenuExpanded = false
@@ -305,15 +363,38 @@ internal fun MainTabsScreen(
         }
     summary?.let { ImportSummaryDialog(it, onSummaryShown) }
 
+    // A fresh Room subscription has no value yet, which is different from an empty album.
+    val hasItems =
+        when {
+            !albumSelected -> currentMemes.isNotEmpty()
+            albumTargets != null -> albumTargets.isNotEmpty()
+            else ->
+                remember(albumSelection, albums, memes) {
+                    albums.any { it.id in customIds && it.coverMemeId != null } ||
+                        (SystemAlbum.RecentlyAdded in selectedAlbums &&
+                            memes.any { it.addedAt.toEpochMilli() >= recentStartMillis }) ||
+                        (SystemAlbum.RecentlyUsed in selectedAlbums &&
+                            memes.any {
+                                (it.lastUsedAt?.toEpochMilli() ?: 0L) >= recentStartMillis
+                            })
+                }
+        }
+    var awaitingAlbumIds by remember(albumSelection) { mutableStateOf(false) }
+    LaunchedEffect(awaitingAlbumIds, albumTargets, processingEnabled) {
+        if (awaitingAlbumIds && (albumTargets != null || !processingEnabled)) {
+            awaitingAlbumIds = false
+            if (processingEnabled && albumTargets != null) requestIndexing(albumTargets)
+        }
+    }
     val queuePaused by libraryViewModel.indexingQueuePaused.collectAsStateWithLifecycle()
     val modelAvailable by libraryViewModel.modelAvailable.collectAsStateWithLifecycle()
     Scaffold(
         topBar = {
             LibraryTopBar(
-                albumName = albumWithOptions?.name,
+                albumName = albumTitle,
                 selectionCount = selected.size,
-                showSort = tabs[pagerState.currentPage] != MainTab.Albums,
-                hasItems = currentMemes.isNotEmpty(),
+                albumsTab = tabs[pagerState.currentPage] == MainTab.Albums,
+                hasItems = hasItems,
                 processingEnabled = processingEnabled,
                 indexingProgress = indexingProgress,
                 appSettings = appSettings,
@@ -326,10 +407,16 @@ internal fun MainTabsScreen(
                 onLibrarySortDirectionSelected = onLibrarySortDirectionSelected,
                 onCancelSelection = {
                     selection.clear()
-                    albumOptionsId = null
+                    albumSelection = emptySet()
                 },
                 onProcessSelection = { requestIndexing(selected, selectedOnly = true) },
-                onProcessAll = { requestIndexing(currentMemes.map(Meme::id)) },
+                onProcessAll = {
+                    when {
+                        !albumSelected -> requestIndexing(currentMemes.map(Meme::id))
+                        albumTargets != null -> requestIndexing(albumTargets)
+                        else -> awaitingAlbumIds = true
+                    }
+                },
                 onIndexingHistoryClick = onIndexingHistoryClick,
                 onSearchClick = onSearchClick,
                 onSettingsClick = onSettingsClick,
@@ -341,6 +428,8 @@ internal fun MainTabsScreen(
                 onPageSelected = { index ->
                     scope.launch { pagerState.animateScrollToPage(index) }
                 },
+                albumCount = selectedAlbums.size,
+                deletableAlbumIds = customIds,
                 albumWithOptions = albumWithOptions,
                 onRename = ::requestAlbumRename,
                 onDeleteAlbum = ::requestAlbumDeletion,
@@ -354,7 +443,7 @@ internal fun MainTabsScreen(
             if (
                 tabs[pagerState.currentPage] == MainTab.Albums &&
                     selected.isEmpty() &&
-                    albumWithOptions == null
+                    !albumSelected
             ) {
                 FloatingActionButton(
                     onClick = {
@@ -463,7 +552,7 @@ internal fun MainTabsScreen(
             }
             HorizontalPager(
                 state = pagerState,
-                userScrollEnabled = selected.isEmpty() && albumWithOptions == null,
+                userScrollEnabled = selected.isEmpty() && !albumSelected,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 val pageMemes =
@@ -486,8 +575,12 @@ internal fun MainTabsScreen(
                         albumsGridState,
                         appSettings,
                         recentStartMillis,
-                        albumWithOptions?.id,
-                        onSelect = { albumOptionsId = it },
+                        selectedAlbums,
+                        onToggle = { target ->
+                            albumSelection =
+                                if (target in albumSelection) albumSelection - target
+                                else albumSelection + target
+                        },
                         onOpen = { openedAlbumId = it },
                         onOpenSystem = {
                             openedSystemAlbum = it
@@ -507,50 +600,18 @@ internal fun MainTabsScreen(
                                 if (meme.mimeType.startsWith("video/")) "video" else "image"
                             },
                         ) { meme ->
-                            Box(
-                                Modifier.fillMaxWidth()
-                                    .aspectRatio(1f)
-                                    .combinedClickable(
-                                        onLongClick = { selection.select(meme.id) },
-                                        onClick = {
-                                            if (selected.isEmpty()) {
-                                                openedFromFavorites =
-                                                    tabs[page] == MainTab.Favorites
-                                                openedFromAlbum = false
-                                                openedId = meme.id
-                                            } else
-                                                selection.toggle(meme.id)
-                                        },
-                                    )
-                            ) {
-                                MediaThumbnail(
-                                    Uri.fromFile(
-                                        File(context.filesDir, "memes/${meme.storedFileName}")
-                                    ),
-                                    meme.mimeType,
-                                    Modifier.fillMaxSize(),
-                                )
-                                MediaIndexingBadge(
-                                    status = indexingStatuses[meme.id],
-                                    modifier =
-                                        Modifier.align(Alignment.BottomEnd)
-                                            .padding(AppSpacing.mediaGrid),
-                                    onClick =
-                                        if (
-                                            indexingStatuses[meme.id] == MediaIndexingStatus.Failed
-                                        ) {
-                                            { libraryViewModel.openIndexingFailure(meme.id) }
-                                        } else {
-                                            null
-                                        },
-                                )
-                                if (meme.id in selected)
-                                    Checkbox(
-                                        true,
-                                        { selection.deselect(meme.id) },
-                                        modifier = Modifier.align(Alignment.TopEnd),
-                                    )
+                            val open = {
+                                openedFromFavorites = tabs[page] == MainTab.Favorites
+                                openedFromAlbum = false
+                                openedId = meme.id
                             }
+                            LibraryMemeTile(
+                                meme,
+                                selection,
+                                indexingStatuses[meme.id],
+                                libraryViewModel::openIndexingFailure,
+                                open,
+                            )
                         }
                     }
                 } else {

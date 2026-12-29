@@ -115,10 +115,10 @@ internal class LibraryAlbums(
         _albumRenameError.value = null
     }
 
-    fun deleteAlbum(albumId: Long, onDeleted: () -> Unit) {
+    fun deleteAlbums(albumIds: Set<Long>, onDeleted: () -> Unit) {
         scope.launch {
             try {
-                deleteAlbumUseCase(albumId)
+                deleteAlbumUseCase(albumIds)
                 onDeleted()
             } catch (e: CancellationException) {
                 throw e

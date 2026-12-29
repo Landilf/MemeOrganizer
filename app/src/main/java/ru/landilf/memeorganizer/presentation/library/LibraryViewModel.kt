@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +45,7 @@ class LibraryViewModel
 constructor(
     observeMemes: ObserveMemesUseCase,
     observeAlbums: ObserveAlbumsUseCase,
-    observeAlbumMemes: ObserveAlbumMemesUseCase,
+    private val observeAlbumMemes: ObserveAlbumMemesUseCase,
     private val detailsRepository: MemeDetailsRepository,
     saveDetails: SaveMemeDetailsUseCase,
     private val setMemeFavorite: SetMemeFavoriteUseCase,
@@ -109,8 +110,11 @@ constructor(
 
     fun clearAlbumRenameError() = albumManager.clearAlbumRenameError()
 
-    fun deleteAlbum(albumId: Long, onDeleted: () -> Unit) =
-        albumManager.deleteAlbum(albumId, onDeleted)
+    fun observeMemeIdsByAlbum(albumIds: Set<Long>): Flow<Map<Long, List<Long>>> =
+        observeAlbumMemes.idsByAlbum(albumIds)
+
+    fun deleteAlbums(albumIds: Set<Long>, onDeleted: () -> Unit) =
+        albumManager.deleteAlbums(albumIds, onDeleted)
 
     fun openAlbum(albumId: Long) = albumManager.openAlbum(albumId)
 

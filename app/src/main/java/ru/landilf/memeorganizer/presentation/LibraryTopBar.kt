@@ -34,7 +34,7 @@ import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 internal fun LibraryTopBar(
     albumName: String?,
     selectionCount: Int,
-    showSort: Boolean,
+    albumsTab: Boolean,
     hasItems: Boolean,
     processingEnabled: Boolean,
     indexingProgress: MediaIndexingProgress?,
@@ -65,12 +65,15 @@ internal fun LibraryTopBar(
             }
         },
         actions = {
-            if (selectionCount > 0) {
-                IconButton(onClick = { onProcessSelection() }, enabled = processingEnabled) {
+            if (albumName != null || selectionCount > 0) {
+                IconButton(
+                    onClick = if (albumName != null) onProcessAll else onProcessSelection,
+                    enabled = processingEnabled && (albumName == null || hasItems),
+                ) {
                     Icon(Icons.Default.Refresh, stringResource(R.string.library_reprocess))
                 }
-            } else if (albumName == null) {
-                if (showSort) {
+            } else {
+                if (!albumsTab) {
                     Box {
                         IconButton(onClick = { onSortMenuChange(!sortMenuExpanded) }) {
                             Icon(
@@ -95,8 +98,7 @@ internal fun LibraryTopBar(
                                                 direction = appSettings.librarySortDirection,
                                                 iconOnRight = LocalAlternativeDropdownMenus.current,
                                                 onSortSelected = onLibrarySortSelected,
-                                                onDirectionSelected =
-                                                    onLibrarySortDirectionSelected,
+                                                onDirectionSelected = onLibrarySortDirectionSelected,
                                             )
                                         }
                                     }
@@ -111,25 +113,27 @@ internal fun LibraryTopBar(
                     )
                 }
                 val showProgress = indexingProgress != null
-                IconButton(
-                    onClick = if (showProgress) onIndexingHistoryClick else onProcessAll,
-                    enabled = showProgress || (hasItems && processingEnabled),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription =
-                                stringResource(
-                                    if (showProgress) R.string.indexing_history_open
-                                    else R.string.library_reprocess
-                                ),
-                        )
-                        indexingProgress?.let { progress ->
-                            CircularProgressIndicator(
-                                progress = { progress.fraction },
-                                modifier = Modifier.size(32.dp),
-                                strokeWidth = 2.dp,
+                if (!albumsTab || showProgress) {
+                    IconButton(
+                        onClick = if (showProgress) onIndexingHistoryClick else onProcessAll,
+                        enabled = showProgress || (hasItems && processingEnabled),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription =
+                                    stringResource(
+                                        if (showProgress) R.string.indexing_history_open
+                                        else R.string.library_reprocess
+                                    ),
                             )
+                            indexingProgress?.let { progress ->
+                                CircularProgressIndicator(
+                                    progress = { progress.fraction },
+                                    modifier = Modifier.size(32.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
                         }
                     }
                 }

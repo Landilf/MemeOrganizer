@@ -16,15 +16,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.meme.Meme
+import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 import ru.landilf.memeorganizer.domain.model.settings.LibrarySort
 import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.presentation.common.DROPDOWN_MENU_ANIMATION_DURATION_MILLIS
+import ru.landilf.memeorganizer.presentation.common.MediaIndexingBadge
 import ru.landilf.memeorganizer.presentation.common.MediaThumbnail
+import ru.landilf.memeorganizer.presentation.common.SelectionIndicator
+import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 internal val LibrarySort.label: Int
     get() =
@@ -69,39 +75,59 @@ internal fun SortDirectionIcon(direction: SortDirection) {
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AlbumGridItem(
     name: String,
     cover: Meme?,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-    selected: Boolean = false,
+    selected: Boolean,
+    selecting: Boolean,
+    onOpen: () -> Unit,
+    onToggle: () -> Unit,
 ) {
     val context = LocalContext.current
+    AlbumCard(name, selected, selecting, onOpen, onToggle) {
+        if (cover != null) {
+            MediaThumbnail(
+                uri = Uri.fromFile(File(context.filesDir, "memes/${cover.storedFileName}")),
+                mimeType = cover.mimeType,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                Icons.Default.Collections,
+                contentDescription = null,
+                modifier = Modifier.align(Alignment.Center).size(48.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun AlbumCard(
+    name: String,
+    selected: Boolean,
+    selecting: Boolean,
+    onOpen: () -> Unit,
+    onToggle: () -> Unit,
+    cover: @Composable BoxScope.() -> Unit,
+) {
     Card(
         border =
             if (selected)
                 androidx.compose.foundation.BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
             else null,
         modifier =
-            Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            Modifier.fillMaxWidth()
+                .semantics { this.selected = selected }
+                .combinedClickable(
+                    onClick = if (selecting) onToggle else onOpen,
+                    onLongClick = { if (!selecting) onToggle() },
+                ),
     ) {
         Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
-            if (cover != null) {
-                MediaThumbnail(
-                    uri = Uri.fromFile(File(context.filesDir, "memes/${cover.storedFileName}")),
-                    mimeType = cover.mimeType,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    Icons.Default.Collections,
-                    contentDescription = null,
-                    modifier = Modifier.align(Alignment.Center).size(48.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
+            cover()
             Surface(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
@@ -116,5 +142,40 @@ internal fun AlbumGridItem(
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun LibraryMemeTile(
+    meme: Meme,
+    selection: MemeSelection,
+    status: MediaIndexingStatus?,
+    onIndexingFailure: (Long) -> Unit,
+    open: () -> Unit,
+) {
+    val checked = meme.id in selection.ids
+    Box(
+        Modifier.fillMaxWidth()
+            .aspectRatio(1f)
+            .semantics { selected = checked }
+            .combinedClickable(
+                onClick = { selection.tap(meme.id, open) },
+                onLongClick = { selection.hold(meme.id, open) },
+            )
+    ) {
+        MediaThumbnail(
+            Uri.fromFile(File(LocalContext.current.filesDir, "memes/${meme.storedFileName}")),
+            meme.mimeType,
+            Modifier.fillMaxSize(),
+        )
+        MediaIndexingBadge(
+            status = status,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(AppSpacing.mediaGrid),
+            onClick =
+                if (status == MediaIndexingStatus.Failed) {
+                    { onIndexingFailure(meme.id) }
+                } else null,
+        )
+        if (checked) SelectionIndicator()
     }
 }

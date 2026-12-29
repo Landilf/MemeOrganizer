@@ -10,7 +10,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Collections
@@ -39,22 +38,25 @@ import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.core.storage.mediaContentUri
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
+import ru.landilf.memeorganizer.presentation.MemeSelection
 import ru.landilf.memeorganizer.presentation.common.ActionMenuItem
 import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
-import ru.landilf.memeorganizer.presentation.common.FullMedia
+import ru.landilf.memeorganizer.presentation.common.MediaPager
+import ru.landilf.memeorganizer.presentation.common.PreviewCheckbox
 import ru.landilf.memeorganizer.presentation.common.observeViewerInteractions
 import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryViewer(
+internal fun LibraryViewer(
     memes: List<Meme>,
     initialId: Long,
     viewModel: LibraryViewModel,
     onBack: () -> Unit,
     currentAlbumId: Long? = null,
+    selection: MemeSelection? = null,
     onCopy: (Meme) -> Unit = {},
     onShare: (Meme) -> Unit = {},
     onFavorite: (Meme, Boolean) -> Unit = { _, _ -> },
@@ -65,6 +67,7 @@ fun LibraryViewer(
     var visible by rememberSaveable { mutableStateOf(true) }
     var viewerInteraction by remember { mutableLongStateOf(0L) }
     var pendingDelete by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingRemoval by rememberSaveable(currentAlbumId) { mutableStateOf<Long?>(null) }
     var pendingAlbumMemeId by rememberSaveable { mutableStateOf<Long?>(null) }
     var secondaryMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var pendingExportId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -91,7 +94,12 @@ fun LibraryViewer(
             }
         }
     BackHandler(enabled = edit == null) { onBack() }
-    LaunchedEffect(memes.isNotEmpty()) {
+    LaunchedEffect(memes) {
+        if (
+            selection != null && selection.ids.isNotEmpty() && (memes.isNotEmpty() || hasShownMedia)
+        ) {
+            selection.retainVisible(memes.mapTo(hashSetOf(), Meme::id))
+        }
         if (memes.isNotEmpty()) {
             hasShownMedia = true
         } else if (hasShownMedia) {
@@ -123,6 +131,18 @@ fun LibraryViewer(
             onDismiss = { pendingDelete = null },
         )
     }
+    if (currentAlbumId != null) {
+        pendingRemoval?.let { id ->
+            RemoveFromAlbumConfirmationDialog(
+                count = 1,
+                onConfirm = {
+                    pendingRemoval = null
+                    viewModel.removeMemesFromAlbum(currentAlbumId, setOf(id))
+                },
+                onDismiss = { pendingRemoval = null },
+            )
+        }
+    }
     pendingAlbumMemeId?.let { memeId ->
         AlbumPickerDialog(
             viewModel = viewModel,
@@ -148,28 +168,22 @@ fun LibraryViewer(
                 viewerInteraction++
             }
         ) {
-            HorizontalPager(
-                state = pager,
-                modifier = Modifier.fillMaxSize(),
-                key = { page -> memes.getOrNull(page)?.id ?: page },
-            ) { page ->
-                memes.getOrNull(page)?.let { meme ->
-                    FullMedia(
-                        Uri.fromFile(File(context.filesDir, "memes/${meme.storedFileName}")),
-                        meme.mimeType,
-                        Modifier.fillMaxSize(),
-                        page == pager.settledPage,
-                        visible,
-                        interactionVersion = viewerInteraction,
-                        autoHideEnabled =
-                            !secondaryMenuExpanded &&
-                                edit == null &&
-                                pendingAlbumMemeId == null &&
-                                pendingDelete == null,
-                    ) {
-                        visible = !visible
-                    }
-                }
+            MediaPager(
+                pager,
+                memes,
+                key = Meme::id,
+                uri = { Uri.fromFile(File(context.filesDir, "memes/${it.storedFileName}")) },
+                mimeType = Meme::mimeType,
+                controlsVisible = visible,
+                interactionVersion = viewerInteraction,
+                autoHideEnabled =
+                    !secondaryMenuExpanded &&
+                        edit == null &&
+                        pendingAlbumMemeId == null &&
+                        pendingDelete == null &&
+                        pendingRemoval == null,
+            ) {
+                visible = !visible
             }
             if (visible) {
                 TopAppBar(
@@ -187,6 +201,13 @@ fun LibraryViewer(
                             ),
                             Modifier.padding(end = 20.dp),
                         )
+                        if (selection != null) {
+                            memes.getOrNull(pager.currentPage)?.let { meme ->
+                                PreviewCheckbox(meme.fileName, meme.id in selection.ids) {
+                                    selection.toggle(meme.id)
+                                }
+                            }
+                        }
                     },
                 )
                 BottomAppBar(
@@ -343,12 +364,7 @@ fun LibraryViewer(
                                         Icons.Default.Remove,
                                         onClick = {
                                             secondaryMenuExpanded = false
-                                            memes.getOrNull(pager.currentPage)?.let { meme ->
-                                                viewModel.removeMemesFromAlbum(
-                                                    currentAlbumId,
-                                                    setOf(meme.id),
-                                                )
-                                            }
+                                            pendingRemoval = memes.getOrNull(pager.currentPage)?.id
                                         },
                                     )
                                 }

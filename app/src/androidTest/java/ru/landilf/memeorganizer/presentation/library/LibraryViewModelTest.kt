@@ -124,7 +124,9 @@ class LibraryViewModelTest {
 
             override suspend fun rename(albumId: Long, name: String) = true
 
-            override suspend fun delete(albumId: Long) = Unit
+            override fun observeMemeIds(albumIds: Set<Long>) = flowOf(emptyMap<Long, List<Long>>())
+
+            override suspend fun delete(albumIds: Set<Long>) = Unit
 
             override suspend fun addMemes(albumId: Long, memeIds: Set<Long>) = Unit
 

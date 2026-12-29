@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -19,9 +20,32 @@ import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.presentation.common.EmptyState
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
-internal enum class SystemAlbum(@param:StringRes val title: Int) {
+internal sealed interface AlbumSelection : java.io.Serializable {
+    data class Custom(val id: Long) : AlbumSelection
+}
+
+internal enum class SystemAlbum(@param:StringRes val title: Int) : AlbumSelection {
     RecentlyAdded(R.string.albums_recently_added),
     RecentlyUsed(R.string.albums_recently_used),
+}
+
+internal const val ALBUM_GRID_COLUMNS = 2
+
+@Composable
+internal fun AlbumGrid(
+    albumsGridState: LazyGridState,
+    modifier: Modifier = Modifier,
+    content: LazyGridScope.() -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(ALBUM_GRID_COLUMNS),
+        state = albumsGridState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(AppSpacing.subsection),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.subsection),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.subsection),
+        content = content,
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -32,8 +56,8 @@ internal fun LibraryAlbumsGrid(
     albumsGridState: LazyGridState,
     appSettings: AppSettings,
     recentStartMillis: Long,
-    selectedAlbumId: Long?,
-    onSelect: (Long?) -> Unit,
+    selectedAlbums: Set<AlbumSelection>,
+    onToggle: (AlbumSelection) -> Unit,
     onOpen: (Long) -> Unit,
     onOpenSystem: (SystemAlbum) -> Unit,
 ) {
@@ -52,14 +76,7 @@ internal fun LibraryAlbumsGrid(
         return
     }
     val memesById = remember(memes) { memes.associateBy(Meme::id) }
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        state = albumsGridState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(AppSpacing.subsection),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.subsection),
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.subsection),
-    ) {
+    AlbumGrid(albumsGridState) {
         items(visibleSystemAlbums, key = { "system_${it.name}" }) { album ->
             val cover =
                 when (album) {
@@ -75,20 +92,21 @@ internal fun LibraryAlbumsGrid(
             AlbumGridItem(
                 name = stringResource(album.title),
                 cover = cover,
-                onClick = { if (selectedAlbumId != null) onSelect(null) else onOpenSystem(album) },
+                onOpen = { onOpenSystem(album) },
+                onToggle = { onToggle(album) },
+                selecting = selectedAlbums.isNotEmpty(),
+                selected = album in selectedAlbums,
             )
         }
         items(albums, key = { "album_${it.id}" }) { album ->
+            val target = AlbumSelection.Custom(album.id)
             AlbumGridItem(
                 name = album.name,
                 cover = album.coverMemeId?.let(memesById::get),
-                onClick = {
-                    if (selectedAlbumId != null)
-                        onSelect(if (selectedAlbumId == album.id) null else album.id)
-                    else onOpen(album.id)
-                },
-                onLongClick = { onSelect(album.id) },
-                selected = selectedAlbumId == album.id,
+                onOpen = { onOpen(album.id) },
+                onToggle = { onToggle(target) },
+                selecting = selectedAlbums.isNotEmpty(),
+                selected = target in selectedAlbums,
             )
         }
     }

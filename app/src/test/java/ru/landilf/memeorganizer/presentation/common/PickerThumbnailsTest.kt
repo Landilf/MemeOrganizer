@@ -21,6 +21,13 @@ class PickerThumbnailsTest {
     }
 
     @Test
+    fun albumCoversUseTwoColumnsAndThreeGaps() {
+        assertEquals(480, pickerThumbnailSize(996, 12, columns = 2))
+        assertEquals(512, pickerThumbnailSize(997, 12, columns = 2))
+        assertEquals(0, pickerThumbnailSize(36, 12, columns = 2))
+    }
+
+    @Test
     fun systemThumbnailAvoidsDecodingOriginalUnlessUnavailable() = runTest {
         assertEquals("system", loadPickerPreview({ "system" }) { error("Unexpected decode") })
         assertEquals("original", loadPickerPreview({ null }) { "original" })
@@ -30,7 +37,9 @@ class PickerThumbnailsTest {
     @Test
     fun cancellationNeverStartsFallback() = runTest {
         try {
-            loadPickerPreview<String>({ throw CancellationException() }) { error("Unexpected decode") }
+            loadPickerPreview<String>({ throw CancellationException() }) {
+                error("Unexpected decode")
+            }
             fail("Expected cancellation")
         } catch (_: CancellationException) {
             // Expected.

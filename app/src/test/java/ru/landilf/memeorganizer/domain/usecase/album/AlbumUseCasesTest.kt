@@ -68,19 +68,19 @@ class AlbumUseCasesTest {
     }
 
     @Test
-    fun `delete use case delegates album id`() = runTest {
+    fun `delete use case delegates all selected album ids`() = runTest {
         val repository = FakeAlbumRepository()
 
-        DeleteAlbumUseCase(repository)(7L)
+        DeleteAlbumUseCase(repository)(setOf(7L, 8L))
 
-        assertEquals(7L, repository.deletedAlbumId)
+        assertEquals(setOf(7L, 8L), repository.deletedAlbumIds)
     }
 
     private class FakeAlbumRepository : AlbumRepository {
         var created: Pair<String, Set<Long>>? = null
         var renamed: Pair<Long, String>? = null
         var removed: Pair<Long, Set<Long>>? = null
-        var deletedAlbumId: Long? = null
+        var deletedAlbumIds = emptySet<Long>()
 
         override fun observeAlbums(): Flow<List<Album>> = emptyFlow()
 
@@ -96,8 +96,10 @@ class AlbumUseCasesTest {
             return true
         }
 
-        override suspend fun delete(albumId: Long) {
-            deletedAlbumId = albumId
+        override fun observeMemeIds(albumIds: Set<Long>): Flow<Map<Long, List<Long>>> = emptyFlow()
+
+        override suspend fun delete(albumIds: Set<Long>) {
+            deletedAlbumIds = albumIds
         }
 
         override suspend fun addMemes(albumId: Long, memeIds: Set<Long>) = Unit

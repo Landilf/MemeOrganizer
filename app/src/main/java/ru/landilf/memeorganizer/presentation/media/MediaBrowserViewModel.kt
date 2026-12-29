@@ -33,7 +33,67 @@ constructor(
     val items: List<MediaItem>
         get() = loadedItems.toList()
 
-    val selected = mutableStateMapOf<String, MediaItem>()
+    var selected by mutableStateOf(mutableStateMapOf<String, MediaItem>())
+        private set
+
+    var selectedAlbums by mutableStateOf(emptySet<String>())
+        private set
+
+    private var selecting: Job? = null
+
+    fun clearSelection() {
+        selecting?.cancel()
+        selectedAlbums = emptySet()
+        selected.clear()
+    }
+
+    fun selectGroup(album: String?, toggle: Boolean = false): Job? {
+        if (busy) return null
+        if (toggle) {
+            if (
+                album == null ||
+                    folder != null ||
+                    (selected.isNotEmpty() && selectedAlbums.isEmpty())
+            )
+                return null
+        } else if (selectedAlbums.isNotEmpty() || album != folder?.album) return null
+        val removing = toggle && album in selectedAlbums
+        busy = true
+        val previous = selected.toMap()
+        selecting =
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    selected =
+                        withContext(Dispatchers.IO) {
+                            val result = previous.toMutableMap()
+                            if (removing) {
+                                result.values.removeAll { it.album == album }
+                            } else {
+                                media.browse(album = album) { page, _, _ ->
+                                    page.associateByTo(result) { it.uri }
+                                }
+                            }
+                            mutableStateMapOf<String, MediaItem>().apply { putAll(result) }
+                        }
+                    if (toggle && album != null) {
+                        selectedAlbums =
+                            when {
+                                removing -> selectedAlbums - album
+                                selected.size > previous.size -> selectedAlbums + album
+                                else -> selectedAlbums
+                            }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    notice = R.string.media_unavailable
+                } finally {
+                    busy = false
+                }
+            }
+        return selecting
+    }
+
     var originals by mutableStateOf<List<Original>?>(null)
     var exportId: Long? = null
     var loading by mutableStateOf(true)
@@ -63,38 +123,39 @@ constructor(
         val pages = Channel<Unit>(Channel.CONFLATED)
         next = pages
         val group = folder?.album
-        reading = viewModelScope.launch {
-            try {
-                if (mode == BrowserMode.Trash) {
-                    trash.observeTrash().collect { rows ->
-                        loadedItems.clear()
-                        loadedItems.addAll(rows)
-                        selected.keys.retainAll(rows.mapTo(hashSetOf()) { it.uri })
-                        loading = false
-                    }
-                } else
-                    withContext(Dispatchers.IO) {
-                        media.browse(album = group, scan = mode == BrowserMode.Originals) {
-                            page,
-                            last,
-                            missed ->
-                            withContext(Dispatchers.Main) {
-                                loadedItems.addAll(page)
-                                more = !last
-                                skipped = missed
-                                loading = false
-                            }
-                            if (!last) pages.receive()
+        reading =
+            viewModelScope.launch {
+                try {
+                    if (mode == BrowserMode.Trash) {
+                        trash.observeTrash().collect { rows ->
+                            loadedItems.clear()
+                            loadedItems.addAll(rows)
+                            selected.keys.retainAll(rows.mapTo(hashSetOf()) { it.uri })
+                            loading = false
                         }
-                    }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                error = true
-                loading = false
-                more = false
+                    } else
+                        withContext(Dispatchers.IO) {
+                            media.browse(album = group, scan = mode == BrowserMode.Originals) {
+                                page,
+                                last,
+                                missed ->
+                                withContext(Dispatchers.Main) {
+                                    loadedItems.addAll(page)
+                                    more = !last
+                                    skipped = missed
+                                    loading = false
+                                }
+                                if (!last) pages.receive()
+                            }
+                        }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    error = true
+                    loading = false
+                    more = false
+                }
             }
-        }
     }
 
     fun nextPage() {
@@ -102,7 +163,7 @@ constructor(
     }
 
     fun toggle(item: MediaItem) {
-        if (busy || item !in items) return
+        if (busy || selectedAlbums.isNotEmpty() || item !in items) return
         if (selected.remove(item.uri) == null) selected[item.uri] = item
     }
 

@@ -15,7 +15,9 @@ import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -43,10 +45,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.importing.MediaItem
 import ru.landilf.memeorganizer.domain.model.importing.Original
+import ru.landilf.memeorganizer.presentation.ALBUM_GRID_COLUMNS
+import ru.landilf.memeorganizer.presentation.AlbumCard
+import ru.landilf.memeorganizer.presentation.AlbumGrid
+import ru.landilf.memeorganizer.presentation.LibraryTab
 import ru.landilf.memeorganizer.presentation.common.*
 import ru.landilf.memeorganizer.presentation.importing.OriginalRemovalDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
@@ -81,9 +88,23 @@ internal fun MediaBrowser(
     val access = trash || grants.isNotEmpty()
     var requested by rememberSaveable { mutableStateOf(false) }
     var preview by remember { mutableStateOf<MediaItem?>(null) }
+    val previewItems = vm.items
+    val previewPager =
+        if (gallery && preview != null) {
+            val start = remember(preview) { previewItems.indexOf(preview).coerceAtLeast(0) }
+            rememberPagerState(initialPage = start) { previewItems.size }
+        } else null
+    val current = previewPager?.let { previewItems.getOrNull(it.currentPage) } ?: preview
+    if (previewPager != null && vm.more && previewPager.currentPage >= previewItems.size - 3) {
+        LaunchedEffect(previewItems.size) { vm.nextPage() }
+    }
     var purge by remember { mutableStateOf(false) }
     val selected = vm.selected
+    val selecting = selected.isNotEmpty() || (gallery && vm.busy)
     val folder = vm.folder
+    val recentGrid = rememberLazyGridState()
+    val albumsGrid = rememberLazyGridState()
+    val contentsGrid = key(folder) { rememberLazyGridState() }
     val showTabs = gallery && folder == null
     val pager = rememberPagerState(pageCount = { 2 })
     var albumRevision by remember { mutableIntStateOf(0) }
@@ -121,7 +142,7 @@ internal fun MediaBrowser(
         albumRevision++
         grants = current
         preview = null
-        selected.clear()
+        vm.clearSelection()
         if (current.isNotEmpty()) vm.load(mode)
     }
 
@@ -163,6 +184,7 @@ internal fun MediaBrowser(
     fun back() {
         when {
             preview != null -> preview = null
+            gallery && selecting -> vm.clearSelection()
             folder != null -> {
                 vm.folder = null
                 vm.load(mode)
@@ -199,40 +221,79 @@ internal fun MediaBrowser(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                colors = appTopBarColors(),
-                navigationIcon = { BackButton { back() } },
-                title = {
-                    Text(
-                        preview?.name ?: folder?.folder ?: stringResource(mode.title),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                actions = {
-                    if (preview == null && !gallery && vm.items.isNotEmpty()) {
-                        IconButton(
-                            enabled = !vm.busy,
-                            onClick = {
-                                if (selected.size == vm.items.size) selected.clear()
-                                else vm.items.forEach { selected[it.uri] = it }
-                            },
-                        ) {
-                            Icon(
-                                Icons.Default.SelectAll,
-                                stringResource(
-                                    if (selected.size == vm.items.size) R.string.cancel_selection
-                                    else R.string.import_select_all
-                                ),
-                            )
+            Box {
+                TopAppBar(
+                    colors = appTopBarColors(),
+                    navigationIcon = {
+                        if (gallery && selecting && preview == null)
+                            CancelSelectionButton { back() }
+                        else BackButton { back() }
+                    },
+                    title = {
+                        Text(
+                            current?.name ?: folder?.folder ?: stringResource(mode.title),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    actions = {
+                        if (gallery && current != null) {
+                            PreviewCheckbox(current.name, current.uri in selected) {
+                                vm.toggle(current)
+                            }
                         }
+                        if (
+                            !gallery &&
+                                preview == null &&
+                                access &&
+                                !vm.error &&
+                                vm.items.isNotEmpty()
+                        ) {
+                            IconButton(
+                                enabled = !vm.busy,
+                                onClick = {
+                                    if (selected.size == vm.items.size) selected.clear()
+                                    else vm.items.forEach { selected[it.uri] = it }
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Default.SelectAll,
+                                    stringResource(
+                                        if (selected.size == vm.items.size)
+                                            R.string.cancel_selection
+                                        else R.string.import_select_all
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                )
+                if (gallery && vm.busy) {
+                    var visible by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        delay(200)
+                        visible = true
                     }
-                },
-            )
+                    if (visible) {
+                        AppLinearProgressIndicator(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        )
+                    }
+                }
+            }
         },
         bottomBar = {
-            if (selected.isNotEmpty() && preview == null) {
+            if (showTabs && access && preview == null && !selecting) GalleryTabs(pager)
+            else if (selecting && preview == null) {
                 NavigationBar {
+                    if (gallery && (!showTabs || pager.currentPage == 0)) {
+                        SelectionAction(
+                            stringResource(R.string.import_select_all),
+                            Icons.Default.SelectAll,
+                            onClick = { vm.selectGroup(folder?.album) },
+                            enabled = access && !vm.error && !vm.busy && vm.items.isNotEmpty(),
+                        )
+                    }
                     if (trash) {
                         SelectionAction(
                             stringResource(R.string.dialog_restore),
@@ -268,14 +329,25 @@ internal fun MediaBrowser(
                                         }
                             }
                         },
-                        !vm.busy,
+                        !vm.busy && selected.isNotEmpty(),
                     )
                 }
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            val current = preview
+            if (previewPager != null) {
+                MediaPager(
+                    previewPager,
+                    previewItems,
+                    key = MediaItem::uri,
+                    uri = { Uri.parse(it.uri) },
+                    mimeType = MediaItem::type,
+                ) {
+                    preview = null
+                }
+                return@Column
+            }
             if (current != null) {
                 FullMedia(
                     remember(current.uri) { Uri.parse(current.uri) },
@@ -295,7 +367,6 @@ internal fun MediaBrowser(
                 )
                 return@Column
             }
-            if (showTabs) GalleryTabs(pager)
             if (
                 !trash &&
                     Build.VERSION.SDK_INT >= 34 &&
@@ -309,6 +380,7 @@ internal fun MediaBrowser(
             if (showTabs) {
                 HorizontalPager(
                     state = pager,
+                    userScrollEnabled = !selecting,
                     // Keep both grids composed so a drag never has to recreate the adjacent grid.
                     beyondViewportPageCount = 1,
                     modifier = Modifier.fillMaxSize(),
@@ -346,15 +418,25 @@ internal fun MediaBrowser(
                                 stringResource(R.string.media_empty),
                                 MaterialTheme.typography.bodyLarge,
                             )
+                        covers ->
+                            PickerAlbums(vm, rows, albumsGrid, prefetch = page != pager.settledPage)
                         else ->
-                            BrowserGrid(vm, rows, covers, mode, prefetch = page != pager.settledPage) {
+                            BrowserGrid(
+                                vm,
+                                rows,
+                                mode,
+                                recentGrid,
+                                prefetch = page != pager.settledPage,
+                            ) {
                                 preview = it
                             }
                     }
                 }
                 return@Column
             }
-            if (vm.loading || vm.busy) AppLinearProgressIndicator(Modifier.fillMaxWidth())
+            if (vm.loading || (!gallery && vm.busy)) {
+                AppLinearProgressIndicator(Modifier.fillMaxWidth())
+            }
             if (vm.loading) {
                 if (mode == BrowserMode.Originals)
                     EmptyState(
@@ -396,10 +478,7 @@ internal fun MediaBrowser(
                     ),
                     MaterialTheme.typography.bodyLarge,
                 )
-            } else
-                key(folder) {
-                    BrowserGrid(vm, vm.items, false, mode) { preview = it }
-                }
+            } else key(folder) { BrowserGrid(vm, vm.items, mode, contentsGrid) { preview = it } }
         }
     }
 }
@@ -407,15 +486,12 @@ internal fun MediaBrowser(
 @Composable
 private fun GalleryTabs(pager: PagerState) {
     val scope = rememberCoroutineScope()
-    PrimaryTabRow(selectedTabIndex = pager.currentPage) {
-        listOf(R.string.media_recent, R.string.navigation_albums).forEachIndexed {
-            index,
-            label ->
-            Tab(
-                selected = pager.currentPage == index,
-                onClick = { scope.launch { pager.animateScrollToPage(index) } },
-                text = { Text(stringResource(label)) },
-            )
+    NavigationBar {
+        LibraryTab(R.string.media_recent, Icons.Default.History, pager.currentPage == 0) {
+            scope.launch { pager.animateScrollToPage(0) }
+        }
+        LibraryTab(R.string.navigation_albums, Icons.Default.Collections, pager.currentPage == 1) {
+            scope.launch { pager.animateScrollToPage(1) }
         }
     }
 }
@@ -428,7 +504,8 @@ private fun BrowserUnavailable(
     pickerOpen: Boolean,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AppSpacing.screen),
+        modifier =
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AppSpacing.screen),
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
@@ -460,27 +537,64 @@ private fun BrowserUnavailable(
 }
 
 @Composable
+private fun PickerAlbums(
+    vm: MediaBrowserViewModel,
+    covers: List<MediaItem>,
+    state: LazyGridState,
+    prefetch: Boolean,
+) {
+    val selected = vm.selectedAlbums
+    val spacing = with(LocalDensity.current) { AppSpacing.subsection.roundToPx() }
+    var size by remember { mutableIntStateOf(0) }
+    AlbumGrid(
+        state,
+        Modifier.onSizeChanged { size = pickerThumbnailSize(it.width, spacing, ALBUM_GRID_COLUMNS) },
+    ) {
+        items(covers, key = { it.album }) { item ->
+            AlbumCard(
+                name = item.folder,
+                selected = item.album in selected,
+                selecting = selected.isNotEmpty() || vm.busy,
+                onOpen = {
+                    if (!vm.busy) {
+                        vm.folder = item
+                        vm.load(BrowserMode.Gallery)
+                    }
+                },
+                onToggle = { vm.selectGroup(item.album, toggle = true) },
+            ) {
+                if (size > 0) {
+                    val uri = remember(item.uri) { Uri.parse(item.uri) }
+                    PickerThumbnail(uri, item.type, size, prefetch, Modifier.fillMaxSize())
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun BrowserGrid(
     vm: MediaBrowserViewModel,
     rows: List<MediaItem>,
-    covers: Boolean,
     mode: BrowserMode,
+    gridState: LazyGridState,
     prefetch: Boolean = false,
     preview: (MediaItem) -> Unit,
 ) {
     val sections =
-        if (covers || mode == BrowserMode.Originals) {
+        if (mode == BrowserMode.Originals) {
             remember(rows) { mapOf("" to rows) }
         } else {
-            val grouped by produceState<Map<String, List<MediaItem>>>(emptyMap(), rows) {
-                value =
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                        val date =
-                            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-                                .withZone(ZoneId.systemDefault())
-                        rows.groupBy { date.format(Instant.ofEpochMilli(it.time)) }
-                    }
-            }
+            val grouped by
+                produceState<Map<String, List<MediaItem>>>(emptyMap(), rows) {
+                    value =
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            val date =
+                                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                                    .withZone(ZoneId.systemDefault())
+                            rows.groupBy { date.format(Instant.ofEpochMilli(it.time)) }
+                        }
+                }
             grouped
         }
     val gallery = mode == BrowserMode.Gallery
@@ -489,7 +603,8 @@ private fun BrowserGrid(
     val gridModifier =
         if (gallery) Modifier.onSizeChanged { size = pickerThumbnailSize(it.width, spacing) }
         else Modifier
-    MediaGrid(modifier = gridModifier) {
+    val selecting = vm.selected.isNotEmpty()
+    MediaGrid(modifier = gridModifier, state = gridState) {
         sections.forEach { (day, rows) ->
             if (day.isNotEmpty())
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -500,31 +615,30 @@ private fun BrowserGrid(
                     )
                 }
             items(rows, key = { it.uri }) { item ->
-                val checked = !covers && item.uri in vm.selected
-                Column {
-                    Box(
-                        Modifier.fillMaxWidth()
-                            .aspectRatio(1f)
-                            .semantics {
-                                contentDescription = item.name
-                                selected = checked
-                            }
-                            .combinedClickable(
-                                onClick = {
-                                    if (covers) {
-                                        vm.folder = item
-                                        vm.load(mode)
-                                    } else vm.toggle(item)
-                                },
-                                onLongClick = { preview(item) },
-                            )
-                    ) {
+                val checked = item.uri in vm.selected
+                val open = { if (!gallery || !vm.busy) preview(item) }
+                val toggle = { vm.toggle(item) }
+                val tapToSelect = !gallery || selecting
+                Column(
+                    Modifier.fillMaxWidth()
+                        .semantics {
+                            contentDescription = item.name
+                            selected = checked
+                        }
+                        .combinedClickable(
+                            onClick = if (tapToSelect) toggle else open,
+                            onLongClick = if (tapToSelect) open else toggle,
+                        )
+                ) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                         val uri = remember(item.uri) { Uri.parse(item.uri) }
                         if (!gallery) MediaThumbnail(uri, item.type, Modifier.fillMaxSize())
                         else if (size > 0) {
                             PickerThumbnail(uri, item.type, size, prefetch, Modifier.fillMaxSize())
                         }
-                        if (checked)
+                        if (gallery && checked) {
+                            SelectionIndicator()
+                        } else if (checked) {
                             Surface(
                                 modifier =
                                     Modifier.align(Alignment.TopEnd).padding(AppSpacing.caption),
@@ -533,11 +647,10 @@ private fun BrowserGrid(
                             ) {
                                 Icon(Icons.Default.Check, null)
                             }
+                        }
                     }
-                    if (covers || mode == BrowserMode.Originals) {
-                        val label =
-                            if (covers) item.folder
-                            else listOf(item.folder, item.name).joinToString("/")
+                    if (mode == BrowserMode.Originals) {
+                        val label = listOf(item.folder, item.name).joinToString("/")
                         Text(
                             label,
                             Modifier.padding(AppSpacing.caption),
@@ -549,7 +662,7 @@ private fun BrowserGrid(
                 }
             }
         }
-        if (!covers && vm.more && sections.values.sumOf { it.size } == rows.size)
+        if (vm.more && sections.values.sumOf { it.size } == rows.size)
             item(span = { GridItemSpan(maxLineSpan) }) {
                 LaunchedEffect(vm.items.size) { vm.nextPage() }
                 AppLinearProgressIndicator(Modifier.fillMaxWidth())

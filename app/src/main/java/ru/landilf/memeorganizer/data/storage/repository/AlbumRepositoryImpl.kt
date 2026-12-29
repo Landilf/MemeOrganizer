@@ -1,6 +1,10 @@
 package ru.landilf.memeorganizer.data.storage.repository
 
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import ru.landilf.memeorganizer.data.storage.dao.AlbumDao
 import ru.landilf.memeorganizer.data.storage.entities.album.AlbumEntity
@@ -43,8 +47,16 @@ constructor(
             normalizedName = AlbumNameRules.normalize(name),
         ) > 0
 
-    override suspend fun delete(albumId: Long) {
-        albumDao.delete(albumId)
+    override fun observeMemeIds(albumIds: Set<Long>) =
+        if (albumIds.isEmpty()) flowOf(emptyMap<Long, List<Long>>())
+        else
+            combine(albumIds.chunked(500).map(albumDao::observeMemeIds)) { batches ->
+                    batches.asSequence().flatten().groupBy({ it.albumId }, { it.memeId })
+                }
+                .flowOn(Dispatchers.Default)
+
+    override suspend fun delete(albumIds: Set<Long>) {
+        albumDao.deleteAlbums(albumIds)
     }
 
     override suspend fun addMemes(albumId: Long, memeIds: Set<Long>) {

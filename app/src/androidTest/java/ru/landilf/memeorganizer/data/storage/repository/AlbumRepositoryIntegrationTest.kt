@@ -93,10 +93,28 @@ class AlbumRepositoryIntegrationTest {
         val album = db.albumDao().getAll().single().id
         val id = meme("first", 1)
         repository.addMemes(album, setOf(id))
-        repository.delete(album)
+        repository.delete(setOf(album))
         assertTrue(db.albumDao().getAllMemeLinks().isEmpty())
         assertNotNull(db.memeDao().getById(id))
         assertTrue(repository.observeAlbums().first().isEmpty())
+    }
+
+    @Test
+    fun deletingMultipleAlbumsKeepsSharedMemesAndUnselectedAlbums() = runBlocking {
+        val shared = meme("shared", 1)
+        val other = meme("other", 2)
+        repository.create("First", setOf(shared))
+        repository.create("Second", setOf(shared, other))
+        repository.create("Keep", setOf(shared))
+        val ids = repository.observeAlbums().first().associate { it.name to it.id }
+        val selected = setOf(ids.getValue("First"), ids.getValue("Second"))
+        val members = repository.observeMemeIds(selected).first()
+        assertEquals(listOf(shared), members[ids.getValue("First")])
+        assertEquals(setOf(shared, other), members.getValue(ids.getValue("Second")).toSet())
+        repository.delete(selected)
+        assertEquals("Keep", repository.observeAlbums().first().single().name)
+        assertEquals(shared, repository.observeMemes(ids.getValue("Keep")).first().single().id)
+        assertEquals(2, db.memeDao().getAll().size)
     }
 
     @Test

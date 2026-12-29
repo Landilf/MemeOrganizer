@@ -184,6 +184,23 @@ internal fun AlbumPickerDialog(
 }
 
 @Composable
+internal fun RemoveFromAlbumConfirmationDialog(
+    count: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmationDialog(
+        title = R.string.albums_remove_memes,
+        message =
+            if (count == 1) R.string.albums_remove_one_confirmation
+            else R.string.albums_remove_confirmation,
+        confirmLabel = R.string.dialog_remove,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
 fun DeleteMemesConfirmationDialog(onConfirm: (Boolean) -> Unit, onDismiss: () -> Unit) {
     val trash = LocalUseTrash.current
     ConfirmationDialog(

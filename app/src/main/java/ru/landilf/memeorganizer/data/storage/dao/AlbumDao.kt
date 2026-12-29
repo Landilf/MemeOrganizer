@@ -59,7 +59,21 @@ interface AlbumDao {
     @Query("UPDATE albums SET name = :name, normalizedName = :normalizedName WHERE id = :albumId")
     suspend fun rename(albumId: Long, name: String, normalizedName: String): Int
 
-    @Query("DELETE FROM albums WHERE id = :albumId") suspend fun delete(albumId: Long)
+    @Query("DELETE FROM albums WHERE id IN (:ids)") suspend fun deleteBatch(ids: List<Long>)
+
+    @androidx.room.Transaction
+    suspend fun deleteAlbums(ids: Set<Long>) {
+        ids.chunked(500).forEach { deleteBatch(it) }
+    }
+
+    @Query(
+        """
+        SELECT albumId, memeId FROM album_memes
+        INNER JOIN memes ON memes.id = album_memes.memeId
+        WHERE albumId IN (:ids) AND memes.trashedAtMillis IS NULL
+        """
+    )
+    fun observeMemeIds(ids: List<Long>): Flow<List<AlbumMemeSnapshot>>
 
     @Query("DELETE FROM albums") suspend fun deleteAll()
 

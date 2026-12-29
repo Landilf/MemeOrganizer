@@ -143,9 +143,14 @@
     <string name="albums_rename_error_duplicate">Альбом с таким названием уже есть.</string>
     <string name="albums_rename_error_failed">Не удалось переименовать альбом.</string>
     <string name="albums_delete">Удалить альбом</string>
+    <string name="albums_delete_many">Удалить альбомы</string>
+    <string name="albums_delete_many_title">Удалить выбранные альбомы?</string>
+    <string name="albums_delete_many_message">Выбранные альбомы будут удалены. Мемы останутся в библиотеке.</string>
     <string name="albums_delete_title">Удалить альбом?</string>
     <string name="albums_delete_message">Альбом будет удалён. Мемы останутся в библиотеке.</string>
     <string name="albums_remove_memes">Убрать из альбома</string>
+    <string name="albums_remove_one_confirmation">Убрать мем из этого альбома? Он останется в библиотеке и других альбомах.</string>
+    <string name="albums_remove_confirmation">Убрать выбранные мемы из этого альбома? Они останутся в библиотеке и других альбомах.</string>
     <string name="albums_remove_meme">Убрать мем из альбома</string>
     <string name="albums_manage">Управление альбомом</string>
     <string name="albums_recently_added">Недавно добавленные</string>
@@ -460,6 +465,7 @@
     <string name="trash_empty">Корзина пуста</string>
     <string name="trash_error">Не удалось завершить операцию. Проверь содержимое корзины.</string>
     <string name="media_recent">Недавние</string>
+    <string name="media_select_file">Выбрать файл «%1$s»</string>
     <string name="media_system_picker">Выбрать через системную галерею Android</string>
     <string name="media_access_instructions">В настройках приложения открой «Разрешения» и разреши доступ к фото и видео или к хранилищу.</string>
     <string name="media_access">Изменить доступ к фото и видео</string>

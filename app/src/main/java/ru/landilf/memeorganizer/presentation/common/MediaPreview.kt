@@ -12,7 +12,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -29,16 +34,20 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ru.landilf.memeorganizer.R
 
 private suspend fun loadOriginalImage(context: android.content.Context, uri: Uri): Bitmap? =
     withContext(Dispatchers.IO) {
         runCatching {
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-        }
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            }
             .getOrNull()
     }
 
@@ -71,10 +80,10 @@ fun FullMedia(
                 value =
                     withContext(Dispatchers.IO) {
                         runCatching {
-                            ImageDecoder.decodeDrawable(
-                                ImageDecoder.createSource(context.contentResolver, uri)
-                            )
-                        }
+                                ImageDecoder.decodeDrawable(
+                                    ImageDecoder.createSource(context.contentResolver, uri)
+                                )
+                            }
                             .getOrNull()
                     }
             }
@@ -144,5 +153,57 @@ internal fun ZoomableMedia(uri: Uri, modifier: Modifier, content: @Composable (M
                 clip = true
             }
         )
+    }
+}
+
+// The whole tile handles both tap and long press, including the checkbox area.
+@Composable
+internal fun BoxScope.SelectionIndicator() {
+    Checkbox(
+        checked = true,
+        onCheckedChange = null,
+        modifier = Modifier.align(Alignment.TopEnd).minimumInteractiveComponentSize(),
+    )
+}
+
+@Composable
+internal fun PreviewCheckbox(name: String, checked: Boolean, onToggle: () -> Unit) {
+    val label = stringResource(R.string.media_select_file, name)
+    Checkbox(
+        checked = checked,
+        onCheckedChange = { onToggle() },
+        modifier = Modifier.semantics { contentDescription = label },
+    )
+}
+
+@Composable
+internal fun <T : Any> MediaPager(
+    pager: PagerState,
+    items: List<T>,
+    key: (T) -> Any,
+    uri: (T) -> Uri,
+    mimeType: (T) -> String?,
+    controlsVisible: Boolean = true,
+    interactionVersion: Long = 0,
+    autoHideEnabled: Boolean = false,
+    onToggleControls: () -> Unit,
+) {
+    HorizontalPager(
+        state = pager,
+        modifier = Modifier.fillMaxSize(),
+        key = { page -> items.getOrNull(page)?.let(key) ?: page },
+    ) { page ->
+        items.getOrNull(page)?.let { item ->
+            FullMedia(
+                remember(item) { uri(item) },
+                mimeType(item),
+                Modifier.fillMaxSize(),
+                active = page == pager.settledPage,
+                controlsVisible = controlsVisible,
+                interactionVersion = interactionVersion,
+                autoHideEnabled = autoHideEnabled,
+                onToggleControls = onToggleControls,
+            )
+        }
     }
 }

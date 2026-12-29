@@ -16,13 +16,13 @@ internal fun LibraryAlbumDialogs(
     libraryViewModel: LibraryViewModel,
     albumDialogVisible: Boolean,
     albumToRename: Album?,
-    albumToDelete: Album?,
+    albumDeleteIds: Set<Long>,
     onCloseCreate: () -> Unit,
     renamedAlbumName: String,
     onRenameInput: (String) -> Unit,
     onCloseRename: () -> Unit,
     onCloseDelete: () -> Unit,
-    onDeleted: (Long) -> Unit,
+    onDeleted: (Set<Long>) -> Unit,
 ) {
     val albumRenameError by libraryViewModel.albumRenameError.collectAsStateWithLifecycle()
     if (albumDialogVisible) {
@@ -58,14 +58,18 @@ internal fun LibraryAlbumDialogs(
             },
         )
     }
-    if (albumToDelete != null) {
+    if (albumDeleteIds.isNotEmpty()) {
+        val multiple = albumDeleteIds.size > 1
         ConfirmationDialog(
-            title = R.string.albums_delete_title,
-            message = R.string.albums_delete_message,
+            title =
+                if (multiple) R.string.albums_delete_many_title else R.string.albums_delete_title,
+            message =
+                if (multiple) R.string.albums_delete_many_message
+                else R.string.albums_delete_message,
             confirmLabel = R.string.dialog_delete,
             onConfirm = {
-                libraryViewModel.deleteAlbum(albumToDelete.id) {
-                    onDeleted(albumToDelete.id)
+                libraryViewModel.deleteAlbums(albumDeleteIds) {
+                    onDeleted(albumDeleteIds)
                     onCloseDelete()
                 }
             },

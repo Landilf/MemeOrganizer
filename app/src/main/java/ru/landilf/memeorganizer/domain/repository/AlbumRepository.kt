@@ -13,7 +13,9 @@ interface AlbumRepository {
 
     suspend fun rename(albumId: Long, name: String): Boolean
 
-    suspend fun delete(albumId: Long)
+    fun observeMemeIds(albumIds: Set<Long>): Flow<Map<Long, List<Long>>>
+
+    suspend fun delete(albumIds: Set<Long>)
 
     suspend fun addMemes(albumId: Long, memeIds: Set<Long>)
 
