@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.presentation.common
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,7 +10,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -21,13 +25,40 @@ internal val viewerPanelColor: Color
     @Composable get() = MaterialTheme.colorScheme.background.copy(alpha = 0.76f)
 
 @Composable
+internal fun Modifier.viewerSystemBars(visible: Boolean): Modifier {
+    val insets = WindowInsets.safeDrawing
+    val color = viewerPanelColor
+    val opacity =
+        animateFloatAsState(
+            targetValue = if (visible) 1f else 0f,
+            animationSpec = tween(FADE_MS),
+            label = "Viewer system bars",
+        )
+    return drawWithContent {
+        drawContent()
+        // Zoomed and dragged media can draw past the padding. Shade only the outer strips.
+        if (opacity.value > 0f) {
+            clipRect(
+                left = insets.getLeft(this, layoutDirection).toFloat(),
+                top = insets.getTop(this).toFloat(),
+                right = size.width - insets.getRight(this, layoutDirection),
+                bottom = size.height - insets.getBottom(this),
+                clipOp = ClipOp.Difference,
+            ) {
+                drawRect(color, alpha = opacity.value)
+            }
+        }
+    }
+}
+
+@Composable
 internal fun BoxScope.ViewerOverlay(
     visible: Boolean,
     alignment: Alignment,
     content: @Composable () -> Unit,
 ) {
     AnimatedVisibility(
-        visible = visible,
+        visible = visible && !LocalViewerMotion.current.dismissing,
         modifier = Modifier.align(alignment),
         enter = fadeIn(tween(FADE_MS)),
         exit = fadeOut(tween(FADE_MS)),

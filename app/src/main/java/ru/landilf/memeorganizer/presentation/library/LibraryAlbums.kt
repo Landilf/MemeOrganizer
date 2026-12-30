@@ -20,10 +20,10 @@ import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.usecase.album.AddMemesToAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.CreateAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.DeleteAlbumUseCase
+import ru.landilf.memeorganizer.domain.usecase.album.EditAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.ObserveAlbumMemesUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.ObserveAlbumsUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.RemoveMemesFromAlbumUseCase
-import ru.landilf.memeorganizer.domain.usecase.album.RenameAlbumUseCase
 
 enum class AlbumNameError {
     EmptyName,
@@ -40,7 +40,7 @@ internal class LibraryAlbums(
     observeAlbumMemes: ObserveAlbumMemesUseCase,
     private val createNewAlbum: CreateAlbumUseCase,
     private val addMemes: AddMemesToAlbumUseCase,
-    private val renameAlbumUseCase: RenameAlbumUseCase,
+    private val editAlbumUseCase: EditAlbumUseCase,
     private val deleteAlbumUseCase: DeleteAlbumUseCase,
     private val removeMemesFromAlbumUseCase: RemoveMemesFromAlbumUseCase,
     private val reportError: (Int) -> Unit,
@@ -64,15 +64,15 @@ internal class LibraryAlbums(
     val creatingAlbum = _creatingAlbum.asStateFlow()
     private val _albumCreationError = MutableStateFlow<AlbumNameError?>(null)
     val albumCreationError = _albumCreationError.asStateFlow()
-    private val _albumRenameError = MutableStateFlow<AlbumNameError?>(null)
-    val albumRenameError = _albumRenameError.asStateFlow()
+    private val _albumEditError = MutableStateFlow<AlbumNameError?>(null)
+    val albumEditError = _albumEditError.asStateFlow()
 
-    fun createAlbum(name: String, memeIds: Set<Long>, onCreated: () -> Unit) {
+    fun createAlbum(name: String, memeIds: Set<Long>, hideFromHome: Boolean, onCreated: () -> Unit) {
         if (!_creatingAlbum.compareAndSet(false, true)) return
         _albumCreationError.value = null
         scope.launch {
             try {
-                if (createNewAlbum(name, memeIds)) onCreated()
+                if (createNewAlbum(name, memeIds, hideFromHome)) onCreated()
                 else _albumCreationError.value = AlbumNameError.Duplicate
             } catch (e: IllegalArgumentException) {
                 _albumCreationError.value = AlbumNameError.EmptyName
@@ -91,28 +91,28 @@ internal class LibraryAlbums(
         _albumCreationError.value = null
     }
 
-    fun renameAlbum(albumId: Long, name: String, onRenamed: () -> Unit) {
-        _albumRenameError.value = null
+    fun editAlbum(albumId: Long, name: String, hideFromHome: Boolean, onSaved: () -> Unit) {
+        _albumEditError.value = null
         scope.launch {
             try {
-                if (renameAlbumUseCase(albumId, name)) {
-                    onRenamed()
+                if (editAlbumUseCase(albumId, name, hideFromHome)) {
+                    onSaved()
                 } else {
-                    _albumRenameError.value = AlbumNameError.Duplicate
+                    _albumEditError.value = AlbumNameError.Duplicate
                 }
             } catch (e: IllegalArgumentException) {
-                _albumRenameError.value = AlbumNameError.EmptyName
+                _albumEditError.value = AlbumNameError.EmptyName
             } catch (e: CancellationException) {
                 throw e
             } catch (error: Exception) {
-                AppLogger.app { "album.rename.failed type=${error.javaClass.simpleName}" }
-                _albumRenameError.value = AlbumNameError.Failed
+                AppLogger.app { "album.edit.failed type=${error.javaClass.simpleName}" }
+                _albumEditError.value = AlbumNameError.Failed
             }
         }
     }
 
-    fun clearAlbumRenameError() {
-        _albumRenameError.value = null
+    fun clearAlbumEditError() {
+        _albumEditError.value = null
     }
 
     fun deleteAlbums(albumIds: Set<Long>, onDeleted: () -> Unit) {

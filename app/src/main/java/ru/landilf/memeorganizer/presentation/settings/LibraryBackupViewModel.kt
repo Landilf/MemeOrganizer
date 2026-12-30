@@ -70,7 +70,7 @@ constructor(
     private val _safety = MutableStateFlow<Uri?>(null)
     val safety = _safety.asStateFlow()
 
-    init {
+    fun refreshSafety() {
         viewModelScope.launch { _safety.value = repository.safetyCopy() }
     }
 

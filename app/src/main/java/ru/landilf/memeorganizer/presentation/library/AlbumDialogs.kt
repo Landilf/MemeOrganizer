@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,19 +31,22 @@ import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
+import ru.landilf.memeorganizer.presentation.settings.SettingsSwitchRow
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 @Composable
-fun AlbumNameDialog(
+fun AlbumDialog(
     @StringRes title: Int,
     @StringRes confirmLabel: Int,
     name: String,
     @StringRes errorText: Int?,
     saving: Boolean = false,
     onNameChange: (String) -> Unit,
-    onConfirm: () -> Unit,
+    initialHideFromHome: Boolean = false,
+    onConfirm: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var hideFromHome by rememberSaveable { mutableStateOf(initialHideFromHome) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     fun hideKeyboard() {
@@ -56,8 +61,9 @@ fun AlbumNameDialog(
         },
         title = { Text(stringResource(title)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = !saving,
                     value = name,
                     onValueChange = onNameChange,
@@ -74,6 +80,16 @@ fun AlbumNameDialog(
                         )
                     }
                 }
+                SettingsSwitchRow(
+                    label = stringResource(R.string.albums_hide_from_home),
+                    checked = hideFromHome,
+                    onCheckedChange = { if (!saving) hideFromHome = it },
+                    modifier = Modifier.padding(top = AppSpacing.element),
+                )
+                Text(
+                    stringResource(R.string.albums_hide_from_home_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         },
         confirmButton = {
@@ -81,7 +97,7 @@ fun AlbumNameDialog(
                 enabled = !saving,
                 onClick = {
                     if (name.isNotBlank()) hideKeyboard()
-                    onConfirm()
+                    onConfirm(hideFromHome)
                 },
             ) {
                 ButtonLabel(stringResource(confirmLabel))
@@ -111,7 +127,7 @@ internal fun CreateAlbumDialog(
     var name by rememberSaveable { mutableStateOf("") }
     val saving by viewModel.creatingAlbum.collectAsStateWithLifecycle()
     val error by viewModel.albumCreationError.collectAsStateWithLifecycle()
-    AlbumNameDialog(
+    AlbumDialog(
         title = R.string.albums_create_title,
         confirmLabel =
             if (memeIds.isEmpty()) R.string.albums_create else R.string.albums_create_and_add,
@@ -128,7 +144,7 @@ internal fun CreateAlbumDialog(
             name = it
             viewModel.clearAlbumCreationError()
         },
-        onConfirm = { viewModel.createAlbum(name, memeIds, onCreated) },
+        onConfirm = { viewModel.createAlbum(name, memeIds, it, onCreated) },
         onDismiss = {
             viewModel.clearAlbumCreationError()
             onDismiss()
@@ -169,7 +185,15 @@ internal fun AlbumPickerDialog(
                             onClick = { viewModel.addMemesToAlbum(album.id, memeIds, onAdded) },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(album.name, modifier = Modifier.fillMaxWidth())
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(album.name)
+                                if (album.hideFromHome) {
+                                    Text(
+                                        stringResource(R.string.albums_hidden_from_home),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

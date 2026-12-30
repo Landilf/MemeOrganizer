@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -12,13 +13,17 @@ import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.ml.GitHubModelUpdater
 import ru.landilf.memeorganizer.data.storage.IndexingInProgress
+import ru.landilf.memeorganizer.data.storage.StorageChanged
 import ru.landilf.memeorganizer.data.storage.StorageGroup
 import ru.landilf.memeorganizer.data.storage.StorageManager
 import ru.landilf.memeorganizer.data.storage.StorageReport
 
+internal class PendingCleanup(val group: StorageGroup, val report: StorageReport)
+
 internal data class StorageState(
     val report: StorageReport? = null,
     val busy: Boolean = false,
+    val clearing: Boolean = false,
     val notice: Int? = null,
 )
 
@@ -27,18 +32,31 @@ internal class StorageViewModel @Inject constructor(private val storage: Storage
     ViewModel() {
     private val current = MutableStateFlow(StorageState())
     val state = current.asStateFlow()
+    private var operation: Job? = null
 
     fun dismiss() {
         current.value = current.value.copy(notice = null)
     }
 
-    fun refresh(clear: StorageGroup? = null) {
+    fun refresh() {
         if (current.value.busy) return
-        current.value = current.value.copy(busy = true, notice = null)
-        viewModelScope.launch {
+        runOperation(null)
+    }
+
+    fun clear(request: PendingCleanup) {
+        if (current.value.clearing) return
+        // A confirmation takes priority over a read-only scan.
+        operation?.cancel()
+        runOperation(request)
+    }
+
+    private fun runOperation(request: PendingCleanup?) {
+        val clear = request?.group
+        current.value = current.value.copy(busy = true, clearing = clear != null, notice = null)
+        operation = viewModelScope.launch {
             val notice =
                 try {
-                    if (clear != null) storage.clear(clear)
+                    if (request != null) storage.clear(request.group, request.report)
                     when (clear) {
                         null -> null
                         StorageGroup.Index -> R.string.storage_reindex
@@ -46,6 +64,8 @@ internal class StorageViewModel @Inject constructor(private val storage: Storage
                     }
                 } catch (e: CancellationException) {
                     throw e
+                } catch (_: StorageChanged) {
+                    R.string.storage_changed
                 } catch (_: IndexingInProgress) {
                     R.string.storage_index_busy
                 } catch (_: GitHubModelUpdater.DownloadInProgress) {

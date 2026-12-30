@@ -29,12 +29,13 @@ constructor(
             }
         }
 
-    override suspend fun create(name: String, memeIds: Set<Long>): Boolean =
+    override suspend fun create(name: String, memeIds: Set<Long>, hideFromHome: Boolean): Boolean =
         albumDao.insertWithMemes(
             AlbumEntity(
                 name = name,
                 normalizedName = AlbumNameRules.normalize(name),
                 createdAtMillis = System.currentTimeMillis(),
+                hideFromHome = hideFromHome,
             ),
             memeIds,
         )
@@ -42,8 +43,9 @@ constructor(
     override fun observeMemes(albumId: Long) =
         albumDao.observeMemes(albumId).map { memes -> memes.map(memeMapper::toDomain) }
 
-    override suspend fun rename(albumId: Long, name: String): Boolean =
-        albumDao.rename(
+    override suspend fun edit(albumId: Long, name: String, hideFromHome: Boolean): Boolean =
+        albumDao.edit(
+            hideFromHome = hideFromHome,
             albumId = albumId,
             name = name,
             normalizedName = AlbumNameRules.normalize(name),

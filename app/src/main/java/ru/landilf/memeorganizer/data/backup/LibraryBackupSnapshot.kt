@@ -217,12 +217,14 @@ internal data class BackupAlbum(
     val name: String,
     val createdAtMillis: Long,
     val memeHashes: List<String>,
+    val hideFromHome: Boolean = false,
 ) {
     fun toJson(): JSONObject =
         JSONObject()
             .put("name", name)
             .put("created_at_ms", createdAtMillis)
             .put("meme_hashes", JSONArray(memeHashes))
+            .apply { if (hideFromHome) put("hide_from_home", true) }
 
     companion object {
         fun fromJson(json: JSONObject): BackupAlbum =
@@ -230,6 +232,7 @@ internal data class BackupAlbum(
                 name = json.getString("name"),
                 createdAtMillis = json.getLong("created_at_ms"),
                 memeHashes = json.getJSONArray("meme_hashes").stringValues(),
+                hideFromHome = json.has("hide_from_home") && json.getBoolean("hide_from_home"),
             )
     }
 }

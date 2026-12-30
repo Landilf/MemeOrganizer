@@ -30,7 +30,7 @@ internal fun LibraryBottomBar(
     albumCount: Int,
     deletableAlbumIds: Set<Long>,
     albumWithOptions: Album?,
-    onRename: (Album) -> Unit,
+    onEdit: (Album) -> Unit,
     onDeleteAlbum: (Set<Long>) -> Unit,
     hasSelection: Boolean,
     onSelectAll: () -> Unit,
@@ -40,9 +40,9 @@ internal fun LibraryBottomBar(
     if (albumCount > 0)
         NavigationBar {
             SelectionAction(
-                stringResource(R.string.albums_rename),
+                stringResource(R.string.albums_edit),
                 Icons.Default.Edit,
-                onClick = { albumWithOptions?.let(onRename) },
+                onClick = { albumWithOptions?.let(onEdit) },
                 enabled = albumWithOptions != null,
             )
             SelectionAction(

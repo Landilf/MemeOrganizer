@@ -67,6 +67,7 @@ fun FullMedia(
     interactionVersion: Long = 0,
     autoHideEnabled: Boolean = true,
     bottomBarHeight: Dp = 0.dp,
+    onDismiss: () -> Unit,
     onToggleControls: () -> Unit = {},
 ) {
     if (mimeType?.startsWith("video/") == true) {
@@ -79,15 +80,21 @@ fun FullMedia(
             interactionVersion,
             autoHideEnabled,
             bottomBarHeight,
+            onDismiss,
             onToggleControls,
         )
         return
     }
-    Box(modifier) { FullImage(uri, onToggleControls) }
+    Box(modifier) { FullImage(uri, active, onDismiss, onToggleControls) }
 }
 
 @Composable
-private fun FullImage(uri: Uri, onToggleControls: () -> Unit) {
+private fun FullImage(
+    uri: Uri,
+    active: Boolean,
+    onDismiss: () -> Unit,
+    onToggleControls: () -> Unit,
+) {
     val currentToggleControls by rememberUpdatedState(onToggleControls)
     val modifier =
         Modifier.fillMaxSize().pointerInput(uri) {
@@ -107,7 +114,7 @@ private fun FullImage(uri: Uri, onToggleControls: () -> Unit) {
                             .getOrNull()
                     }
             }
-        ZoomableMedia(uri, modifier) { transform ->
+        ZoomableMedia(uri, modifier, active, onDismiss) { transform ->
             AndroidView(
                 modifier = Modifier.fillMaxSize().then(transform),
                 factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
@@ -124,7 +131,7 @@ private fun FullImage(uri: Uri, onToggleControls: () -> Unit) {
             produceState<Bitmap?>(initialValue = null, uri) {
                 value = loadOriginalImage(context, uri)
             }
-        ZoomableMedia(uri, modifier) { transform ->
+        ZoomableMedia(uri, modifier, active, onDismiss) { transform ->
             bitmap?.let {
                 Image(
                     bitmap = it.asImageBitmap(),
@@ -138,7 +145,16 @@ private fun FullImage(uri: Uri, onToggleControls: () -> Unit) {
 }
 
 @Composable
-internal fun ZoomableMedia(uri: Uri, modifier: Modifier, content: @Composable (Modifier) -> Unit) {
+internal fun ZoomableMedia(
+    uri: Uri,
+    modifier: Modifier,
+    active: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable BoxScope.(Modifier) -> Unit,
+) {
+    val currentDismiss by rememberUpdatedState(onDismiss)
+    val motion = LocalViewerMotion.current
+    val closing = LocalViewerClosing.current
     var scale by remember(uri) { mutableFloatStateOf(1f) }
     var offset by remember(uri) { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -155,7 +171,10 @@ internal fun ZoomableMedia(uri: Uri, modifier: Modifier, content: @Composable (M
     Box(
         modifier
             .onSizeChanged { size = it }
-            .transformable(state = transformState, canPan = { scale > 1f }),
+            .dismissOnVerticalSwipe(motion, active && !closing && scale == 1f) { currentDismiss() }
+            .transformable(state = transformState, canPan = { scale > 1f })
+            // Move only the drawing layer so pointer deltas stay in viewport coordinates.
+            .graphicsLayer { translationY = if (active) motion.offset else 0f },
         contentAlignment = Alignment.Center,
     ) {
         content(
@@ -207,6 +226,7 @@ internal fun <T : Any> MediaPager(
     interactionVersion: Long = 0,
     autoHideEnabled: Boolean = true,
     bottomBarHeight: Dp = 0.dp,
+    onDismiss: () -> Unit,
     onToggleControls: () -> Unit,
 ) {
     HorizontalPager(
@@ -224,6 +244,7 @@ internal fun <T : Any> MediaPager(
                 interactionVersion = interactionVersion,
                 autoHideEnabled = autoHideEnabled && !pager.isScrollInProgress,
                 bottomBarHeight = bottomBarHeight,
+                onDismiss = onDismiss,
                 onToggleControls = onToggleControls,
             )
         }

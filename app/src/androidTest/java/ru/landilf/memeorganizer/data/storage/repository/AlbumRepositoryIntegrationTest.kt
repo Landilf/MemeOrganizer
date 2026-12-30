@@ -39,6 +39,29 @@ class AlbumRepositoryIntegrationTest {
             )
 
     @Test
+    fun homeVisibilityFollowsAllMembershipsWithoutRemovingMedia() = runBlocking {
+        val id = meme("one", 1)
+        suspend fun hidden() = db.memeDao().observeMemes().first().single().hiddenFromHome
+        repository.create("A", setOf(id))
+        repository.create("B", setOf(id), hideFromHome = true)
+        val albums = repository.observeAlbums().first().associateBy { it.name }
+        val a = albums.getValue("A").id
+        val b = albums.getValue("B").id
+        assertTrue(albums.getValue("B").hideFromHome)
+        assertTrue(hidden())
+        assertTrue(repository.edit(a, "A", true))
+        repository.removeMemes(b, setOf(id))
+        assertTrue(hidden())
+        assertTrue(repository.edit(a, "A", false))
+        assertFalse(hidden())
+        repository.addMemes(b, setOf(id))
+        assertTrue(hidden())
+        repository.delete(setOf(b))
+        assertFalse(hidden())
+        assertEquals(id, repository.observeMemes(a).first().single().id)
+    }
+
+    @Test
     fun creationLinksSelectionAndDuplicateDoesNotChangeExistingAlbum() = runBlocking {
         val first = meme("first", 10)
         val second = meme("second", 20)
@@ -120,7 +143,7 @@ class AlbumRepositoryIntegrationTest {
 
     @Test
     fun renamingMissingAlbumReportsFailure() = runBlocking {
-        assertFalse(repository.rename(42, "New name"))
+        assertFalse(repository.edit(42, "New name", false))
     }
 
     @Test

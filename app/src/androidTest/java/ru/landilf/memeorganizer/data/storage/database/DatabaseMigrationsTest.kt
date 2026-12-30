@@ -39,6 +39,24 @@ class DatabaseMigrationsTest {
     }
 
     @Test
+    fun migration17KeepsExistingAlbumsVisible() {
+        helper.createDatabase(databaseName, 16).use { db ->
+            db.execSQL(
+                "INSERT INTO albums (name, normalizedName, createdAtMillis) VALUES ('A', 'a', 1)"
+            )
+        }
+        helper
+            .runMigrationsAndValidate(databaseName, 17, true, DatabaseMigrations.MIGRATION_16_17)
+            .use { db ->
+                db.query("SELECT name, hideFromHome FROM albums").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals("A", it.getString(0))
+                    assertEquals(0, it.getInt(1))
+                }
+            }
+    }
+
+    @Test
     fun migration16KeepsExistingMediaActive() {
         helper.createDatabase(databaseName, 15).use { db ->
             db.execSQL(
@@ -110,10 +128,11 @@ class DatabaseMigrationsTest {
                         DatabaseMigrations.MIGRATION_13_14,
                         DatabaseMigrations.MIGRATION_14_15,
                         DatabaseMigrations.MIGRATION_15_16,
+                        DatabaseMigrations.MIGRATION_16_17,
                     )
                     .build()
             try {
-                val memes = database.memeDao().observeMemes().first()
+                val memes = database.memeDao().observeMemes().first().map { it.meme }
                 assertEquals(2, memes.size)
                 assertEquals(listOf("hash-b", "hash-a"), memes.map { it.contentHash })
                 val photo = memes.single { it.contentHash == "hash-a" }

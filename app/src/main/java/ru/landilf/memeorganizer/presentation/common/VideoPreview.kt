@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +34,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -56,6 +56,7 @@ internal fun VideoPreview(
     interactionVersion: Long,
     autoHideEnabled: Boolean,
     bottomBarHeight: Dp,
+    onDismiss: () -> Unit,
     onToggleControls: () -> Unit,
 ) {
     val closing = LocalViewerClosing.current
@@ -171,7 +172,7 @@ internal fun VideoPreview(
         }
     }
     Box(
-        modifier.background(MaterialTheme.colorScheme.background),
+        modifier,
         contentAlignment = Alignment.Center,
     ) {
         ZoomableMedia(
@@ -180,7 +181,7 @@ internal fun VideoPreview(
                 detectTapGestures(
                     onTap = {
                         lastInteraction++
-                        if (!started && active) started = true else currentToggleControls()
+                        currentToggleControls()
                     },
                     onDoubleTap = { point ->
                         if (started && active && duration > 0 && seekAvailable) {
@@ -198,6 +199,8 @@ internal fun VideoPreview(
                     },
                 )
             },
+            active,
+            onDismiss,
         ) { transform ->
             if (started && active && !preparingPlayback && !closing) {
                 AndroidView(
@@ -251,30 +254,31 @@ internal fun VideoPreview(
                     )
                 }
             }
-        }
-        ViewerOverlay((controlsVisible || !started) && active, Alignment.Center) {
-            IconButton(
-                onClick = {
-                    lastInteraction++
-                    if (!started) started = true
-                    else
-                        playerView?.let {
-                            if (it.isPlaying) {
-                                it.pause()
-                                playing = false
-                            } else {
-                                it.start()
-                                playing = true
+            ViewerOverlay((controlsVisible || !started) && active, Alignment.Center) {
+                IconButton(
+                    modifier = Modifier.size(64.dp),
+                    onClick = {
+                        lastInteraction++
+                        if (!started) started = true
+                        else
+                            playerView?.let {
+                                if (it.isPlaying) {
+                                    it.pause()
+                                    playing = false
+                                } else {
+                                    it.start()
+                                    playing = true
+                                }
                             }
-                        }
+                    }
+                ) {
+                    PlaybackIcon(
+                        playing = playing,
+                        contentDescription =
+                            stringResource(if (playing) R.string.video_pause else R.string.video_play),
+                        modifier = Modifier.size(52.dp),
+                    )
                 }
-            ) {
-                PlaybackIcon(
-                    playing = playing,
-                    contentDescription =
-                        stringResource(if (playing) R.string.video_pause else R.string.video_play),
-                    modifier = Modifier.fillMaxSize(),
-                )
             }
         }
         ViewerOverlay(active && controlsVisible && started, Alignment.BottomCenter) {

@@ -2,6 +2,8 @@ package ru.landilf.memeorganizer.presentation.settings
 
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +31,9 @@ private val StorageGroup.label: Int
             StorageGroup.Temporary -> R.string.storage_temp
             StorageGroup.Index -> R.string.storage_index
             StorageGroup.Logs -> R.string.storage_logs
+            StorageGroup.SafetyCopy -> R.string.storage_safety
+            StorageGroup.Installers -> R.string.storage_installers
+            StorageGroup.Service -> R.string.storage_service
             StorageGroup.Other -> R.string.storage_other
         }
 
@@ -41,16 +46,25 @@ private val StorageGroup.warning: Int?
             StorageGroup.Temporary -> R.string.storage_warn_temp
             StorageGroup.Index -> R.string.storage_warn_index
             StorageGroup.Logs -> R.string.storage_warn_logs
+            StorageGroup.SafetyCopy -> R.string.storage_warn_safety
+            StorageGroup.Installers -> R.string.storage_warn_installers
             else -> null
         }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = hiltViewModel()) {
+internal fun StorageSection(
+    active: Boolean,
+    installerBusy: Boolean,
+    onModels: () -> Unit,
+    viewModel: StorageViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var pending by rememberSaveable { mutableStateOf<StorageGroup?>(null) }
-    LaunchedEffect(viewModel) { viewModel.refresh() }
+    var showOther by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(viewModel, active) {
+        if (active) viewModel.refresh()
+    }
     val report = state.report
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -75,6 +89,7 @@ internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = 
         )
     }
     if (report == null) return
+    var pending by remember { mutableStateOf<PendingCleanup?>(null) }
     fun size(bytes: Long) = Formatter.formatFileSize(context, bytes)
     Text(size(report.total), style = MaterialTheme.typography.headlineMedium)
     SettingsDescription(stringResource(R.string.storage_free, size(report.available)))
@@ -88,12 +103,26 @@ internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = 
             title = stringResource(group.label),
             value = size(bytes),
             caption =
-                if (group == StorageGroup.Database) stringResource(R.string.storage_db_note)
-                else null,
+                when (group) {
+                    StorageGroup.Database -> stringResource(R.string.storage_db_note)
+                    StorageGroup.SafetyCopy -> stringResource(R.string.storage_safety_note)
+                    StorageGroup.Service -> stringResource(R.string.storage_service_note)
+                    else -> null
+                },
         ) {
             if (group.warning != null) {
-                TextButton(onClick = { pending = group }, enabled = !state.busy && bytes > 0) {
+                TextButton(
+                    onClick = { pending = PendingCleanup(group, report) },
+                    enabled =
+                        !state.clearing &&
+                            bytes > 0 &&
+                            !(group == StorageGroup.Installers && installerBusy),
+                ) {
                     ButtonLabel(stringResource(R.string.storage_clear))
+                }
+            } else if (group == StorageGroup.Other && report.otherFiles.isNotEmpty()) {
+                TextButton(onClick = { showOther = true }, enabled = !state.clearing) {
+                    ButtonLabel(stringResource(R.string.storage_details))
                 }
             } else if (group == StorageGroup.Models) {
                 TextButton(onClick = onModels) {
@@ -102,14 +131,42 @@ internal fun StorageSection(onModels: () -> Unit, viewModel: StorageViewModel = 
             }
         }
     }
-    pending?.let { group ->
+    if (showOther) {
+        AlertDialog(
+            onDismissRequest = { showOther = false },
+            title = { Text(stringResource(R.string.storage_other)) },
+            text = {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(AppSpacing.subsection)) {
+                    item { SettingsCaption(stringResource(R.string.storage_other_note)) }
+                    items(report.otherFiles, key = { it.path }) { file ->
+                        Column {
+                            Text(file.path, style = MaterialTheme.typography.bodyMedium)
+                            SettingsCaption(size(file.bytes))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showOther = false }) {
+                    ButtonLabel(stringResource(R.string.ok_button))
+                }
+            },
+        )
+    }
+    LaunchedEffect(installerBusy) {
+        if (installerBusy && pending?.group == StorageGroup.Installers) pending = null
+    }
+    pending?.let { request ->
+        val group = request.group
         ConfirmationDialog(
             title = group.label,
             message = requireNotNull(group.warning),
-            confirmLabel = R.string.storage_clear,
+            confirmLabel =
+                if (group == StorageGroup.SafetyCopy) R.string.dialog_delete
+                else R.string.storage_clear,
             onConfirm = {
                 pending = null
-                viewModel.refresh(group)
+                viewModel.clear(request)
             },
             onDismiss = { pending = null },
         )

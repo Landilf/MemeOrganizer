@@ -64,8 +64,13 @@ interface AlbumDao {
         insertMemeLinks(memeIds.map { AlbumMemeEntity(albumId, it) })
     }
 
-    @Query("UPDATE albums SET name = :name, normalizedName = :normalizedName WHERE id = :albumId")
-    suspend fun rename(albumId: Long, name: String, normalizedName: String): Int
+    @Query(
+        """
+        UPDATE OR IGNORE albums SET name = :name, normalizedName = :normalizedName,
+            hideFromHome = :hideFromHome WHERE id = :albumId
+        """
+    )
+    suspend fun edit(albumId: Long, name: String, normalizedName: String, hideFromHome: Boolean): Int
 
     @Query("DELETE FROM albums WHERE id IN (:ids)") suspend fun deleteBatch(ids: List<Long>)
 

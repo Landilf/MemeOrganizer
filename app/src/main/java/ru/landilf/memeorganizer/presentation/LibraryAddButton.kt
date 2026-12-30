@@ -9,12 +9,9 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.presentation.common.DROPDOWN_MENU_ANIMATION_DURATION_MILLIS
 import ru.landilf.memeorganizer.presentation.importing.ImportSourceMenu
@@ -24,13 +21,13 @@ internal fun LibraryAddButton(
     tab: MainTab,
     selecting: Boolean,
     menuExpanded: Boolean,
+    overlayAnchor: Modifier?,
     onMenuChange: (Boolean) -> Unit,
     onCreate: () -> Unit,
     onGallery: () -> Unit,
     onFiles: () -> Unit,
 ) {
     if (selecting) return
-    val scope = rememberCoroutineScope()
     if (tab == MainTab.Albums) {
         FloatingActionButton(onClick = onCreate) {
             Icon(Icons.Default.CreateNewFolder, stringResource(R.string.albums_create))
@@ -42,14 +39,7 @@ internal fun LibraryAddButton(
                 animationSpec = tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS),
                 label = "importMenuIconRotation",
             )
-        fun dismissThen(action: () -> Unit) {
-            onMenuChange(false)
-            scope.launch {
-                delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.toLong())
-                action()
-            }
-        }
-        Box {
+        Box(overlayAnchor ?: Modifier) {
             FloatingActionButton(onClick = { onMenuChange(!menuExpanded) }) {
                 Icon(
                     Icons.Default.Add,
@@ -60,12 +50,14 @@ internal fun LibraryAddButton(
                     modifier = Modifier.graphicsLayer { rotationZ = addIconRotation },
                 )
             }
-            ImportSourceMenu(
-                expanded = menuExpanded,
-                onDismiss = { onMenuChange(false) },
-                onGallery = { dismissThen(onGallery) },
-                onFiles = { dismissThen(onFiles) },
-            )
+            if (overlayAnchor == null) {
+                ImportSourceMenu(
+                    expanded = menuExpanded,
+                    onDismiss = { onMenuChange(false) },
+                    onGallery = onGallery,
+                    onFiles = onFiles,
+                )
+            }
         }
     }
 }

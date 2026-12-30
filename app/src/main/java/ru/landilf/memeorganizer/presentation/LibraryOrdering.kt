@@ -10,7 +10,8 @@ internal class OrderedLibrary(
     val sort: LibrarySort,
     val direction: SortDirection,
 ) {
-    val all = memes.sortedByPreference(sort, direction)
+    private val all = memes.sortedByPreference(sort, direction)
+    val home = if (all.any { it.hiddenFromHome }) all.filterNot { it.hiddenFromHome } else all
     val favorites = all.filter { it.isFavorite }
 }
 

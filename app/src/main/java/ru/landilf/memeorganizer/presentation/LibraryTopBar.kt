@@ -40,6 +40,7 @@ internal fun LibraryTopBar(
     indexingProgress: MediaIndexingProgress?,
     appSettings: AppSettings,
     sortMenuExpanded: Boolean,
+    overlayAnchor: Modifier?,
     onSortMenuChange: (Boolean) -> Unit,
     onLibrarySortSelected: (LibrarySort) -> Unit,
     onLibrarySortDirectionSelected: (SortDirection) -> Unit,
@@ -74,35 +75,23 @@ internal fun LibraryTopBar(
                 }
             } else {
                 if (!albumsTab) {
-                    Box {
+                    Box(overlayAnchor ?: Modifier) {
                         IconButton(onClick = { onSortMenuChange(!sortMenuExpanded) }) {
                             Icon(
                                 Icons.Default.FilterList,
                                 contentDescription = stringResource(R.string.library_sort),
                             )
                         }
-                        if (!appSettings.expandableSortMenu)
+                        if (!appSettings.expandableSortMenu && overlayAnchor == null)
                             AnimatedDropdownMenu(
                                 expanded = sortMenuExpanded,
                                 onDismissRequest = { onSortMenuChange(false) },
                             ) {
-                                LibrarySort.entries.forEachIndexed { index, sort ->
-                                    StaggeredMenuItem(
-                                        order = index,
-                                        itemCount = LibrarySort.entries.size,
-                                    ) {
-                                        FloatingMenuItemSurface {
-                                            SortMenuOption(
-                                                sort = sort,
-                                                selected = appSettings.librarySort,
-                                                direction = appSettings.librarySortDirection,
-                                                iconOnRight = LocalAlternativeDropdownMenus.current,
-                                                onSortSelected = onLibrarySortSelected,
-                                                onDirectionSelected = onLibrarySortDirectionSelected,
-                                            )
-                                        }
-                                    }
-                                }
+                                LibrarySortMenuItems(
+                                    appSettings,
+                                    onLibrarySortSelected,
+                                    onLibrarySortDirectionSelected,
+                                )
                             }
                     }
                 }
@@ -152,4 +141,29 @@ internal fun LibraryTopBar(
             }
         },
     )
+}
+
+@Composable
+internal fun LibrarySortMenuItems(
+    appSettings: AppSettings,
+    onLibrarySortSelected: (LibrarySort) -> Unit,
+    onLibrarySortDirectionSelected: (SortDirection) -> Unit,
+) {
+    LibrarySort.entries.forEachIndexed { index, sort ->
+        StaggeredMenuItem(
+            order = index,
+            itemCount = LibrarySort.entries.size,
+        ) {
+            FloatingMenuItemSurface {
+                SortMenuOption(
+                    sort = sort,
+                    selected = appSettings.librarySort,
+                    direction = appSettings.librarySortDirection,
+                    iconOnRight = LocalAlternativeDropdownMenus.current,
+                    onSortSelected = onLibrarySortSelected,
+                    onDirectionSelected = onLibrarySortDirectionSelected,
+                )
+            }
+        }
+    }
 }

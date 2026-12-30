@@ -19,6 +19,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -43,7 +44,10 @@ constructor(
     private val mapper: MemeStorageMapper,
 ) : MemeRepository {
     override fun observeMemes(): Flow<List<Meme>> =
-        memeDao.observeMemes().map { entities -> entities.map(mapper::toDomain) }
+        memeDao
+            .observeMemes()
+            .map { rows -> rows.map { mapper.toDomain(it.meme, it.hiddenFromHome) } }
+            .flowOn(Dispatchers.Default)
 
     override suspend fun importMeme(source: ImportSource): ImportResult =
         withContext(Dispatchers.IO) {

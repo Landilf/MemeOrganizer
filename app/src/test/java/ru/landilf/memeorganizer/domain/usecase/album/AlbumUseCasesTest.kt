@@ -39,19 +39,19 @@ class AlbumUseCasesTest {
     }
 
     @Test
-    fun `rename trims a valid album name`() = runTest {
+    fun `edit trims a valid album name`() = runTest {
         val repository = FakeAlbumRepository()
 
-        val renamed = RenameAlbumUseCase(repository)(12L, "  Реакции  ")
+        val edited = EditAlbumUseCase(repository)(12L, "  Реакции  ", true)
 
-        assertEquals(true, renamed)
-        assertEquals(12L to "Реакции", repository.renamed)
+        assertEquals(true, edited)
+        assertEquals(Triple(12L, "Реакции", true), repository.edited)
     }
 
     @Test
-    fun `rename rejects a blank album name`() = runTest {
+    fun `edit rejects a blank album name`() = runTest {
         try {
-            RenameAlbumUseCase(FakeAlbumRepository())(12L, "  ")
+            EditAlbumUseCase(FakeAlbumRepository())(12L, "  ", false)
             fail("Expected blank album name to be rejected")
         } catch (_: IllegalArgumentException) {
             // Expected.
@@ -78,7 +78,7 @@ class AlbumUseCasesTest {
 
     private class FakeAlbumRepository : AlbumRepository {
         var created: Pair<String, Set<Long>>? = null
-        var renamed: Pair<Long, String>? = null
+        var edited: Triple<Long, String, Boolean>? = null
         var removed: Pair<Long, Set<Long>>? = null
         var deletedAlbumIds = emptySet<Long>()
 
@@ -86,13 +86,13 @@ class AlbumUseCasesTest {
 
         override fun observeMemes(albumId: Long): Flow<List<Meme>> = emptyFlow()
 
-        override suspend fun create(name: String, memeIds: Set<Long>): Boolean {
+        override suspend fun create(name: String, memeIds: Set<Long>, hideFromHome: Boolean): Boolean {
             created = name to memeIds
             return true
         }
 
-        override suspend fun rename(albumId: Long, name: String): Boolean {
-            renamed = albumId to name
+        override suspend fun edit(albumId: Long, name: String, hideFromHome: Boolean): Boolean {
+            edited = Triple(albumId, name, hideFromHome)
             return true
         }
 

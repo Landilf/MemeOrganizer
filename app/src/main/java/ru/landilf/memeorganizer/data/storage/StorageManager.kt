@@ -8,11 +8,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ru.landilf.memeorganizer.data.backup.backupOperations
 import ru.landilf.memeorganizer.data.logging.DebugLogExporter
 import ru.landilf.memeorganizer.data.ml.GitHubModelUpdater
 import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.thumbnail.ThumbnailCache
+import ru.landilf.memeorganizer.data.update.appUpdateFiles
 
 internal class IndexingInProgress : IllegalStateException()
 
@@ -50,9 +52,19 @@ constructor(
             storage().report(index, database.lightLogDao().payloadBytes())
         }
 
-    suspend fun clear(group: StorageGroup) =
+    suspend fun clear(group: StorageGroup, report: StorageReport) =
         withContext(Dispatchers.IO) {
             when (group) {
+                StorageGroup.SafetyCopy,
+                StorageGroup.Installers -> {
+                    val lock = if (group == StorageGroup.SafetyCopy) backupOperations else appUpdateFiles
+                    if (!lock.tryLock()) throw StorageChanged()
+                    try {
+                        storage().clearConfirmed(group, report)
+                    } finally {
+                        lock.unlock()
+                    }
+                }
                 StorageGroup.Logs -> logs.clearLogs()
                 StorageGroup.Index -> {
                     database.clearSearchData()

@@ -43,6 +43,7 @@ import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
 
 // Imports and permanent deletions must never write through a directory swap.
 internal val libraryFiles = Mutex()
+internal val backupOperations = Mutex()
 
 @Singleton
 class LibraryBackupRepositoryImpl
@@ -55,13 +56,12 @@ constructor(
     private val albumDao: AlbumDao,
     private val thumbnailRepository: MemeThumbnailRepository,
 ) : LibraryBackupRepository {
-    private val automaticBackupMutex = Mutex()
     private val published by lazy {
         context.getSharedPreferences("published_backup", Context.MODE_PRIVATE)
     }
 
     override suspend fun create(destination: Uri): LibraryBackupSummary =
-        automaticBackupMutex.withLock {
+        backupOperations.withLock {
             withContext(Dispatchers.IO) {
                 val snapshot = database.withTransaction { createSnapshot() }
                 require(snapshot.memes.isNotEmpty())
@@ -135,7 +135,7 @@ constructor(
     }
 
     override suspend fun preview(source: Uri): RestorePreview =
-        automaticBackupMutex.withLock { inspectArchive(source) }
+        backupOperations.withLock { inspectArchive(source) }
 
     private suspend fun inspectArchive(source: Uri): RestorePreview =
         withContext(Dispatchers.IO) {
@@ -158,7 +158,7 @@ constructor(
 
     override suspend fun needsBackup(directory: Uri): Boolean =
         // An edit can revert to the old revision while a different snapshot replaces it.
-        automaticBackupMutex.withLock {
+        backupOperations.withLock {
             withContext(Dispatchers.IO) {
                 val snapshot = database.withTransaction { createSnapshot() }
                 snapshot.memes.isNotEmpty() && !isCurrent(directory, snapshot.revision())
@@ -184,7 +184,7 @@ constructor(
         onBytes: (Long, Long) -> Unit,
         progress: suspend (Long) -> Unit,
     ): LibraryBackupSummary? =
-        automaticBackupMutex.withLock {
+        backupOperations.withLock {
             withContext(Dispatchers.IO) {
                 val snapshot = database.withTransaction { createSnapshot() }
                 if (snapshot.memes.isEmpty()) return@withContext null
@@ -226,7 +226,7 @@ constructor(
         merge: Boolean,
         preview: RestorePreview?,
     ): LibraryRestoreSummary =
-        automaticBackupMutex.withLock {
+        backupOperations.withLock {
             withContext(Dispatchers.IO) {
                 context.filesDir
                     .listFiles()
@@ -377,6 +377,7 @@ constructor(
                     BackupAlbum(
                         name = album.name,
                         createdAtMillis = album.createdAtMillis,
+                        hideFromHome = album.hideFromHome,
                         memeHashes = albumMemeHashes[album.id].orEmpty(),
                     )
                 },
@@ -497,6 +498,7 @@ constructor(
                             name = album.name,
                             normalizedName = AlbumNameRules.normalize(album.name),
                             createdAtMillis = album.createdAtMillis,
+                            hideFromHome = album.hideFromHome,
                         )
                     )
             check(albumId != -1L) { "Cannot restore album: ${album.name}" }

@@ -146,7 +146,7 @@ fun ImportScreen(
             val pager = rememberPagerState(initialPage = start, pageCount = { state.sources.size })
             val density = LocalDensity.current
             var bottomBarHeight by remember(density) { mutableStateOf(0.dp) }
-            MediaViewerTheme(onInteraction = { viewerInteraction++ }) {
+            MediaViewerTheme(viewerControlsVisible, onInteraction = { viewerInteraction++ }) {
                 HorizontalPager(pager, Modifier.fillMaxSize(), key = { state.sources[it] }) { page
                     ->
                     val uri = state.sources[page].toUri()
@@ -171,6 +171,7 @@ fun ImportScreen(
                                 !pager.isScrollInProgress &&
                                     editingSource == null &&
                                     pendingRemoval.isEmpty(),
+                            onDismiss = { fullScreenSource = null },
                             onToggleControls = { viewerControlsVisible = !viewerControlsVisible },
                         )
                 }

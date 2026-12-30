@@ -32,10 +32,10 @@ import ru.landilf.memeorganizer.domain.repository.ShareUsageRepository
 import ru.landilf.memeorganizer.domain.usecase.album.AddMemesToAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.CreateAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.DeleteAlbumUseCase
+import ru.landilf.memeorganizer.domain.usecase.album.EditAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.ObserveAlbumMemesUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.ObserveAlbumsUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.RemoveMemesFromAlbumUseCase
-import ru.landilf.memeorganizer.domain.usecase.album.RenameAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.meme.MarkMemeUsedUseCase
 import ru.landilf.memeorganizer.domain.usecase.meme.ObserveMemesUseCase
 import ru.landilf.memeorganizer.domain.usecase.meme.SaveMemeDetailsUseCase
@@ -54,7 +54,7 @@ constructor(
     private val recordMemeUsage: MarkMemeUsedUseCase,
     createNewAlbum: CreateAlbumUseCase,
     addMemes: AddMemesToAlbumUseCase,
-    renameAlbumUseCase: RenameAlbumUseCase,
+    editAlbumUseCase: EditAlbumUseCase,
     deleteAlbumUseCase: DeleteAlbumUseCase,
     removeMemesFromAlbumUseCase: RemoveMemesFromAlbumUseCase,
     private val memeExportRepository: MemeExportRepository,
@@ -104,7 +104,7 @@ constructor(
             observeAlbumMemes,
             createNewAlbum,
             addMemes,
-            renameAlbumUseCase,
+            editAlbumUseCase,
             deleteAlbumUseCase,
             removeMemesFromAlbumUseCase,
             reportError = { actionErrors.trySend(it) },
@@ -113,17 +113,22 @@ constructor(
     val albumMemes = albumManager.albumMemes
     val creatingAlbum = albumManager.creatingAlbum
     val albumCreationError = albumManager.albumCreationError
-    val albumRenameError = albumManager.albumRenameError
+    val albumEditError = albumManager.albumEditError
 
-    fun createAlbum(name: String, memeIds: Set<Long> = emptySet(), onCreated: () -> Unit) =
-        albumManager.createAlbum(name, memeIds, onCreated)
+    fun createAlbum(
+        name: String,
+        memeIds: Set<Long>,
+        hideFromHome: Boolean,
+        onCreated: () -> Unit,
+    ) =
+        albumManager.createAlbum(name, memeIds, hideFromHome, onCreated)
 
     fun clearAlbumCreationError() = albumManager.clearAlbumCreationError()
 
-    fun renameAlbum(albumId: Long, name: String, onRenamed: () -> Unit) =
-        albumManager.renameAlbum(albumId, name, onRenamed)
+    fun editAlbum(albumId: Long, name: String, hideFromHome: Boolean, onSaved: () -> Unit) =
+        albumManager.editAlbum(albumId, name, hideFromHome, onSaved)
 
-    fun clearAlbumRenameError() = albumManager.clearAlbumRenameError()
+    fun clearAlbumEditError() = albumManager.clearAlbumEditError()
 
     fun observeMemeIdsByAlbum(albumIds: Set<Long>): Flow<Map<Long, List<Long>>> =
         observeAlbumMemes.idsByAlbum(albumIds)

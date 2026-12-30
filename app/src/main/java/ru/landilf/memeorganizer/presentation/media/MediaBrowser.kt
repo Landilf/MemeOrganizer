@@ -146,7 +146,7 @@ internal fun MediaBrowser(
             var controlsVisible by remember(current.uri) { mutableStateOf(true) }
             var interaction by remember { mutableLongStateOf(0L) }
             val toggleControls = { controlsVisible = !controlsVisible }
-            MediaViewerTheme(onInteraction = { interaction++ }) {
+            MediaViewerTheme(controlsVisible, onInteraction = { interaction++ }) {
                 if (previewPager != null) {
                     MediaPager(
                         previewPager,
@@ -156,6 +156,7 @@ internal fun MediaBrowser(
                         mimeType = MediaItem::type,
                         controlsVisible = controlsVisible,
                         interactionVersion = interaction,
+                        onDismiss = { preview = null },
                         onToggleControls = toggleControls,
                     )
                 } else {
@@ -165,6 +166,7 @@ internal fun MediaBrowser(
                         Modifier.fillMaxSize(),
                         controlsVisible = controlsVisible,
                         interactionVersion = interaction,
+                        onDismiss = { preview = null },
                         onToggleControls = toggleControls,
                     )
                 }

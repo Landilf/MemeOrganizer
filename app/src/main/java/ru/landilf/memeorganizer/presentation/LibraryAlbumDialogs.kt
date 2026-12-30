@@ -6,7 +6,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
-import ru.landilf.memeorganizer.presentation.library.AlbumNameDialog
+import ru.landilf.memeorganizer.presentation.library.AlbumDialog
 import ru.landilf.memeorganizer.presentation.library.AlbumNameError
 import ru.landilf.memeorganizer.presentation.library.CreateAlbumDialog
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
@@ -15,16 +15,16 @@ import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
 internal fun LibraryAlbumDialogs(
     libraryViewModel: LibraryViewModel,
     albumDialogVisible: Boolean,
-    albumToRename: Album?,
+    albumToEdit: Album?,
     albumDeleteIds: Set<Long>,
     onCloseCreate: () -> Unit,
-    renamedAlbumName: String,
-    onRenameInput: (String) -> Unit,
-    onCloseRename: () -> Unit,
+    editedAlbumName: String,
+    onEditInput: (String) -> Unit,
+    onCloseEdit: () -> Unit,
     onCloseDelete: () -> Unit,
     onDeleted: (Set<Long>) -> Unit,
 ) {
-    val albumRenameError by libraryViewModel.albumRenameError.collectAsStateWithLifecycle()
+    val albumEditError by libraryViewModel.albumEditError.collectAsStateWithLifecycle()
     if (albumDialogVisible) {
         CreateAlbumDialog(
             viewModel = libraryViewModel,
@@ -32,29 +32,30 @@ internal fun LibraryAlbumDialogs(
             onDismiss = onCloseCreate,
         )
     }
-    if (albumToRename != null) {
+    if (albumToEdit != null) {
         val errorText =
-            when (albumRenameError) {
-                AlbumNameError.EmptyName -> R.string.albums_rename_error_empty
-                AlbumNameError.Duplicate -> R.string.albums_rename_error_duplicate
-                AlbumNameError.Failed -> R.string.albums_rename_error_failed
+            when (albumEditError) {
+                AlbumNameError.EmptyName -> R.string.albums_edit_error_empty
+                AlbumNameError.Duplicate -> R.string.albums_edit_error_duplicate
+                AlbumNameError.Failed -> R.string.albums_edit_error_failed
                 null -> null
             }
-        AlbumNameDialog(
-            title = R.string.albums_rename_title,
-            confirmLabel = R.string.albums_rename,
-            name = renamedAlbumName,
+        AlbumDialog(
+            title = R.string.albums_edit_title,
+            confirmLabel = R.string.edit_save,
+            initialHideFromHome = albumToEdit.hideFromHome,
+            name = editedAlbumName,
             errorText = errorText,
             onNameChange = {
-                onRenameInput(it)
-                libraryViewModel.clearAlbumRenameError()
+                onEditInput(it)
+                libraryViewModel.clearAlbumEditError()
             },
             onConfirm = {
-                libraryViewModel.renameAlbum(albumToRename.id, renamedAlbumName) { onCloseRename() }
+                libraryViewModel.editAlbum(albumToEdit.id, editedAlbumName, it, onCloseEdit)
             },
             onDismiss = {
-                libraryViewModel.clearAlbumRenameError()
-                onCloseRename()
+                libraryViewModel.clearAlbumEditError()
+                onCloseEdit()
             },
         )
     }

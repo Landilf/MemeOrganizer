@@ -196,6 +196,9 @@ internal fun SettingsScreen(
                             },
                         )
                     SettingsTab.Backup -> {
+                        LaunchedEffect(settled) {
+                            if (settled) libraryBackupViewModel.refreshSafety()
+                        }
                         LibraryBackupSection(libraryBackupViewModel)
                         SettingsSectionDivider()
                         AutomaticBackupSection(
@@ -212,6 +215,10 @@ internal fun SettingsScreen(
                             onOriginals,
                         )
                         StorageSection(
+                            active = settingsPager.settledPage == page,
+                            installerBusy =
+                                appUpdateState.downloadProgress != null ||
+                                    appUpdateState.downloadedApk != null,
                             onModels = {
                                 settingsScope.launch {
                                     settingsPager.animateScrollToPage(SettingsTab.Updates.ordinal)

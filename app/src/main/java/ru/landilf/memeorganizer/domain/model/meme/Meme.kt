@@ -13,4 +13,5 @@ data class Meme(
     val isFavorite: Boolean = false,
     val lastUsedAt: Instant? = null,
     val usageCount: Long = 0,
+    val hiddenFromHome: Boolean = false,
 )

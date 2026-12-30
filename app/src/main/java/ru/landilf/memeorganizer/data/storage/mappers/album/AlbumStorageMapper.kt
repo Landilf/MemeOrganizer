@@ -9,6 +9,7 @@ class AlbumStorageMapper @Inject constructor() {
     fun toDomain(entity: AlbumEntity) =
         Album(
             id = entity.id,
+            hideFromHome = entity.hideFromHome,
             name = entity.name,
             createdAt = Instant.ofEpochMilli(entity.createdAtMillis),
         )

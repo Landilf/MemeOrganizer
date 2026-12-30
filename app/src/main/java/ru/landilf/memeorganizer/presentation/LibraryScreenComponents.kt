@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
@@ -82,6 +83,7 @@ internal fun AlbumGridItem(
     name: String,
     itemCount: Int,
     cover: Meme?,
+    hideFromHome: Boolean = false,
     selected: Boolean,
     selecting: Boolean,
     onOpen: () -> Unit,
@@ -102,6 +104,20 @@ internal fun AlbumGridItem(
                 modifier = Modifier.align(Alignment.Center).size(48.dp),
                 tint = MaterialTheme.colorScheme.primary,
             )
+        }
+        if (hideFromHome) {
+            Surface(
+                modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacing.element),
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Icon(
+                    Icons.Default.VisibilityOff,
+                    tint = MaterialTheme.colorScheme.primary,
+                    contentDescription = stringResource(R.string.albums_hidden_from_home),
+                    modifier = Modifier.padding(AppSpacing.caption).size(18.dp),
+                )
+            }
         }
     }
 }

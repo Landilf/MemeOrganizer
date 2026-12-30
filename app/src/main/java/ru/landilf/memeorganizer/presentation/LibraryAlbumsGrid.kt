@@ -111,6 +111,7 @@ internal fun LibraryAlbumsGrid(
             val target = AlbumSelection.Custom(album.id)
             AlbumGridItem(
                 name = album.name,
+                hideFromHome = album.hideFromHome,
                 itemCount = album.itemCount,
                 cover = album.coverMemeId?.let(memesById::get),
                 onOpen = { onOpen(album.id) },

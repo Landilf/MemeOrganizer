@@ -121,9 +121,9 @@ class LibraryViewModelTest {
 
             override fun observeMemes(albumId: Long) = flowOf(emptyList<Meme>())
 
-            override suspend fun create(name: String, memeIds: Set<Long>) = true
+            override suspend fun create(name: String, memeIds: Set<Long>, hideFromHome: Boolean) = true
 
-            override suspend fun rename(albumId: Long, name: String) = true
+            override suspend fun edit(albumId: Long, name: String, hideFromHome: Boolean) = true
 
             override fun observeMemeIds(albumIds: Set<Long>) = flowOf(emptyMap<Long, List<Long>>())
 
@@ -192,7 +192,7 @@ class LibraryViewModelTest {
             MarkMemeUsedUseCase(details),
             CreateAlbumUseCase(albums),
             AddMemesToAlbumUseCase(albums),
-            RenameAlbumUseCase(albums),
+            EditAlbumUseCase(albums),
             DeleteAlbumUseCase(albums),
             RemoveMemesFromAlbumUseCase(albums),
             export,

@@ -149,7 +149,7 @@ internal fun LibraryViewer(
     }
     val density = LocalDensity.current
     var bottomBarHeight by remember(density) { mutableStateOf(0.dp) }
-    MediaViewerTheme(onInteraction = { viewerInteraction++ }) {
+    MediaViewerTheme(visible, onInteraction = { viewerInteraction++ }) {
         MediaPager(
             pager,
             memes,
@@ -157,6 +157,7 @@ internal fun LibraryViewer(
             uri = { Uri.fromFile(File(context.filesDir, "memes/${it.storedFileName}")) },
             mimeType = Meme::mimeType,
             controlsVisible = visible,
+            onDismiss = onBack,
             interactionVersion = viewerInteraction,
             bottomBarHeight = bottomBarHeight,
             autoHideEnabled =

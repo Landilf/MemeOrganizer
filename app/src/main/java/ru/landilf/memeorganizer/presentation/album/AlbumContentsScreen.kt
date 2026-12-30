@@ -66,7 +66,7 @@ internal fun AlbumContentsScreen(
     onProcessAll: (() -> Unit)? = null,
     onProcessSelected: ((Set<Long>) -> Unit)? = null,
     album: Album?,
-    onRenameAlbum: (Album) -> Unit,
+    onEditAlbum: (Album) -> Unit,
     onDeleteAlbum: (Album) -> Unit,
     processingEnabled: Boolean = true,
 ) {
@@ -129,7 +129,7 @@ internal fun AlbumContentsScreen(
                         }
                         if (album != null) {
                             AlbumActionsMenu(
-                                onRename = { onRenameAlbum(album) },
+                                onEdit = { onEditAlbum(album) },
                                 onDelete = { onDeleteAlbum(album) },
                             )
                         }
@@ -191,7 +191,7 @@ internal fun AlbumContentsScreen(
 }
 
 @Composable
-private fun AlbumActionsMenu(onRename: () -> Unit, onDelete: () -> Unit) {
+private fun AlbumActionsMenu(onEdit: () -> Unit, onDelete: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -201,12 +201,12 @@ private fun AlbumActionsMenu(onRename: () -> Unit, onDelete: () -> Unit) {
             ActionMenuItem(
                 0,
                 2,
-                stringResource(R.string.albums_rename),
+                stringResource(R.string.albums_edit),
                 Icons.Default.Edit,
                 fromBelow = false,
             ) {
                 expanded = false
-                onRename()
+                onEdit()
             }
             ActionMenuItem(
                 1,
