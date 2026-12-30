@@ -150,10 +150,7 @@ internal fun LibrarySortMenuItems(
     onLibrarySortDirectionSelected: (SortDirection) -> Unit,
 ) {
     LibrarySort.entries.forEachIndexed { index, sort ->
-        StaggeredMenuItem(
-            order = index,
-            itemCount = LibrarySort.entries.size,
-        ) {
+        StaggeredMenuItem(order = index, itemCount = LibrarySort.entries.size) {
             FloatingMenuItemSurface {
                 SortMenuOption(
                     sort = sort,

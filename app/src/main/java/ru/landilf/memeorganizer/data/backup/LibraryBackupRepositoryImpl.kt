@@ -8,11 +8,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.security.MessageDigest
 import java.util.UUID
-import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
-import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +63,7 @@ constructor(
                 val snapshot = database.withTransaction { createSnapshot() }
                 require(snapshot.memes.isNotEmpty())
                 context.contentResolver.writeVerifiedBackup(destination) {
-                    writeArchive(it, snapshot)
+                    writeArchive(mediaDirectory, it, snapshot)
                 }
                 LibraryBackupSummary(snapshot.memes.size, snapshot.albums.size)
             }
@@ -86,7 +83,7 @@ constructor(
                 snapshot.memes.sumOf { File(mediaDirectory, it.storedFileName).length() }
         )
         try {
-            pending.outputStream().buffered().use { writeArchive(it, snapshot) }
+            pending.outputStream().buffered().use { writeArchive(mediaDirectory, it, snapshot) }
             ZipFile(pending).use { verifyBackup(it) }
             check(pending.renameTo(safety))
         } finally {
@@ -196,7 +193,7 @@ constructor(
                 val job = currentCoroutineContext()
                 var done = 0L
                 val write: (java.io.OutputStream) -> Unit = { out ->
-                    writeArchive(out, snapshot) { n ->
+                    writeArchive(mediaDirectory, out, snapshot) { n ->
                         job.ensureActive()
                         done += n
                         onBytes(done, bytes)
@@ -384,22 +381,6 @@ constructor(
         )
     }
 
-    private fun writeArchive(
-        output: java.io.OutputStream,
-        snapshot: LibraryBackupSnapshot,
-        advance: (Int) -> Unit = {},
-    ) {
-        ZipOutputStream(output).use { zip ->
-            zip.setLevel(java.util.zip.Deflater.BEST_SPEED)
-            zip.writeTextEntry(MANIFEST_ENTRY, snapshot.toJson().toString())
-            snapshot.memes.forEach { meme ->
-                val media = File(mediaDirectory, meme.storedFileName)
-                check(media.isFile) { "Media file is missing: ${meme.contentHash}" }
-                zip.writeFileEntry(mediaEntryName(meme.contentHash), media, advance)
-            }
-        }
-    }
-
     private suspend fun copyArchiveToCache(source: Uri): File {
         val target = File.createTempFile("library-backup-", ".zip", context.cacheDir)
         try {
@@ -507,34 +488,6 @@ constructor(
                     AlbumMemeEntity(albumId, requireNotNull(memeIdByHash[hash]))
                 }
             )
-        }
-    }
-
-    private fun ZipOutputStream.writeTextEntry(name: String, value: String) {
-        putNextEntry(ZipEntry(name))
-        val bytes = value.toByteArray(Charsets.UTF_8)
-        require(bytes.size <= MAX_MANIFEST_BYTES)
-        write(bytes)
-        closeEntry()
-    }
-
-    private fun ZipOutputStream.writeFileEntry(name: String, file: File, advance: (Int) -> Unit) {
-        putNextEntry(ZipEntry(name))
-        try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().buffered().use { input ->
-                val buffer = ByteArray(65536)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    digest.update(buffer, 0, n)
-                    write(buffer, 0, n)
-                    advance(n)
-                }
-            }
-            check(mediaEntryName(digest.digest().hex()) == name) { "Media hash mismatch" }
-        } finally {
-            closeEntry()
         }
     }
 

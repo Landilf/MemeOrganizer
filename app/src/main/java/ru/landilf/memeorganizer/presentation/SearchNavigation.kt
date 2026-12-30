@@ -127,8 +127,6 @@ private fun SearchResultViewer(
         onBack = onBack,
         onCopy = { record(it, library::recordSearchCopy) },
         onShare = { record(it, library::recordSearchShare) },
-        onFavorite = { meme, favorite ->
-            if (favorite) record(meme, library::recordSearchFavorite)
-        },
+        onFavorite = { meme, favorite -> if (favorite) record(meme, library::recordSearchFavorite) },
     )
 }

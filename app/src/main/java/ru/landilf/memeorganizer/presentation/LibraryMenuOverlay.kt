@@ -59,12 +59,14 @@ internal fun LibraryMenuOverlay(
             val top = insets.getTop(this)
             val bottom = height - insets.getBottom(this)
             val menu =
-                children.single().measure(
-                    Constraints(
-                        maxWidth = (right - left).coerceAtLeast(0),
-                        maxHeight = (bottom - top).coerceAtLeast(0),
+                children
+                    .single()
+                    .measure(
+                        Constraints(
+                            maxWidth = (right - left).coerceAtLeast(0),
+                            maxHeight = (bottom - top).coerceAtLeast(0),
+                        )
                     )
-                )
             val offset =
                 libraryMenuOffset(
                     anchor,

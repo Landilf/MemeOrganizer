@@ -8,9 +8,11 @@ import javax.inject.Singleton
 import ru.landilf.memeorganizer.data.backup.AutomaticBackupScheduler
 import ru.landilf.memeorganizer.data.backup.LibraryBackupRepositoryImpl
 import ru.landilf.memeorganizer.data.indexing.MediaIndexingRepositoryImpl
+import ru.landilf.memeorganizer.data.media.AndroidImportGrants
 import ru.landilf.memeorganizer.data.media.DeviceMedia
 import ru.landilf.memeorganizer.data.settings.AppSettingsRepositoryImpl
 import ru.landilf.memeorganizer.data.settings.ShareUsageStore
+import ru.landilf.memeorganizer.data.storage.StorageManager
 import ru.landilf.memeorganizer.data.storage.repository.AlbumRepositoryImpl
 import ru.landilf.memeorganizer.data.storage.repository.MemeDetailsRepositoryImpl
 import ru.landilf.memeorganizer.data.storage.repository.MemeExportRepositoryImpl
@@ -22,6 +24,7 @@ import ru.landilf.memeorganizer.domain.repository.AlbumRepository
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import ru.landilf.memeorganizer.domain.repository.ChangeBackupScheduler
 import ru.landilf.memeorganizer.domain.repository.DeviceMediaRepository
+import ru.landilf.memeorganizer.domain.repository.ImportGrants
 import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
@@ -30,11 +33,16 @@ import ru.landilf.memeorganizer.domain.repository.MemeRepository
 import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
 import ru.landilf.memeorganizer.domain.repository.ShareUsageRepository
+import ru.landilf.memeorganizer.domain.repository.StorageRepository
 import ru.landilf.memeorganizer.domain.repository.TrashRepository
 
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
+    @Binds internal abstract fun bindStorage(implementation: StorageManager): StorageRepository
+
+    @Binds internal abstract fun bindImportGrants(implementation: AndroidImportGrants): ImportGrants
+
     @Binds internal abstract fun bindDeviceMedia(implementation: DeviceMedia): DeviceMediaRepository
 
     @Binds

@@ -25,6 +25,19 @@ class LibraryOrderingTest {
     private val library =
         listOf(item(1, 10, 70, 2), item(2, 20, 60, 2), item(3, 20), item(4, 5, 50, 5))
 
+    @Test
+    fun albumSummariesRespectCutoffAndKeepTheFirstCoverOnTies() {
+        assertEquals(
+            AlbumSummary(2, library[1]),
+            albumSummary(SystemAlbum.RecentlyAdded, library, 20),
+        )
+        assertEquals(
+            AlbumSummary(2, library[0]),
+            albumSummary(SystemAlbum.RecentlyUsed, library, 60),
+        )
+        assertEquals(AlbumSummary(0, null), albumSummary(SystemAlbum.RecentlyUsed, library, 71))
+    }
+
     private fun List<Meme>.ids() = map { it.id }
 
     @Test

@@ -13,7 +13,10 @@ import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_LOG_LOCATION
 import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_LOG_PATH
 
 private fun primaryFolder(directory: String) =
-    DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$directory")
+    DocumentsContract.buildDocumentUri(
+        "com.android.externalstorage.documents",
+        "primary:$directory",
+    )
 
 // Android 11+ disallows granting tree access to the primary volume root.
 internal fun initialDocumentsFolder() = primaryFolder(Environment.DIRECTORY_DOCUMENTS)

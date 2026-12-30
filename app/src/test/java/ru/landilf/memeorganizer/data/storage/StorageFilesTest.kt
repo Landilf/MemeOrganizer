@@ -6,6 +6,9 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import ru.landilf.memeorganizer.domain.repository.StorageChanged
+import ru.landilf.memeorganizer.domain.repository.StorageEntry
+import ru.landilf.memeorganizer.domain.repository.StorageGroup
 
 class StorageFilesTest {
     @get:Rule val folder = TemporaryFolder()

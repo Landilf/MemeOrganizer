@@ -22,7 +22,6 @@ import ru.landilf.memeorganizer.data.storage.dao.ExtractedTextChunkDao
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
 import ru.landilf.memeorganizer.data.storage.dao.TextEmbeddingDao
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
-import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
 import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
 import ru.landilf.memeorganizer.domain.model.ml.IndexingProfile
 import ru.landilf.memeorganizer.domain.model.search.MemeSearchResult
@@ -45,6 +44,7 @@ constructor(
 ) : MemeSearchRepository {
     internal val corpusCache = SearchCorpusCache(database)
     private val diagnostics = SearchDiagnostics(memeDao::getByIds, lightLog::record)
+    private val corpusLoader = SearchCorpusLoader(embeddingDao, extractedTextChunkDao)
     private val indexer = SearchDocumentIndexer(embeddingDao, indexingEventLogger)
 
     override suspend fun prepare(): SearchPreparation =
@@ -89,7 +89,7 @@ constructor(
         installer.withModelFiles {
             val modelPackage =
                 installer.activePackage() ?: return@withModelFiles SearchPreparation(false, 0)
-            val documents = searchDocuments()
+            val documents = corpusLoader.searchDocuments()
             AppLogger.ml { "index.rebuild documents=${documents.size}" }
             SearchPreparation(true, indexer.indexDocuments(modelPackage, documents, force = true))
         }
@@ -123,28 +123,7 @@ constructor(
             val symbolQuery = LexicalFallback.isSymbolQuery(query)
             val corpus =
                 corpusCache.get(modelPackage, timings, symbolQuery) {
-                    val documents = searchDocuments()
-                    if (symbolQuery) {
-                        // OCR can commit before the worker gets a chance to write the dense vector.
-                        val ids = embeddingDao.idsByModel(modelPackage.modelSha256).toHashSet()
-                        documents.mapNotNull { document ->
-                            if (
-                                document.memeId in ids || document.hasOcr(modelPackage.releaseTag)
-                            ) {
-                                IndexedDocument(document, null, modelPackage.dimension)
-                            } else null
-                        }
-                    } else {
-                        val embeddings =
-                            embeddingDao.getByModel(modelPackage.modelSha256).associateBy {
-                                it.memeId
-                            }
-                        documents.mapNotNull { document ->
-                            embeddings[document.memeId]?.let {
-                                IndexedDocument(document, it.embedding, modelPackage.dimension)
-                            }
-                        }
-                    }
+                    corpusLoader.load(modelPackage, symbolQuery)
                 }
             val indexed = corpus.indexed
             val databaseMs = timings.databaseMs
@@ -315,12 +294,4 @@ constructor(
                 }
             }
         }
-
-    private suspend fun searchDocuments(): List<SearchDocument> {
-        val extractedByMeme =
-            extractedTextChunkDao.getAll().groupBy(ExtractedTextChunkEntity::memeId)
-        return embeddingDao.searchDocuments().map { document ->
-            SearchDocument(document, extractedByMeme[document.memeId].orEmpty())
-        }
-    }
 }

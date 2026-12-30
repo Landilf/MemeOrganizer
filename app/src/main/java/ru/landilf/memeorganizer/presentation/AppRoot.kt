@@ -177,7 +177,11 @@ fun AppRoot(
                             },
                             onGallery = { navController.navigate("gallery") },
                             onFilesSelected = { sources ->
-                                importViewModel.setSources(sources, explicitPick = true)
+                                importViewModel.setSources(
+                                    sources,
+                                    explicitPick = true,
+                                    persistAccess = true,
+                                )
                                 navController.navigate("import")
                             },
                             memes = loadedMemes.orEmpty(),
@@ -292,15 +296,21 @@ fun AppRoot(
                     }
                     for (mode in BrowserMode.entries) {
                         screenDestination(mode.route) { entry ->
+                            fun acceptSelection(sources: List<String>, fromSystemPicker: Boolean) {
+                                if (backFrom(entry)) {
+                                    importViewModel.setSources(
+                                        sources,
+                                        explicitPick = !fromSystemPicker,
+                                        persistAccess = fromSystemPicker,
+                                    )
+                                    navController.navigate("import")
+                                }
+                            }
                             MediaBrowser(
                                 mode = mode,
                                 onBack = { backFrom(entry) },
-                                onPick = { sources, explicit ->
-                                    if (backFrom(entry)) {
-                                        importViewModel.setSources(sources, explicit)
-                                        navController.navigate("import")
-                                    }
-                                },
+                                onPick = { acceptSelection(it, fromSystemPicker = false) },
+                                onSystemPick = { acceptSelection(it, fromSystemPicker = true) },
                             )
                         }
                     }

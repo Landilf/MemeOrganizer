@@ -120,8 +120,7 @@ constructor(
         memeIds: Set<Long>,
         hideFromHome: Boolean,
         onCreated: () -> Unit,
-    ) =
-        albumManager.createAlbum(name, memeIds, hideFromHome, onCreated)
+    ) = albumManager.createAlbum(name, memeIds, hideFromHome, onCreated)
 
     fun clearAlbumCreationError() = albumManager.clearAlbumCreationError()
 

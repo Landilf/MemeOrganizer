@@ -93,25 +93,32 @@ internal class ViewerSwipeMotion(private val scope: CoroutineScope) {
         dismissing = true
         animation?.cancel()
         val exit = ViewerExit(offset, height, velocityY)
-        animation = scope.launch {
-            animate(0f, 1f, animationSpec = tween(exit.durationMillis, easing = LinearEasing)) {
-                fraction, _ ->
-                offset = exit.position(fraction)
+        animation =
+            scope.launch {
+                animate(
+                    0f,
+                    1f,
+                    animationSpec = tween(exit.durationMillis, easing = LinearEasing),
+                ) { fraction, _ ->
+                    offset = exit.position(fraction)
+                }
+                onDismiss()
             }
-            onDismiss()
-        }
     }
 
     fun returnToCenter() {
         if (dismissing) return
         animation?.cancel()
-        animation = scope.launch {
-            animate(
-                initialValue = offset,
-                targetValue = 0f,
-                animationSpec = tween(VIEWER_SETTLE_MS, easing = LinearOutSlowInEasing),
-            ) { value, _ -> offset = value }
-        }
+        animation =
+            scope.launch {
+                animate(
+                    initialValue = offset,
+                    targetValue = 0f,
+                    animationSpec = tween(VIEWER_SETTLE_MS, easing = LinearOutSlowInEasing),
+                ) { value, _ ->
+                    offset = value
+                }
+            }
     }
 }
 

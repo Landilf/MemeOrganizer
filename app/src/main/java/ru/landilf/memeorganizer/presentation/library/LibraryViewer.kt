@@ -1,10 +1,7 @@
 package ru.landilf.memeorganizer.presentation.library
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -32,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
 import ru.landilf.memeorganizer.R
-import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.presentation.MemeSelection
@@ -70,40 +66,8 @@ internal fun LibraryViewer(
 
     val systemShareMenu = LocalSystemShareMenu.current
     var sharingId by rememberSaveable { mutableStateOf<Long?>(null) }
-
-    fun share(meme: Meme, asFile: Boolean = false, target: ShareTarget? = null) {
-        shareMeme(context, meme, asFile, target)
-            .onSuccess {
-                sharingId = null
-                if (target != null) viewModel.recordShareTarget(target.component.packageName)
-                viewModel.markMemeUsed(meme.id)
-                onShare(meme)
-            }
-            .onFailure { error ->
-                AppLogger.app { "media.share.failed type=${error.javaClass.simpleName}" }
-                val message =
-                    if (target == null) R.string.library_share_error
-                    else R.string.library_share_target_error
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-            }
-    }
-
-    sharingId?.let { id ->
-        val selected = memes.firstOrNull { it.id == id }
-        if (selected != null) {
-            ShareMenu(
-                meme = selected,
-                loadPreferences = viewModel::sharePreferences,
-                saveTypes = viewModel::saveShareTypes,
-                saveAction = viewModel::setShareActionVisible,
-                onDismiss = { sharingId = null },
-                onShare = { target -> share(selected, target = target) },
-            )
-        } else if (hasShownMedia) {
-            LaunchedEffect(id) { sharingId = null }
-        }
-    }
-
+    val share =
+        viewerShareActions(memes, viewModel, hasShownMedia, sharingId, { sharingId = it }, onShare)
     val export = rememberMemeExport(memes, viewModel)
     BackHandler(enabled = edit == null) { onBack() }
     LaunchedEffect(memes) {
@@ -213,7 +177,7 @@ internal fun LibraryViewer(
                 IconButton(
                     onClick = {
                         memes.getOrNull(pager.currentPage)?.let {
-                            if (systemShareMenu) share(it) else sharingId = it.id
+                            if (systemShareMenu) share(it, false) else sharingId = it.id
                         }
                     }
                 ) {
@@ -223,28 +187,7 @@ internal fun LibraryViewer(
                     IconButton(
                         onClick = {
                             memes.getOrNull(pager.currentPage)?.let { meme ->
-                                copyMemeToClipboard(context, meme)
-                                    .onSuccess {
-                                        viewModel.markMemeUsed(meme.id)
-                                        Toast.makeText(
-                                                context,
-                                                R.string.library_copy_success,
-                                                Toast.LENGTH_SHORT,
-                                            )
-                                            .show()
-                                        onCopy(meme)
-                                    }
-                                    .onFailure { error ->
-                                        AppLogger.app {
-                                            "media.copy.failed type=${error.javaClass.simpleName}"
-                                        }
-                                        Toast.makeText(
-                                                context,
-                                                R.string.library_copy_error,
-                                                Toast.LENGTH_SHORT,
-                                            )
-                                            .show()
-                                    }
+                                copyFromViewer(context, meme, viewModel, onCopy)
                             }
                         }
                     ) {
@@ -340,7 +283,7 @@ internal fun LibraryViewer(
                                 Icons.Default.Share,
                                 onClick = {
                                     secondaryMenuExpanded = false
-                                    share(gif, asFile = true)
+                                    share(gif, true)
                                 },
                             )
                         }
@@ -348,36 +291,6 @@ internal fun LibraryViewer(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun rememberMemeExport(memes: List<Meme>, viewModel: LibraryViewModel): (Meme) -> Unit {
-    val context = LocalContext.current
-    var pendingExportId by rememberSaveable { mutableStateOf<Long?>(null) }
-    val exportLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) {
-            destination ->
-            val meme = pendingExportId?.let { id -> memes.firstOrNull { it.id == id } }
-            pendingExportId = null
-            if (destination != null && meme != null) {
-                viewModel.exportMeme(
-                    meme = meme,
-                    destination = destination,
-                    onSuccess = {
-                        Toast.makeText(context, R.string.library_export_success, Toast.LENGTH_SHORT)
-                            .show()
-                    },
-                    onFailure = {
-                        Toast.makeText(context, R.string.library_export_error, Toast.LENGTH_SHORT)
-                            .show()
-                    },
-                )
-            }
-        }
-    return { meme ->
-        pendingExportId = meme.id
-        exportLauncher.launch(meme.fileName)
     }
 }
 

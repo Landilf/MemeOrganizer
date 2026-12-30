@@ -171,10 +171,7 @@ internal fun VideoPreview(
             currentToggleControls()
         }
     }
-    Box(
-        modifier,
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         ZoomableMedia(
             uri,
             Modifier.fillMaxSize().pointerInput(uri, started, active, duration) {
@@ -270,12 +267,14 @@ internal fun VideoPreview(
                                     playing = true
                                 }
                             }
-                    }
+                    },
                 ) {
                     PlaybackIcon(
                         playing = playing,
                         contentDescription =
-                            stringResource(if (playing) R.string.video_pause else R.string.video_play),
+                            stringResource(
+                                if (playing) R.string.video_pause else R.string.video_play
+                            ),
                         modifier = Modifier.size(52.dp),
                     )
                 }

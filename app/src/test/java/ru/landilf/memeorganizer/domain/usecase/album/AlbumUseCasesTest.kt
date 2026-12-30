@@ -86,7 +86,11 @@ class AlbumUseCasesTest {
 
         override fun observeMemes(albumId: Long): Flow<List<Meme>> = emptyFlow()
 
-        override suspend fun create(name: String, memeIds: Set<Long>, hideFromHome: Boolean): Boolean {
+        override suspend fun create(
+            name: String,
+            memeIds: Set<Long>,
+            hideFromHome: Boolean,
+        ): Boolean {
             created = name to memeIds
             return true
         }

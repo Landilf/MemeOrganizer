@@ -14,7 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.landilf.memeorganizer.R
-import ru.landilf.memeorganizer.data.storage.StorageGroup
+import ru.landilf.memeorganizer.domain.repository.StorageGroup
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
@@ -62,9 +62,7 @@ internal fun StorageSection(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showOther by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(viewModel, active) {
-        if (active) viewModel.refresh()
-    }
+    LaunchedEffect(viewModel, active) { if (active) viewModel.refresh() }
     val report = state.report
     FlowRow(
         modifier = Modifier.fillMaxWidth(),

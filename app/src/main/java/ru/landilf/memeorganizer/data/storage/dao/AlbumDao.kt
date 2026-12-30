@@ -70,7 +70,12 @@ interface AlbumDao {
             hideFromHome = :hideFromHome WHERE id = :albumId
         """
     )
-    suspend fun edit(albumId: Long, name: String, normalizedName: String, hideFromHome: Boolean): Int
+    suspend fun edit(
+        albumId: Long,
+        name: String,
+        normalizedName: String,
+        hideFromHome: Boolean,
+    ): Int
 
     @Query("DELETE FROM albums WHERE id IN (:ids)") suspend fun deleteBatch(ids: List<Long>)
 

@@ -123,8 +123,7 @@ constructor(
     private val _reindexedCount = MutableStateFlow(0)
     val reindexedCount = _reindexedCount.asStateFlow()
 
-    val memes =
-        observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val memes = observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setIndexingParallelism(value: Int) {
         viewModelScope.launch { settingsRepository.setIndexingParallelism(value) }

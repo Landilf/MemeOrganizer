@@ -146,8 +146,7 @@ class LibraryRestoreCacheTest {
         store.publish { it.write(1) }
         val first = folder.listFiles()!!.single { it != legacy }
         assertTrue(
-            first.name.startsWith("meme-organizer-library-backup-auto-") &&
-                first.extension == "zip"
+            first.name.startsWith("meme-organizer-library-backup-auto-") && first.extension == "zip"
         )
         assertThrows(java.io.IOException::class.java) {
             store.publish {

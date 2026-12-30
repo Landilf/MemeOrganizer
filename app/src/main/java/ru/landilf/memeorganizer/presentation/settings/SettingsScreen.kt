@@ -223,7 +223,7 @@ internal fun SettingsScreen(
                                 settingsScope.launch {
                                     settingsPager.animateScrollToPage(SettingsTab.Updates.ordinal)
                                 }
-                            }
+                            },
                         )
                     }
                     SettingsTab.Other -> {

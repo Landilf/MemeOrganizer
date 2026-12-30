@@ -1,10 +1,6 @@
 package ru.landilf.memeorganizer.presentation
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -22,15 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.domain.model.meme.Meme
@@ -42,10 +34,10 @@ import ru.landilf.memeorganizer.domain.model.settings.SortDirection
 import ru.landilf.memeorganizer.presentation.album.AlbumContentsScreen
 import ru.landilf.memeorganizer.presentation.common.AnimatedSection
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
+import ru.landilf.memeorganizer.presentation.common.DROPDOWN_MENU_ANIMATION_DURATION_MILLIS
 import ru.landilf.memeorganizer.presentation.common.EmptyState
 import ru.landilf.memeorganizer.presentation.common.MediaGrid
 import ru.landilf.memeorganizer.presentation.common.ViewerTransition
-import ru.landilf.memeorganizer.presentation.common.DROPDOWN_MENU_ANIMATION_DURATION_MILLIS
 import ru.landilf.memeorganizer.presentation.importing.ImportSourceItems
 import ru.landilf.memeorganizer.presentation.importing.ImportSummary
 import ru.landilf.memeorganizer.presentation.importing.ImportSummaryDialog
@@ -53,8 +45,6 @@ import ru.landilf.memeorganizer.presentation.indexing.ManualIndexingRequest
 import ru.landilf.memeorganizer.presentation.indexing.createManualIndexingRequest
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
 import ru.landilf.memeorganizer.presentation.library.LibraryViewer
-
-private const val RECENT_ALBUM_PERIOD_MILLIS = 30L * 24 * 60 * 60 * 1_000
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -174,14 +164,7 @@ internal fun MainTabsScreen(
     val albumMemes =
         albumMemesState.memes.takeIf { albumMemesState.albumId == openedAlbumId }.orEmpty()
     val openedAlbum = albums.firstOrNull { it.id == openedAlbumId }
-    val systemAlbumMemes =
-        remember(memes, openedSystemAlbum, recentStartMillis) {
-            when (openedSystemAlbum) {
-                SystemAlbum.RecentlyAdded -> memes.recentlyAdded(recentStartMillis)
-                SystemAlbum.RecentlyUsed -> memes.recentlyUsed(recentStartMillis)
-                null -> emptyList()
-            }
-        }
+    val systemAlbumMemes = rememberSystemAlbum(memes, openedSystemAlbum, recentStartMillis)
     LaunchedEffect(pagerState.currentPage) {
         if (tabs[pagerState.currentPage] != MainTab.Albums) albumSelection = emptySet()
     }
@@ -219,7 +202,7 @@ internal fun MainTabsScreen(
             val viewerMemes =
                 when {
                     openedFromAlbum -> albumMemes
-                    openedSystemAlbum != null -> systemAlbumMemes
+                    openedSystemAlbum != null -> systemAlbumMemes.orEmpty()
                     openedFromFavorites -> favorites
                     else -> homeMemes
                 }
@@ -255,16 +238,17 @@ internal fun MainTabsScreen(
         )
         val systemAlbum = openedSystemAlbum
         if (openedAlbum != null || systemAlbum != null) {
-            val contents = if (openedAlbum != null) albumMemes else systemAlbumMemes
+            val contents = if (openedAlbum != null) albumMemes else systemAlbumMemes.orEmpty()
             AlbumContentsScreen(
                 title = openedAlbum?.name ?: stringResource(requireNotNull(systemAlbum).title),
                 gridState = albumContentsGridState,
                 selection = albumMemeSelection,
                 memes = contents,
                 loading =
-                    (openedAlbum != null &&
-                        (albumMemesState.albumId != openedAlbum.id ||
-                            albumMemesState.memes == null)),
+                    (systemAlbum != null && systemAlbumMemes == null) ||
+                        (openedAlbum != null &&
+                            (albumMemesState.albumId != openedAlbum.id ||
+                                albumMemesState.memes == null)),
                 indexingStatuses = indexingStatuses,
                 onBack = {
                     if (openedAlbum != null) openedAlbumId = null else openedSystemAlbum = null
@@ -442,7 +426,8 @@ internal fun MainTabsScreen(
                             }
                         val pageLoading =
                             memesLoading ||
-                                (if (tabs[page] == MainTab.Albums) albumsLoading else library == null)
+                                (if (tabs[page] == MainTab.Albums) albumsLoading
+                                else library == null)
                         if (pageLoading) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator()
@@ -471,7 +456,8 @@ internal fun MainTabsScreen(
                                 tabs[page],
                                 pageMemes,
                                 memes.isNotEmpty(),
-                                if (tabs[page] == MainTab.Home) homeGridState else favoritesGridState,
+                                if (tabs[page] == MainTab.Home) homeGridState
+                                else favoritesGridState,
                                 selection,
                                 indexingStatuses,
                                 libraryViewModel::openIndexingFailure,
@@ -492,7 +478,11 @@ internal fun MainTabsScreen(
                 }
             } else if (landscape && sortMenuExpanded && !appSettings.expandableSortMenu) {
                 sortAnchor?.let { anchor ->
-                    LibraryMenuOverlay(anchor, above = false, onDismiss = { sortMenuExpanded = false }) {
+                    LibraryMenuOverlay(
+                        anchor,
+                        above = false,
+                        onDismiss = { sortMenuExpanded = false },
+                    ) {
                         LibrarySortMenuItems(
                             appSettings,
                             onLibrarySortSelected,
@@ -520,14 +510,16 @@ private fun LibraryMemePage(
         EmptyState(
             message =
                 stringResource(
-                    if (tab == MainTab.Home && hasMedia) R.string.library_all_hidden else tab.message
+                    if (tab == MainTab.Home && hasMedia) R.string.library_all_hidden
+                    else tab.message
                 ),
             style = MaterialTheme.typography.titleLarge,
             supportingText =
                 when (tab) {
                     MainTab.Home ->
                         stringResource(
-                            if (hasMedia) R.string.library_all_hidden_hint else R.string.library_add_hint
+                            if (hasMedia) R.string.library_all_hidden_hint
+                            else R.string.library_add_hint
                         )
                     MainTab.Favorites -> stringResource(R.string.favorites_add_hint)
                     MainTab.Albums -> null
@@ -546,53 +538,4 @@ private fun LibraryMemePage(
             }
         }
     }
-}
-
-@Composable
-private fun rememberLibraryFilePicker(onFilesSelected: (List<String>) -> Unit): () -> Unit {
-    val context = LocalContext.current
-    fun acceptUris(uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        uris.forEach { uri ->
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
-        }
-        onFilesSelected(uris.map(Uri::toString))
-    }
-
-    val filePicker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
-            acceptUris(it)
-        }
-    return { filePicker.launch(arrayOf("image/*", "video/*")) }
-}
-
-@Composable
-private fun rememberOrderedLibrary(
-    memes: List<Meme>?,
-    sort: LibrarySort,
-    direction: SortDirection,
-): OrderedLibrary? =
-    produceState<OrderedLibrary?>(null, memes, sort, direction) {
-            value =
-                memes?.let {
-                    withContext(Dispatchers.Default) { OrderedLibrary(it, sort, direction) }
-                }
-        }
-        .value
-
-@Composable
-private fun rememberRecentAlbumStart(): Long {
-    val now by
-        produceState(System.currentTimeMillis()) {
-            while (true) {
-                delay(60_000)
-                value = System.currentTimeMillis()
-            }
-        }
-    return now - RECENT_ALBUM_PERIOD_MILLIS
 }

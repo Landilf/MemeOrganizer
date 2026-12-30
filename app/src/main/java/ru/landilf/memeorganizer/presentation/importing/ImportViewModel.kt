@@ -16,6 +16,7 @@ import ru.landilf.memeorganizer.domain.model.importing.ImportSource
 import ru.landilf.memeorganizer.domain.model.importing.Original
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
+import ru.landilf.memeorganizer.domain.repository.ImportGrants
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
 import ru.landilf.memeorganizer.domain.usecase.meme.ImportMemesUseCase
@@ -57,6 +58,7 @@ constructor(
     private val detailsRepository: MemeDetailsRepository,
     private val saveMemeDetails: SaveMemeDetailsUseCase,
     private val mediaIndexingRepository: MediaIndexingRepository,
+    grants: ImportGrants,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val _state =
@@ -83,6 +85,13 @@ constructor(
 
     // Only explicit picks in this session qualify. Shares and restored drafts are read-only.
     private var picked = emptySet<String>()
+
+    private val requestedGrants = MutableStateFlow(emptySet<String>())
+
+    init {
+        // Serialize changes across rotations and skip obsolete batches.
+        viewModelScope.launch { requestedGrants.collect { grants.retain(it) } }
+    }
 
     private fun Meme.retryKey() = "$id:$contentHash"
 
@@ -116,7 +125,12 @@ constructor(
             ?: savedStateHandle.remove<String>("retry:$source")
     }
 
-    fun setSources(sources: List<String>, explicitPick: Boolean = false) {
+    fun setSources(
+        sources: List<String>,
+        explicitPick: Boolean = false,
+        persistAccess: Boolean = false,
+    ) {
+        if (persistAccess) requestedGrants.value += sources
         picked = if (explicitPick) sources.toSet() else emptySet()
         if (_state.value.importing) {
             val combined = (_state.value.sources + sources).distinct()
@@ -136,7 +150,12 @@ constructor(
 
     // SavedState shares the activity transaction with navigation and every other screen.
     // Keep oversized selections in the ViewModel, never restore a truncated batch.
-    private fun persistSources(sources: List<String>) {
+    private fun persistSources(sources: List<String>, originals: List<Original> = emptyList()) {
+        if (requestedGrants.value.isNotEmpty()) {
+            val needed = sources.toHashSet()
+            originals.mapTo(needed) { it.source }
+            requestedGrants.value = requestedGrants.value.intersect(needed)
+        }
         val details = _state.value.detailsBySource
         val keys = sources.filterTo(linkedSetOf()) { it in details }
         pendingDetails.keys.retainAll(keys)
@@ -210,6 +229,7 @@ constructor(
     }
 
     fun clearSummary() {
+        requestedGrants.value = requestedGrants.value.intersect(_state.value.sources.toSet())
         if (_state.value.summary == ImportSummary.DraftUnavailable)
             savedStateHandle["oversized"] = false
         _state.update { it.copy(summary = null) }
@@ -306,7 +326,7 @@ constructor(
                 }
             remaining.addAll(_state.value.sources.drop(sources.size))
             val pending = remaining.toList()
-            persistSources(pending)
+            persistSources(pending, (summary as? ImportSummary.Completed)?.originals.orEmpty())
             _state.update {
                 it.copy(
                     importing = false,

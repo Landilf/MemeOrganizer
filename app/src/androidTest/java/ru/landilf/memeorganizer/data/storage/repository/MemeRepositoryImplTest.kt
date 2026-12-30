@@ -44,9 +44,12 @@ class MemeRepositoryImplTest {
     @After
     fun tearDown() {
         runBlocking {
-            database.memeDao().observeMemes().first().map { it.meme }.forEach {
-                File(context.filesDir, "memes/${it.storedFileName}").delete()
-            }
+            database
+                .memeDao()
+                .observeMemes()
+                .first()
+                .map { it.meme }
+                .forEach { File(context.filesDir, "memes/${it.storedFileName}").delete() }
         }
         database.close()
         sourceFile.delete()

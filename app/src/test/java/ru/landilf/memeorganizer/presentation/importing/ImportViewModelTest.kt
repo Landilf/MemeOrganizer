@@ -26,6 +26,7 @@ import ru.landilf.memeorganizer.fixtures.imageMeme
 class ImportViewModelTest {
     @get:Rule val mainDispatcher = MainDispatcherRule()
     private val meme = imageMeme(id = 7, fileName = "cat.png")
+    private val grantRequests = mutableListOf<Set<String>>()
     private val attempts = mutableListOf<String>()
     private var failQueue = false
     private var failDetails = false
@@ -207,7 +208,46 @@ class ImportViewModelTest {
             saveMemeDetails = SaveMemeDetailsUseCase(detailsRepository),
             mediaIndexingRepository = mediaIndexingRepository,
             savedStateHandle = savedState,
+            grants = { grantRequests.add(it) },
         )
+
+    @Test
+    fun onlyPickerGrantsAreRetainedUntilRemovalOrDismissal() =
+        runTest(mainDispatcher.dispatcher) {
+            importFile = { ImportResult.Imported(meme) }
+            val vm = createViewModel(SavedStateHandle())
+            vm.setSources(listOf("one", "two", "two"), explicitPick = true, persistAccess = true)
+            testScheduler.advanceUntilIdle()
+            assertEquals(setOf("one", "two"), grantRequests.last())
+            vm.remove(setOf("one"))
+            testScheduler.advanceUntilIdle()
+            assertEquals(setOf("two"), grantRequests.last())
+            vm.startImport(deleteOriginals = true)
+            testScheduler.advanceUntilIdle()
+            assertTrue(vm.state.value.sources.isEmpty())
+            assertEquals(setOf("two"), grantRequests.last())
+            vm.clearSummary()
+            testScheduler.advanceUntilIdle()
+            assertTrue(grantRequests.last().isEmpty())
+        }
+
+    @Test
+    fun photoPickerRetainsFailedSourcesWithoutAllowingOriginalRemoval() =
+        runTest(mainDispatcher.dispatcher) {
+            importFile = {
+                if (it == "ok") ImportResult.Imported(meme)
+                else ImportResult.Failed(ImportFailure.SourceUnavailable)
+            }
+            val vm = createViewModel(SavedStateHandle())
+            vm.setSources(listOf("ok", "bad"), persistAccess = true)
+            vm.startImport(deleteOriginals = true)
+            testScheduler.advanceUntilIdle()
+            assertEquals(setOf("bad"), grantRequests.last())
+            assertTrue((vm.state.value.summary as ImportSummary.Completed).originals.isEmpty())
+            vm.setSources(listOf("shared"))
+            testScheduler.advanceUntilIdle()
+            assertTrue(grantRequests.last().isEmpty())
+        }
 
     @Test
     fun `selection and removal preserve remaining sources`() {

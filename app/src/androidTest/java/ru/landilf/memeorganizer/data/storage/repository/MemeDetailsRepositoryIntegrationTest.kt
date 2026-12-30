@@ -17,7 +17,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.landilf.memeorganizer.data.logging.LightLogStore
-import ru.landilf.memeorganizer.data.storage.IndexingInProgress
 import ru.landilf.memeorganizer.data.storage.clearSearchData
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
@@ -28,6 +27,7 @@ import ru.landilf.memeorganizer.data.thumbnail.ThumbnailCache
 import ru.landilf.memeorganizer.di.recoverDeletions
 import ru.landilf.memeorganizer.di.repairIndexingRuns
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
+import ru.landilf.memeorganizer.domain.repository.IndexingInProgress
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
 import ru.landilf.memeorganizer.fixtures.imageEntity
 import ru.landilf.memeorganizer.fixtures.testDatabase

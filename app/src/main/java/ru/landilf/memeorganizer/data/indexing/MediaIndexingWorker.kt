@@ -27,10 +27,8 @@ import ru.landilf.memeorganizer.data.storage.dao.MemeDao
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.data.thumbnail.ThumbnailCache
-import ru.landilf.memeorganizer.domain.model.ml.AsrIndexingMetrics
 import ru.landilf.memeorganizer.domain.model.ml.IndexingProfile
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
-import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
 
@@ -87,7 +85,15 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
         if (recoverInterruptedIndexing(indexingDao, current, System.currentTimeMillis())) {
             AppLogger.ml { "media_indexing.recovered meme_id=$memeId run_id=$runId" }
         }
-        runCatching { dependencies.thumbnailCache().ensure(meme) }
+        try {
+            if (!dependencies.thumbnailCache().ensure(meme)) {
+                AppLogger.ml { "media_indexing.thumbnail_unavailable meme_id=$memeId" }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            AppLogger.mlError(error) { "media_indexing.thumbnail_failed meme_id=$memeId" }
+        }
         val modelPackage = dependencies.modelInstaller().activePackage()
         if (modelPackage == null) {
             AppLogger.ml { "media_indexing.waiting_for_model meme_id=$memeId" }
@@ -139,33 +145,14 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
         fun setStage(stage: IndexingStage) = stages.set(workerId, memeId, meme.fileName, stage)
         return try {
             notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)
-            // Only annotation edits carry a previously completed release into pending work.
-            if (current.modelReleaseTag != modelPackage.releaseTag) {
-                setStage(IndexingStage.Ocr)
-                if (
-                    meme.mimeType.startsWith("image/") ||
-                        (meme.mimeType.startsWith("video/") &&
-                            modelPackage.components["ocr_det"]?.architecture == "yolo11n-text")
-                ) {
-                    profile.ocr = OcrProfile()
-                    dependencies
-                        .ocrMediaProcessor()
-                        .process(meme, modelPackage, requireNotNull(profile.ocr))
-                } else {
-                    dependencies.ocrMediaProcessor().process(meme, modelPackage, OcrProfile())
-                }
-                profile.stage = "asr"
-                if (meme.mimeType.startsWith("video/")) {
-                    setStage(IndexingStage.PreparingAudio)
-                    profile.asr = AsrIndexingMetrics(runtimeAvailable = false)
-                    dependencies
-                        .asrMediaProcessor()
-                        .process(meme, modelPackage, requireNotNull(profile.asr), ::setStage)
-                }
-            }
-            profile.stage = "text_encode"
-            setStage(IndexingStage.IndexingText)
-            dependencies.searchRepository().indexMeme(memeId, profile)
+            runIndexingStages(
+                dependencies,
+                meme,
+                current.modelReleaseTag,
+                modelPackage,
+                profile,
+                ::setStage,
+            )
             currentCoroutineContext().ensureActive()
             val finishedAtMillis = System.currentTimeMillis()
             val completion =

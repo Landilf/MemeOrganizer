@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.album.Album
 import ru.landilf.memeorganizer.domain.model.meme.Meme
@@ -75,32 +77,23 @@ internal fun LibraryAlbumsGrid(
         )
         return
     }
-    val memesById = remember(memes) { memes.associateBy(Meme::id) }
+    val covers by
+        produceState<Map<Long, Meme>>(emptyMap(), memes) {
+            value = withContext(Dispatchers.Default) { memes.associateBy(Meme::id) }
+        }
     AlbumGrid(albumsGridState) {
         items(visibleSystemAlbums, key = { "system_${it.name}" }) { album ->
-            val (count, cover) =
-                remember(album, memes, recentStartMillis) {
-                    val contents =
-                        when (album) {
-                            SystemAlbum.RecentlyAdded -> memes.recentlyAdded(recentStartMillis)
-                            SystemAlbum.RecentlyUsed ->
-                                memes.filter {
-                                    (it.lastUsedAt?.toEpochMilli() ?: Long.MIN_VALUE) >=
-                                        recentStartMillis
-                                }
+            val summary by
+                produceState(AlbumSummary(0, null), memes, recentStartMillis) {
+                    value =
+                        withContext(Dispatchers.Default) {
+                            albumSummary(album, memes, recentStartMillis)
                         }
-                    val cover =
-                        when (album) {
-                            SystemAlbum.RecentlyAdded -> contents.maxByOrNull { it.addedAt }
-                            SystemAlbum.RecentlyUsed ->
-                                contents.maxByOrNull { it.lastUsedAt ?: java.time.Instant.MIN }
-                        }
-                    contents.size to cover
                 }
             AlbumGridItem(
                 name = stringResource(album.title),
-                itemCount = count,
-                cover = cover,
+                itemCount = summary.count,
+                cover = summary.cover,
                 onOpen = { onOpenSystem(album) },
                 onToggle = { onToggle(album) },
                 selecting = selectedAlbums.isNotEmpty(),
@@ -113,7 +106,7 @@ internal fun LibraryAlbumsGrid(
                 name = album.name,
                 hideFromHome = album.hideFromHome,
                 itemCount = album.itemCount,
-                cover = album.coverMemeId?.let(memesById::get),
+                cover = album.coverMemeId?.let(covers::get),
                 onOpen = { onOpen(album.id) },
                 onToggle = { onToggle(target) },
                 selecting = selectedAlbums.isNotEmpty(),
@@ -121,4 +114,26 @@ internal fun LibraryAlbumsGrid(
             )
         }
     }
+}
+
+internal data class AlbumSummary(val count: Int, val cover: Meme?)
+
+internal fun albumSummary(album: SystemAlbum, memes: List<Meme>, start: Long): AlbumSummary {
+    var count = 0
+    var cover: Meme? = null
+    var latest = java.time.Instant.MIN
+    for (meme in memes) {
+        val time =
+            when (album) {
+                SystemAlbum.RecentlyAdded -> meme.addedAt
+                SystemAlbum.RecentlyUsed -> meme.lastUsedAt ?: continue
+            }
+        if (time.toEpochMilli() < start) continue
+        count++
+        if (time > latest) {
+            latest = time
+            cover = meme
+        }
+    }
+    return AlbumSummary(count, cover)
 }

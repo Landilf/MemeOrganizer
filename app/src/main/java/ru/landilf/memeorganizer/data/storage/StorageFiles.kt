@@ -4,38 +4,25 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.attribute.BasicFileAttributes
-
-internal enum class StorageGroup {
-    Media,
-    Models,
-    Database,
-    Thumbnails,
-    Playback,
-    Downloads,
-    Temporary,
-    Index,
-    Logs,
-    SafetyCopy,
-    Installers,
-    Service,
-    Other,
-}
-
-internal data class StorageEntry(val path: String, val bytes: Long)
+import ru.landilf.memeorganizer.domain.repository.StorageChanged
+import ru.landilf.memeorganizer.domain.repository.StorageEntry
+import ru.landilf.memeorganizer.domain.repository.StorageGroup
+import ru.landilf.memeorganizer.domain.repository.StorageReport
 
 internal data class CleanupFile(val file: File, val bytes: Long, val modified: Long, val key: Any?)
 
-internal class StorageChanged : IllegalStateException()
-
-internal data class StorageReport(
-    val bytes: Map<StorageGroup, Long>,
-    val total: Long,
-    val available: Long,
-    val otherFiles: List<StorageEntry>,
+internal data class StorageScan(
+    override val bytes: Map<StorageGroup, Long>,
+    override val total: Long,
+    override val available: Long,
+    override val otherFiles: List<StorageEntry>,
     val cleanupFiles: Map<StorageGroup, List<CleanupFile>>,
-)
+) : StorageReport
 
-/** Only explicitly recognized files are eligible for cleanup. Never follow links or touch restore journals. */
+/**
+ * Only explicitly recognized files are eligible for cleanup. Never follow links or touch restore
+ * journals.
+ */
 internal class StorageFiles(
     private val files: File,
     private val cache: File,
@@ -108,7 +95,7 @@ internal class StorageFiles(
     }
 
     // The owning operation lock must be held. Never delete a replacement from a newer restore.
-    fun clearConfirmed(group: StorageGroup, report: StorageReport) {
+    fun clearConfirmed(group: StorageGroup, report: StorageScan) {
         require(group == StorageGroup.SafetyCopy || group == StorageGroup.Installers)
         val confirmed = report.cleanupFiles.getValue(group)
         for (item in confirmed) {
@@ -118,12 +105,13 @@ internal class StorageFiles(
                     Files.isSymbolicLink(file.parentFile!!.toPath()) ||
                     !file.exists() ||
                     snapshot(file) != item
-            ) throw StorageChanged()
+            )
+                throw StorageChanged()
         }
         confirmed.forEach { Files.delete(it.file.toPath()) }
     }
 
-    fun report(indexBytes: Long, logBytes: Long): StorageReport {
+    fun report(indexBytes: Long, logBytes: Long): StorageScan {
         val sizes = StorageGroup.entries.associateWith { 0L }.toMutableMap()
         val other = mutableListOf<StorageEntry>()
         val cleanup = mutableMapOf<StorageGroup, MutableList<CleanupFile>>()
@@ -147,6 +135,6 @@ internal class StorageFiles(
         sizes[StorageGroup.Index] = indexBytes
         sizes[StorageGroup.Logs] = sizes.getValue(StorageGroup.Logs) + logBytes
         other.sortWith(compareByDescending<StorageEntry> { it.bytes }.thenBy { it.path })
-        return StorageReport(sizes, total, files.usableSpace, other, cleanup)
+        return StorageScan(sizes, total, files.usableSpace, other, cleanup)
     }
 }

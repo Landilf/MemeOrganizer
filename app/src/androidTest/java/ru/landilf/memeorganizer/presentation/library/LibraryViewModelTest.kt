@@ -121,7 +121,8 @@ class LibraryViewModelTest {
 
             override fun observeMemes(albumId: Long) = flowOf(emptyList<Meme>())
 
-            override suspend fun create(name: String, memeIds: Set<Long>, hideFromHome: Boolean) = true
+            override suspend fun create(name: String, memeIds: Set<Long>, hideFromHome: Boolean) =
+                true
 
             override suspend fun edit(albumId: Long, name: String, hideFromHome: Boolean) = true
 

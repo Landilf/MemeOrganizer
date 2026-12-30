@@ -35,7 +35,8 @@ import ru.landilf.memeorganizer.presentation.theme.MediaViewerTheme
 internal fun MediaBrowser(
     mode: BrowserMode,
     onBack: () -> Unit,
-    onPick: (List<String>, Boolean) -> Unit,
+    onPick: (List<String>) -> Unit,
+    onSystemPick: (List<String>) -> Unit,
     vm: MediaBrowserViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -63,15 +64,7 @@ internal fun MediaBrowser(
             pickerOpen = false
             if (uris.isEmpty()) onBack()
             else {
-                uris.forEach { uri ->
-                    runCatching {
-                        context.contentResolver.takePersistableUriPermission(
-                            uri,
-                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                        )
-                    }
-                }
-                onPick(uris.map { it.toString() }, false)
+                onSystemPick(uris.map { it.toString() })
             }
         }
     fun systemPicker() {
@@ -189,7 +182,7 @@ internal fun MediaBrowser(
                         onRestore = { trashAction = TrashAction.Restore },
                         onPurge = { trashAction = TrashAction.Purge },
                         onExport = { export.launch(it) },
-                        onPick = { onPick(it, true) },
+                        onPick = onPick,
                     )
                 }
             },

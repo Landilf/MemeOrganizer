@@ -67,7 +67,12 @@ internal class LibraryAlbums(
     private val _albumEditError = MutableStateFlow<AlbumNameError?>(null)
     val albumEditError = _albumEditError.asStateFlow()
 
-    fun createAlbum(name: String, memeIds: Set<Long>, hideFromHome: Boolean, onCreated: () -> Unit) {
+    fun createAlbum(
+        name: String,
+        memeIds: Set<Long>,
+        hideFromHome: Boolean,
+        onCreated: () -> Unit,
+    ) {
         if (!_creatingAlbum.compareAndSet(false, true)) return
         _albumCreationError.value = null
         scope.launch {

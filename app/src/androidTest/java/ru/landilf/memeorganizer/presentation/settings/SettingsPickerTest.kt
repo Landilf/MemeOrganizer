@@ -40,7 +40,10 @@ class SettingsPickerTest {
             val intent = openFolderIntent(location)
             assertEquals(Intent.ACTION_VIEW, intent.action)
             assertEquals(DocumentsContract.Document.MIME_TYPE_DIR, intent.type)
-            assertEquals("primary:$path", DocumentsContract.getDocumentId(requireNotNull(intent.data)))
+            assertEquals(
+                "primary:$path",
+                DocumentsContract.getDocumentId(requireNotNull(intent.data)),
+            )
             assertEquals(0, intent.flags)
         }
     }

@@ -194,7 +194,10 @@ fun MemeDetailsEditorDialog(
                             }
                             .take(8)
                             .forEach { suggestion ->
-                                TextButton(onClick = { addTag(suggestion.name) }, enabled = !saving) {
+                                TextButton(
+                                    onClick = { addTag(suggestion.name) },
+                                    enabled = !saving,
+                                ) {
                                     Text(suggestion.name)
                                 }
                             }
