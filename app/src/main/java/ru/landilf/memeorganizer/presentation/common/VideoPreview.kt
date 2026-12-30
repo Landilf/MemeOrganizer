@@ -12,13 +12,11 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,12 +29,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -57,8 +55,10 @@ internal fun VideoPreview(
     controlsVisible: Boolean,
     interactionVersion: Long,
     autoHideEnabled: Boolean,
+    bottomBarHeight: Dp,
     onToggleControls: () -> Unit,
 ) {
+    val closing = LocalViewerClosing.current
     val context = LocalContext.current
     val sourceFile =
         remember(uri) {
@@ -166,12 +166,12 @@ internal fun VideoPreview(
                 !sliderPressed &&
                 !sliderDragged
         ) {
-            delay(2_000)
-            onToggleControls()
+            delay(2_500)
+            currentToggleControls()
         }
     }
     Box(
-        modifier.background(androidx.compose.ui.graphics.Color.Black),
+        modifier.background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center,
     ) {
         ZoomableMedia(
@@ -180,7 +180,7 @@ internal fun VideoPreview(
                 detectTapGestures(
                     onTap = {
                         lastInteraction++
-                        if (!started && active) started = true else onToggleControls()
+                        if (!started && active) started = true else currentToggleControls()
                     },
                     onDoubleTap = { point ->
                         if (started && active && duration > 0 && seekAvailable) {
@@ -199,7 +199,7 @@ internal fun VideoPreview(
                 )
             },
         ) { transform ->
-            if (started && active && !preparingPlayback) {
+            if (started && active && !preparingPlayback && !closing) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize().then(transform),
                     factory = {
@@ -252,7 +252,7 @@ internal fun VideoPreview(
                 }
             }
         }
-        if ((controlsVisible || !started) && active) {
+        ViewerOverlay((controlsVisible || !started) && active, Alignment.Center) {
             IconButton(
                 onClick = {
                     lastInteraction++
@@ -267,21 +267,19 @@ internal fun VideoPreview(
                                 playing = true
                             }
                         }
-                },
-                modifier = Modifier.align(Alignment.Center),
+                }
             ) {
-                Icon(
-                    if (playing) Icons.Default.Pause else Icons.Default.PlayCircle,
-                    if (playing) stringResource(R.string.video_pause)
-                    else stringResource(R.string.video_play),
-                    tint = androidx.compose.ui.graphics.Color.White,
+                PlaybackIcon(
+                    playing = playing,
+                    contentDescription =
+                        stringResource(if (playing) R.string.video_pause else R.string.video_play),
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
-        if (started && active && controlsVisible) {
+        ViewerOverlay(active && controlsVisible && started, Alignment.BottomCenter) {
             VideoSeekBar(
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.padding(bottom = bottomBarHeight).background(viewerPanelColor),
                 position = position,
                 duration = duration,
                 seekAvailable = seekAvailable,

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -294,10 +293,9 @@ private fun ThumbnailContent(
                 contentDescription = stringResource(R.string.media_preview_unavailable),
             )
         if (video)
-            Icon(
-                Icons.Default.PlayCircle,
+            PlaybackIcon(
+                playing = false,
                 contentDescription = stringResource(R.string.media_video_description),
-                tint = androidx.compose.ui.graphics.Color.White,
             )
         if (video && duration != null) {
             Text(

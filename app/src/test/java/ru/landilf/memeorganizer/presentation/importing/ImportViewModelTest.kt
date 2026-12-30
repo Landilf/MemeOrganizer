@@ -42,7 +42,7 @@ class ImportViewModelTest {
         object : MemeDetailsRepository {
             override fun observeTags() = flowOf(emptyList<TagSuggestion>())
 
-            override suspend fun load(memeId: Long) = MemeDetails("", emptyList())
+            override suspend fun load(memeId: Long) = saved[memeId] ?: MemeDetails("", emptyList())
 
             override suspend fun save(memeId: Long, details: MemeDetails) {
                 check(!failDetails)
@@ -137,6 +137,68 @@ class ImportViewModelTest {
             assertEquals(listOf(listOf(7L)), queued)
             assertEquals(ImportSummary.Interrupted(1), vm.state.value.summary)
         }
+
+    @Test
+    fun retryRestoresDetailsOnlyForTheOriginalImport() =
+        runTest(mainDispatcher.dispatcher) {
+            val handle = SavedStateHandle()
+            val vm = createViewModel(handle)
+            val draft = MemeDetails("cat", listOf("pet"))
+            vm.setSources(listOf("one"))
+            vm.updateDetails("one", draft)
+            importFile = { ImportResult.Imported(meme) }
+            failDetails = true
+            vm.startImport()
+            testScheduler.advanceUntilIdle()
+            failDetails = false
+            val restored = createViewModel(handle)
+            for (duplicate in
+                listOf(
+                    ImportResult.Duplicate(meme.copy(id = 8L)),
+                    ImportResult.Duplicate(meme.copy(contentHash = "other")),
+                    ImportResult.Duplicate(meme, inTrash = true),
+                )) {
+                importFile = { duplicate }
+                restored.startImport()
+                testScheduler.advanceUntilIdle()
+                assertTrue(saved.isEmpty())
+                assertEquals(draft, restored.state.value.detailsBySource["one"])
+            }
+            importFile = { ImportResult.Duplicate(meme) }
+            val edit = MemeDetails("edited", emptyList())
+            saved[meme.id] = edit
+            restored.startImport()
+            testScheduler.advanceUntilIdle()
+            assertEquals(edit, saved[meme.id])
+            assertEquals(
+                ImportSummary.Completed(0, 0, 1, detailsConflict = true),
+                restored.state.value.summary,
+            )
+            assertEquals(draft, restored.state.value.detailsBySource["one"])
+            saved.clear()
+            restored.startImport()
+            testScheduler.advanceUntilIdle()
+            assertEquals(draft, saved[meme.id])
+            assertTrue(createViewModel(handle).state.value.sources.isEmpty())
+            assertEquals(listOf(listOf(7L), listOf(7L)), queued)
+        }
+
+    @Test
+    fun editingDraftAcrossSizeLimitRestoresTheWholeBatch() {
+        val handle = SavedStateHandle()
+        val vm = createViewModel(handle)
+        vm.setSources(listOf("one", "two"))
+        val draft = MemeDetails("cat", emptyList())
+        vm.updateDetails("one", draft)
+        vm.updateDetails("two", MemeDetails("x".repeat(65536), emptyList()))
+        assertEquals(ImportSummary.DraftUnavailable, createViewModel(handle).state.value.summary)
+        vm.updateDetails("two", draft)
+        vm.updateDetails("one", draft.copy(description = "dog"))
+        assertEquals(
+            vm.state.value.detailsBySource,
+            createViewModel(handle).state.value.detailsBySource,
+        )
+    }
 
     private fun createViewModel(savedState: SavedStateHandle) =
         ImportViewModel(

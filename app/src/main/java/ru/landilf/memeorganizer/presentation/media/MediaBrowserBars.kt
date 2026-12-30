@@ -13,7 +13,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.R
-import ru.landilf.memeorganizer.domain.model.importing.MediaItem
 import ru.landilf.memeorganizer.domain.model.importing.Original
 import ru.landilf.memeorganizer.presentation.LibraryTab
 import ru.landilf.memeorganizer.presentation.common.*
@@ -24,7 +23,6 @@ import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 internal fun BrowserTopBar(
     vm: MediaBrowserViewModel,
     mode: BrowserMode,
-    current: MediaItem?,
     selecting: Boolean,
     back: () -> Unit,
 ) {
@@ -34,7 +32,7 @@ internal fun BrowserTopBar(
     val selectionCount =
         if (vm.selectedAlbums.isNotEmpty()) vm.selectedAlbums.size else selected.size
     Box {
-        if (selecting && current == null) {
+        if (selecting) {
             CenterAlignedTopAppBar(
                 colors = appTopBarColors(),
                 navigationIcon = { CancelSelectionButton { back() } },
@@ -54,17 +52,10 @@ internal fun BrowserTopBar(
                 navigationIcon = { BackButton { back() } },
                 title = {
                     Text(
-                        current?.name ?: folder?.folder ?: stringResource(mode.title),
+                        folder?.folder ?: stringResource(mode.title),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                },
-                actions = {
-                    if (current != null) {
-                        PreviewCheckbox(current.name, current.uri in selected) {
-                            vm.toggle(current)
-                        }
-                    }
                 },
             )
         if (gallery && vm.busy) {

@@ -1,7 +1,6 @@
 package ru.landilf.memeorganizer.presentation
 
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterExitState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -13,8 +12,8 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
-import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import ru.landilf.memeorganizer.presentation.common.ViewerPlaybackScope
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
 import ru.landilf.memeorganizer.presentation.library.LibraryViewer
 import ru.landilf.memeorganizer.presentation.search.SearchHistoryViewModel
@@ -29,8 +28,7 @@ internal fun NavGraphBuilder.searchDestinations(
     searchAsYouType: Boolean,
     backFrom: (NavBackStackEntry) -> Boolean,
 ) {
-    // Disable both halves of the return transition so VideoView leaves with the viewer.
-    composable("search", popEnterTransition = { EnterTransition.None }) { entry ->
+    screenDestination("search") { entry ->
         val searchViewModel: SearchViewModel = hiltViewModel()
         LaunchedEffect(entry) {
             entry.savedStateHandle.getStateFlow(REMOVED_IDS_KEY, arrayListOf<Long>()).collect {
@@ -50,6 +48,10 @@ internal fun NavGraphBuilder.searchDestinations(
         val historyState by historyViewModel.state.collectAsStateWithLifecycle()
         val searchState by searchViewModel.state.collectAsStateWithLifecycle()
         SearchScreen(
+            canAutoFocus = {
+                navController.currentBackStackEntry === entry &&
+                    transition.targetState == EnterExitState.Visible
+            },
             state = searchState,
             onQueryChanged = { query -> searchViewModel.updateQuery(query, searchAsYouType) },
             historyState = historyState,
@@ -83,9 +85,8 @@ internal fun NavGraphBuilder.searchDestinations(
             },
         )
     }
-    composable(
+    screenDestination(
         route = "viewer/{memeId}?searchId={searchId}&rank={rank}&impressionAtMs={impressionAtMs}",
-        popExitTransition = { ExitTransition.None },
         arguments =
             listOf(
                 navArgument("searchId") {
@@ -124,50 +125,54 @@ internal fun NavGraphBuilder.searchDestinations(
             }
         val viewerMemes = remember(memes, candidates) { candidates?.resolve(memes) ?: memes }
         if (memeId != null)
-            LibraryViewer(
-                memes = viewerMemes,
-                initialId = memeId,
-                onDeleted = { id ->
-                    navController.previousBackStackEntry?.savedStateHandle?.let { state ->
-                        val old = state.get<ArrayList<Long>>(REMOVED_IDS_KEY).orEmpty()
-                        state[REMOVED_IDS_KEY] = ArrayList(old + id)
-                    }
-                },
-                viewModel = libraryViewModel,
-                onBack = { backFrom(entry) },
-                onCopy = { meme ->
-                    val actionRank = candidates?.rankOf(meme.id) ?: rank
-                    if (searchId != null && actionRank > 0 && impressionAtMs > 0) {
-                        libraryViewModel.recordSearchCopy(
-                            searchId,
-                            meme,
-                            actionRank,
-                            impressionAtMs,
-                        )
-                    }
-                },
-                onShare = { meme ->
-                    val actionRank = candidates?.rankOf(meme.id) ?: rank
-                    if (searchId != null && actionRank > 0 && impressionAtMs > 0) {
-                        libraryViewModel.recordSearchShare(
-                            searchId,
-                            meme,
-                            actionRank,
-                            impressionAtMs,
-                        )
-                    }
-                },
-                onFavorite = { meme, isFavorite ->
-                    val actionRank = candidates?.rankOf(meme.id) ?: rank
-                    if (isFavorite && searchId != null && actionRank > 0 && impressionAtMs > 0) {
-                        libraryViewModel.recordSearchFavorite(
-                            searchId,
-                            meme,
-                            actionRank,
-                            impressionAtMs,
-                        )
-                    }
-                },
-            )
+            ViewerPlaybackScope {
+                LibraryViewer(
+                    memes = viewerMemes,
+                    initialId = memeId,
+                    onDeleted = { id ->
+                        navController.previousBackStackEntry?.savedStateHandle?.let { state ->
+                            val old = state.get<ArrayList<Long>>(REMOVED_IDS_KEY).orEmpty()
+                            state[REMOVED_IDS_KEY] = ArrayList(old + id)
+                        }
+                    },
+                    viewModel = libraryViewModel,
+                    onBack = { backFrom(entry) },
+                    onCopy = { meme ->
+                        val actionRank = candidates?.rankOf(meme.id) ?: rank
+                        if (searchId != null && actionRank > 0 && impressionAtMs > 0) {
+                            libraryViewModel.recordSearchCopy(
+                                searchId,
+                                meme,
+                                actionRank,
+                                impressionAtMs,
+                            )
+                        }
+                    },
+                    onShare = { meme ->
+                        val actionRank = candidates?.rankOf(meme.id) ?: rank
+                        if (searchId != null && actionRank > 0 && impressionAtMs > 0) {
+                            libraryViewModel.recordSearchShare(
+                                searchId,
+                                meme,
+                                actionRank,
+                                impressionAtMs,
+                            )
+                        }
+                    },
+                    onFavorite = { meme, isFavorite ->
+                        val actionRank = candidates?.rankOf(meme.id) ?: rank
+                        if (
+                            isFavorite && searchId != null && actionRank > 0 && impressionAtMs > 0
+                        ) {
+                            libraryViewModel.recordSearchFavorite(
+                                searchId,
+                                meme,
+                                actionRank,
+                                impressionAtMs,
+                            )
+                        }
+                    },
+                )
+            }
     }
 }

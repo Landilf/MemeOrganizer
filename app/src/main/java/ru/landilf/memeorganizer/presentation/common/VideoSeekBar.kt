@@ -18,7 +18,6 @@ import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ru.landilf.memeorganizer.R
@@ -42,11 +41,7 @@ internal fun VideoSeekBar(
             disabledInactiveTrackColor = MaterialTheme.colorScheme.inversePrimary,
         )
     Row(
-        modifier
-            .padding(bottom = 80.dp)
-            .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.65f))
-            .padding(horizontal = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val progress = rememberSliderState()
@@ -73,7 +68,8 @@ internal fun VideoSeekBar(
         )
         Text(
             stringResource(R.string.video_position, position / 60000, position / 1000 % 60),
-            color = Color.White,
+            modifier = Modifier.padding(start = 12.dp),
+            color = MaterialTheme.colorScheme.primary,
         )
     }
 }

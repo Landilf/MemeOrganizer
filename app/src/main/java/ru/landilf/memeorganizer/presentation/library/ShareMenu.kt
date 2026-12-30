@@ -1,10 +1,6 @@
 package ru.landilf.memeorganizer.presentation.library
 
 import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.util.LruCache
 import android.widget.Toast
@@ -61,74 +57,6 @@ import ru.landilf.memeorganizer.presentation.common.MediaThumbnail
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 
 internal val LocalSystemShareMenu = staticCompositionLocalOf { false }
-
-internal data class ShareTarget(
-    val component: ComponentName,
-    val mime: String,
-    val label: String,
-    val info: ResolveInfo,
-)
-
-private data class ShareApps(
-    val main: List<ShareTarget>,
-    val extra: List<ShareTarget>,
-    val preferences: SharePreferences,
-    val catalog: ShareCatalog,
-)
-
-// Keep both sets of handlers while the sheet is open. Changing a preference only reroutes them.
-private class ShareCatalog(val standard: List<ShareTarget>, val files: List<ShareTarget>) {
-    val mediaPackages = standard.map { it.component.packageName }.toSet()
-    val filePackages = files.map { it.component.packageName }.toSet()
-
-    fun arrange(meme: Meme, preferences: SharePreferences): ShareApps {
-        val actions =
-            shareRoutes(meme.mimeType, standard, files, meme.mediaType, preferences.fileTypes) {
-                    it.component.packageName
-                }
-                .map { it.first }
-                .distinctBy { it.component }
-                .sortedWith(
-                    shareOrder(preferences.counts, { it.component.packageName }, { it.label })
-                )
-        val (visible, more) =
-            actions.partition {
-                isShareActionVisible(
-                    it.component.packageName,
-                    it.component.className,
-                    preferences.visibility,
-                )
-            }
-        return ShareApps(visible, more, preferences, this)
-    }
-}
-
-private fun Context.shareTargets(meme: Meme, preferences: SharePreferences): ShareApps {
-    val pm = packageManager
-    fun matches(type: String) =
-        pm.queryIntentActivities(
-                Intent(Intent.ACTION_SEND).setType(type),
-                PackageManager.MATCH_DEFAULT_ONLY,
-            )
-            .filter {
-                val activity = it.activityInfo
-                activity.exported &&
-                    activity.packageName != packageName &&
-                    (activity.permission == null ||
-                        checkSelfPermission(activity.permission) ==
-                            PackageManager.PERMISSION_GRANTED)
-            }
-            .map { info ->
-                val activity = info.activityInfo
-                ShareTarget(
-                    ComponentName(activity.packageName, activity.name),
-                    type,
-                    info.loadLabel(pm).toString(),
-                    info,
-                )
-            }
-    return ShareCatalog(matches(meme.mimeType), matches(FILE_MIME)).arrange(meme, preferences)
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

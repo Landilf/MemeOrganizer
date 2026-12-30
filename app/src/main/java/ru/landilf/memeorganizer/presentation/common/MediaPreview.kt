@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +40,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,6 +66,7 @@ fun FullMedia(
     controlsVisible: Boolean = true,
     interactionVersion: Long = 0,
     autoHideEnabled: Boolean = true,
+    bottomBarHeight: Dp = 0.dp,
     onToggleControls: () -> Unit = {},
 ) {
     if (mimeType?.startsWith("video/") == true) {
@@ -72,9 +78,22 @@ fun FullMedia(
             controlsVisible,
             interactionVersion,
             autoHideEnabled,
+            bottomBarHeight,
             onToggleControls,
         )
-    } else if (Build.VERSION.SDK_INT >= 28) {
+        return
+    }
+    Box(modifier) { FullImage(uri, onToggleControls) }
+}
+
+@Composable
+private fun FullImage(uri: Uri, onToggleControls: () -> Unit) {
+    val currentToggleControls by rememberUpdatedState(onToggleControls)
+    val modifier =
+        Modifier.fillMaxSize().pointerInput(uri) {
+            detectTapGestures(onTap = { currentToggleControls() })
+        }
+    if (Build.VERSION.SDK_INT >= 28) {
         val context = LocalContext.current
         val drawable by
             produceState<android.graphics.drawable.Drawable?>(null, uri) {
@@ -88,10 +107,7 @@ fun FullMedia(
                             .getOrNull()
                     }
             }
-        ZoomableMedia(
-            uri,
-            modifier.pointerInput(uri) { detectTapGestures(onTap = { onToggleControls() }) },
-        ) { transform ->
+        ZoomableMedia(uri, modifier) { transform ->
             AndroidView(
                 modifier = Modifier.fillMaxSize().then(transform),
                 factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
@@ -108,10 +124,7 @@ fun FullMedia(
             produceState<Bitmap?>(initialValue = null, uri) {
                 value = loadOriginalImage(context, uri)
             }
-        ZoomableMedia(
-            uri,
-            modifier.pointerInput(uri) { detectTapGestures(onTap = { onToggleControls() }) },
-        ) { transform ->
+        ZoomableMedia(uri, modifier) { transform ->
             bitmap?.let {
                 Image(
                     bitmap = it.asImageBitmap(),
@@ -173,6 +186,12 @@ internal fun PreviewCheckbox(name: String, checked: Boolean, onToggle: () -> Uni
     Checkbox(
         checked = checked,
         onCheckedChange = { onToggle() },
+        colors =
+            CheckboxDefaults.colors(
+                checkedColor = MaterialTheme.colorScheme.primary,
+                uncheckedColor = MaterialTheme.colorScheme.primary,
+                checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+            ),
         modifier = Modifier.semantics { contentDescription = label },
     )
 }
@@ -186,7 +205,8 @@ internal fun <T : Any> MediaPager(
     mimeType: (T) -> String?,
     controlsVisible: Boolean = true,
     interactionVersion: Long = 0,
-    autoHideEnabled: Boolean = false,
+    autoHideEnabled: Boolean = true,
+    bottomBarHeight: Dp = 0.dp,
     onToggleControls: () -> Unit,
 ) {
     HorizontalPager(
@@ -202,7 +222,8 @@ internal fun <T : Any> MediaPager(
                 active = page == pager.settledPage,
                 controlsVisible = controlsVisible,
                 interactionVersion = interactionVersion,
-                autoHideEnabled = autoHideEnabled,
+                autoHideEnabled = autoHideEnabled && !pager.isScrollInProgress,
+                bottomBarHeight = bottomBarHeight,
                 onToggleControls = onToggleControls,
             )
         }

@@ -175,6 +175,7 @@
     <string name="import_selected_count">Выбрано: %1$d</string>
     <string name="import_progress">Добавление: %1$d / %2$d</string>
     <string name="import_summary">Добавлено в библиотеку: %1$d\nДубликатов: %2$d\nНе удалось добавить: %3$d</string>
+    <string name="import_details_conflict">\nНе удалось применить описание и теги. Проверь файл и его данные в библиотеке. Черновик остался в списке импорта.</string>
     <string name="import_summary_title">Импорт завершён</string>
     <string name="import_draft_unavailable">После перезапуска не удалось восстановить большую подборку и её черновики. Выбери файлы заново.</string>
     <string name="import_queue_failed">Успешно добавлено: %1$d. Не удалось поставить мемы в очередь. Запусти обработку вручную из библиотеки.</string>

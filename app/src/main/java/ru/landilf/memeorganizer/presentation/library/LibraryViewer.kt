@@ -1,9 +1,5 @@
 package ru.landilf.memeorganizer.presentation.library
 
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
-import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -29,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -36,18 +33,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.core.logging.AppLogger
-import ru.landilf.memeorganizer.core.storage.mediaContentUri
 import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.presentation.MemeSelection
 import ru.landilf.memeorganizer.presentation.common.ActionMenuItem
 import ru.landilf.memeorganizer.presentation.common.AnimatedDropdownMenu
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
-import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.MediaPager
 import ru.landilf.memeorganizer.presentation.common.PreviewCheckbox
-import ru.landilf.memeorganizer.presentation.common.observeViewerInteractions
-import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
+import ru.landilf.memeorganizer.presentation.common.ViewerBottomBar
+import ru.landilf.memeorganizer.presentation.common.ViewerTopBar
+import ru.landilf.memeorganizer.presentation.theme.MediaViewerTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,12 +63,8 @@ internal fun LibraryViewer(
     val suggestions by viewModel.tags.collectAsStateWithLifecycle()
     var visible by rememberSaveable { mutableStateOf(true) }
     var viewerInteraction by remember { mutableLongStateOf(0L) }
-    var pendingDelete by rememberSaveable { mutableStateOf<Long?>(null) }
-    var pendingRemoval by rememberSaveable(currentAlbumId) { mutableStateOf<Long?>(null) }
-    var pendingAlbumMemeId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var dialog by rememberSaveable(currentAlbumId) { mutableStateOf<ViewerDialog?>(null) }
     var secondaryMenuExpanded by rememberSaveable { mutableStateOf(false) }
-    var infoId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var pendingExportId by rememberSaveable { mutableStateOf<Long?>(null) }
     var hasShownMedia by remember(initialId) { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -112,26 +104,7 @@ internal fun LibraryViewer(
         }
     }
 
-    val exportLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) {
-            destination ->
-            val meme = pendingExportId?.let { id -> memes.firstOrNull { it.id == id } }
-            pendingExportId = null
-            if (destination != null && meme != null) {
-                viewModel.exportMeme(
-                    meme = meme,
-                    destination = destination,
-                    onSuccess = {
-                        Toast.makeText(context, R.string.library_export_success, Toast.LENGTH_SHORT)
-                            .show()
-                    },
-                    onFailure = {
-                        Toast.makeText(context, R.string.library_export_error, Toast.LENGTH_SHORT)
-                            .show()
-                    },
-                )
-            }
-        }
+    val export = rememberMemeExport(memes, viewModel)
     BackHandler(enabled = edit == null) { onBack() }
     LaunchedEffect(memes) {
         if (
@@ -161,39 +134,8 @@ internal fun LibraryViewer(
             pager.scrollToPage(memes.lastIndex)
         }
     }
-    infoId?.let { id ->
-        memes.firstOrNull { it.id == id }?.let { meme -> FileInfoDialog(meme) { infoId = null } }
-            ?: LaunchedEffect(id) { infoId = null }
-    }
-    if (pendingDelete != null) {
-        DeleteMemesConfirmationDialog(
-            onConfirm = { toTrash ->
-                pendingDelete?.let { id -> viewModel.delete(setOf(id), toTrash) { onDeleted(id) } }
-                pendingDelete = null
-            },
-            onDismiss = { pendingDelete = null },
-        )
-    }
-    if (currentAlbumId != null) {
-        pendingRemoval?.let { id ->
-            RemoveFromAlbumConfirmationDialog(
-                count = 1,
-                onConfirm = {
-                    pendingRemoval = null
-                    viewModel.removeMemesFromAlbum(currentAlbumId, setOf(id))
-                },
-                onDismiss = { pendingRemoval = null },
-            )
-        }
-    }
-    pendingAlbumMemeId?.let { memeId ->
-        AlbumPickerDialog(
-            viewModel = viewModel,
-            memeIds = setOf(memeId),
-            excludedAlbumId = currentAlbumId,
-            onAdded = { pendingAlbumMemeId = null },
-            onDismiss = { pendingAlbumMemeId = null },
-        )
+    dialog?.let { request ->
+        ViewerActionDialog(request, memes, viewModel, currentAlbumId, onDeleted) { dialog = null }
     }
     edit?.let {
         MemeEditDialog(
@@ -205,226 +147,201 @@ internal fun LibraryViewer(
             viewModel::closeEditor,
         )
     }
-    Scaffold { padding ->
-        Box(
-            Modifier.fillMaxSize().padding(padding).observeViewerInteractions {
-                viewerInteraction++
-            }
+    val density = LocalDensity.current
+    var bottomBarHeight by remember(density) { mutableStateOf(0.dp) }
+    MediaViewerTheme(onInteraction = { viewerInteraction++ }) {
+        MediaPager(
+            pager,
+            memes,
+            key = Meme::id,
+            uri = { Uri.fromFile(File(context.filesDir, "memes/${it.storedFileName}")) },
+            mimeType = Meme::mimeType,
+            controlsVisible = visible,
+            interactionVersion = viewerInteraction,
+            bottomBarHeight = bottomBarHeight,
+            autoHideEnabled =
+                sharingId == null && !secondaryMenuExpanded && edit == null && dialog == null,
         ) {
-            MediaPager(
-                pager,
-                memes,
-                key = Meme::id,
-                uri = { Uri.fromFile(File(context.filesDir, "memes/${it.storedFileName}")) },
-                mimeType = Meme::mimeType,
-                controlsVisible = visible,
-                interactionVersion = viewerInteraction,
-                autoHideEnabled =
-                    !secondaryMenuExpanded &&
-                        infoId == null &&
-                        edit == null &&
-                        pendingAlbumMemeId == null &&
-                        pendingDelete == null &&
-                        pendingRemoval == null,
-            ) {
-                visible = !visible
+            visible = !visible
+        }
+        ViewerTopBar(visible, onBack) {
+            Text(
+                stringResource(R.string.media_viewer_position, pager.currentPage + 1, memes.size),
+                Modifier.padding(end = 20.dp),
+            )
+            if (selection != null) {
+                memes.getOrNull(pager.currentPage)?.let { meme ->
+                    PreviewCheckbox(meme.fileName, meme.id in selection.ids) {
+                        selection.toggle(meme.id)
+                    }
+                }
             }
-            if (visible) {
-                TopAppBar(
-                    colors = appTopBarColors(),
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    title = {},
-                    navigationIcon = { BackButton(onBack) },
-                    actions = {
-                        Text(
-                            stringResource(
-                                R.string.media_viewer_position,
-                                pager.currentPage + 1,
-                                memes.size,
-                            ),
-                            Modifier.padding(end = 20.dp),
-                        )
-                        if (selection != null) {
+        }
+        ViewerBottomBar(visible, onHeight = { bottomBarHeight = it }) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                IconButton(
+                    onClick = {
+                        memes.getOrNull(pager.currentPage)?.let { meme ->
+                            val isFavorite = !meme.isFavorite
+                            viewModel.setFavorite(meme, isFavorite) { onFavorite(meme, isFavorite) }
+                        }
+                    }
+                ) {
+                    Icon(
+                        if (memes.getOrNull(pager.currentPage)?.isFavorite == true) {
+                            Icons.Default.Favorite
+                        } else {
+                            Icons.Default.FavoriteBorder
+                        },
+                        stringResource(
+                            if (memes.getOrNull(pager.currentPage)?.isFavorite == true) {
+                                R.string.library_remove_favorite
+                            } else {
+                                R.string.library_favorite
+                            }
+                        ),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        memes.getOrNull(pager.currentPage)?.let { viewModel.openEditor(it.id) }
+                    }
+                ) {
+                    Icon(Icons.Default.Edit, stringResource(R.string.edit_title))
+                }
+                IconButton(
+                    onClick = {
+                        memes.getOrNull(pager.currentPage)?.let {
+                            if (systemShareMenu) share(it) else sharingId = it.id
+                        }
+                    }
+                ) {
+                    Icon(Icons.Default.Share, stringResource(R.string.library_share))
+                }
+                if (memes.getOrNull(pager.currentPage)?.mediaType != MemeMediaType.Video) {
+                    IconButton(
+                        onClick = {
                             memes.getOrNull(pager.currentPage)?.let { meme ->
-                                PreviewCheckbox(meme.fileName, meme.id in selection.ids) {
-                                    selection.toggle(meme.id)
-                                }
+                                copyMemeToClipboard(context, meme)
+                                    .onSuccess {
+                                        viewModel.markMemeUsed(meme.id)
+                                        Toast.makeText(
+                                                context,
+                                                R.string.library_copy_success,
+                                                Toast.LENGTH_SHORT,
+                                            )
+                                            .show()
+                                        onCopy(meme)
+                                    }
+                                    .onFailure { error ->
+                                        AppLogger.app {
+                                            "media.copy.failed type=${error.javaClass.simpleName}"
+                                        }
+                                        Toast.makeText(
+                                                context,
+                                                R.string.library_copy_error,
+                                                Toast.LENGTH_SHORT,
+                                            )
+                                            .show()
+                                    }
                             }
                         }
-                    },
-                )
-                BottomAppBar(
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    contentColor = MaterialTheme.colorScheme.primary,
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        IconButton(
-                            onClick = {
-                                memes.getOrNull(pager.currentPage)?.let { meme ->
-                                    val isFavorite = !meme.isFavorite
-                                    viewModel.setFavorite(meme, isFavorite) {
-                                        onFavorite(meme, isFavorite)
-                                    }
-                                }
+                    ) {
+                        Icon(Icons.Default.ContentCopy, stringResource(R.string.library_copy))
+                    }
+                }
+                Box {
+                    IconButton(onClick = { secondaryMenuExpanded = true }) {
+                        Icon(Icons.Default.MoreVert, stringResource(R.string.library_more_actions))
+                    }
+                    AnimatedDropdownMenu(
+                        expanded = secondaryMenuExpanded,
+                        onDismissRequest = { secondaryMenuExpanded = false },
+                        offset = DpOffset(x = 16.dp, y = 0.dp),
+                    ) {
+                        val gif =
+                            memes.getOrNull(pager.currentPage)?.takeIf {
+                                systemShareMenu && it.mediaType == MemeMediaType.Gif
                             }
-                        ) {
-                            Icon(
-                                if (memes.getOrNull(pager.currentPage)?.isFavorite == true) {
-                                    Icons.Default.Favorite
-                                } else {
-                                    Icons.Default.FavoriteBorder
-                                },
-                                stringResource(
-                                    if (memes.getOrNull(pager.currentPage)?.isFavorite == true) {
-                                        R.string.library_remove_favorite
-                                    } else {
-                                        R.string.library_favorite
+                        val infoIndex = if (currentAlbumId != null) 4 else 3
+                        val itemCount = infoIndex + if (gif != null) 2 else 1
+                        ActionMenuItem(
+                            0,
+                            itemCount,
+                            stringResource(R.string.library_export),
+                            Icons.Default.FileDownload,
+                            onClick = {
+                                val meme =
+                                    memes.getOrNull(pager.currentPage) ?: return@ActionMenuItem
+                                secondaryMenuExpanded = false
+                                export(meme)
+                            },
+                        )
+                        ActionMenuItem(
+                            1,
+                            itemCount,
+                            stringResource(R.string.library_delete),
+                            Icons.Default.Delete,
+                            onClick = {
+                                secondaryMenuExpanded = false
+                                dialog =
+                                    memes.getOrNull(pager.currentPage)?.let {
+                                        ViewerDialog(ViewerAction.Delete, it.id)
                                     }
-                                ),
+                            },
+                        )
+                        ActionMenuItem(
+                            2,
+                            itemCount,
+                            stringResource(R.string.albums_add_memes),
+                            Icons.Default.Collections,
+                            onClick = {
+                                secondaryMenuExpanded = false
+                                dialog =
+                                    memes.getOrNull(pager.currentPage)?.let {
+                                        ViewerDialog(ViewerAction.Add, it.id)
+                                    }
+                            },
+                        )
+                        if (currentAlbumId != null) {
+                            ActionMenuItem(
+                                3,
+                                itemCount,
+                                stringResource(R.string.albums_remove_meme),
+                                Icons.Default.Remove,
+                                onClick = {
+                                    secondaryMenuExpanded = false
+                                    dialog =
+                                        memes.getOrNull(pager.currentPage)?.let {
+                                            ViewerDialog(ViewerAction.Remove, it.id)
+                                        }
+                                },
                             )
                         }
-                        IconButton(
+                        ActionMenuItem(
+                            infoIndex,
+                            itemCount,
+                            stringResource(R.string.library_file_info),
+                            Icons.Default.Info,
                             onClick = {
-                                memes.getOrNull(pager.currentPage)?.let {
-                                    viewModel.openEditor(it.id)
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Edit, stringResource(R.string.edit_title))
-                        }
-                        IconButton(
-                            onClick = {
-                                memes.getOrNull(pager.currentPage)?.let {
-                                    if (systemShareMenu) share(it) else sharingId = it.id
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Share, stringResource(R.string.library_share))
-                        }
-                        if (memes.getOrNull(pager.currentPage)?.mediaType != MemeMediaType.Video) {
-                            IconButton(
+                                secondaryMenuExpanded = false
+                                dialog =
+                                    memes.getOrNull(pager.currentPage)?.let {
+                                        ViewerDialog(ViewerAction.Info, it.id)
+                                    }
+                            },
+                        )
+                        if (gif != null) {
+                            ActionMenuItem(
+                                infoIndex + 1,
+                                itemCount,
+                                stringResource(R.string.library_share_as_file),
+                                Icons.Default.Share,
                                 onClick = {
-                                    memes.getOrNull(pager.currentPage)?.let { meme ->
-                                        copyMemeToClipboard(context, meme)
-                                            .onSuccess {
-                                                viewModel.markMemeUsed(meme.id)
-                                                Toast.makeText(
-                                                        context,
-                                                        R.string.library_copy_success,
-                                                        Toast.LENGTH_SHORT,
-                                                    )
-                                                    .show()
-                                                onCopy(meme)
-                                            }
-                                            .onFailure { error ->
-                                                AppLogger.app {
-                                                    "media.copy.failed type=${error.javaClass.simpleName}"
-                                                }
-                                                Toast.makeText(
-                                                        context,
-                                                        R.string.library_copy_error,
-                                                        Toast.LENGTH_SHORT,
-                                                    )
-                                                    .show()
-                                            }
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    Icons.Default.ContentCopy,
-                                    stringResource(R.string.library_copy),
-                                )
-                            }
-                        }
-                        Box {
-                            IconButton(onClick = { secondaryMenuExpanded = true }) {
-                                Icon(
-                                    Icons.Default.MoreVert,
-                                    stringResource(R.string.library_more_actions),
-                                )
-                            }
-                            AnimatedDropdownMenu(
-                                expanded = secondaryMenuExpanded,
-                                onDismissRequest = { secondaryMenuExpanded = false },
-                                offset = DpOffset(x = 16.dp, y = 0.dp),
-                            ) {
-                                val gif =
-                                    memes.getOrNull(pager.currentPage)?.takeIf {
-                                        systemShareMenu && it.mediaType == MemeMediaType.Gif
-                                    }
-                                val infoIndex = if (currentAlbumId != null) 4 else 3
-                                val itemCount = infoIndex + if (gif != null) 2 else 1
-                                ActionMenuItem(
-                                    0,
-                                    itemCount,
-                                    stringResource(R.string.library_export),
-                                    Icons.Default.FileDownload,
-                                    onClick = {
-                                        val meme =
-                                            memes.getOrNull(pager.currentPage)
-                                                ?: return@ActionMenuItem
-                                        secondaryMenuExpanded = false
-                                        pendingExportId = meme.id
-                                        exportLauncher.launch(meme.fileName)
-                                    },
-                                )
-                                ActionMenuItem(
-                                    1,
-                                    itemCount,
-                                    stringResource(R.string.library_delete),
-                                    Icons.Default.Delete,
-                                    onClick = {
-                                        secondaryMenuExpanded = false
-                                        pendingDelete = memes.getOrNull(pager.currentPage)?.id
-                                    },
-                                )
-                                ActionMenuItem(
-                                    2,
-                                    itemCount,
-                                    stringResource(R.string.albums_add_memes),
-                                    Icons.Default.Collections,
-                                    onClick = {
-                                        secondaryMenuExpanded = false
-                                        pendingAlbumMemeId = memes.getOrNull(pager.currentPage)?.id
-                                    },
-                                )
-                                if (currentAlbumId != null) {
-                                    ActionMenuItem(
-                                        3,
-                                        itemCount,
-                                        stringResource(R.string.albums_remove_meme),
-                                        Icons.Default.Remove,
-                                        onClick = {
-                                            secondaryMenuExpanded = false
-                                            pendingRemoval = memes.getOrNull(pager.currentPage)?.id
-                                        },
-                                    )
-                                }
-                                ActionMenuItem(
-                                    infoIndex,
-                                    itemCount,
-                                    stringResource(R.string.library_file_info),
-                                    Icons.Default.Info,
-                                    onClick = {
-                                        secondaryMenuExpanded = false
-                                        infoId = memes.getOrNull(pager.currentPage)?.id
-                                    },
-                                )
-                                if (gif != null) {
-                                    ActionMenuItem(
-                                        infoIndex + 1,
-                                        itemCount,
-                                        stringResource(R.string.library_share_as_file),
-                                        Icons.Default.Share,
-                                        onClick = {
-                                            secondaryMenuExpanded = false
-                                            share(gif, asFile = true)
-                                        },
-                                    )
-                                }
-                            }
+                                    secondaryMenuExpanded = false
+                                    share(gif, asFile = true)
+                                },
+                            )
                         }
                     }
                 }
@@ -433,38 +350,85 @@ internal fun LibraryViewer(
     }
 }
 
-private fun copyMemeToClipboard(context: android.content.Context, meme: Meme): Result<Unit> =
-    runCatching {
-        val uri = memeContentUri(context, meme)
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(memeClipData(meme, uri))
+@Composable
+private fun rememberMemeExport(memes: List<Meme>, viewModel: LibraryViewModel): (Meme) -> Unit {
+    val context = LocalContext.current
+    var pendingExportId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val exportLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) {
+            destination ->
+            val meme = pendingExportId?.let { id -> memes.firstOrNull { it.id == id } }
+            pendingExportId = null
+            if (destination != null && meme != null) {
+                viewModel.exportMeme(
+                    meme = meme,
+                    destination = destination,
+                    onSuccess = {
+                        Toast.makeText(context, R.string.library_export_success, Toast.LENGTH_SHORT)
+                            .show()
+                    },
+                    onFailure = {
+                        Toast.makeText(context, R.string.library_export_error, Toast.LENGTH_SHORT)
+                            .show()
+                    },
+                )
+            }
+        }
+    return { meme ->
+        pendingExportId = meme.id
+        exportLauncher.launch(meme.fileName)
     }
-
-private fun memeClipData(meme: Meme, uri: Uri): ClipData =
-    ClipData(ClipDescription(meme.fileName, arrayOf(meme.mimeType)), ClipData.Item(uri))
-
-private fun shareMeme(
-    context: android.content.Context,
-    meme: Meme,
-    asFile: Boolean,
-    target: ShareTarget?,
-): Result<Unit> = runCatching {
-    val uri = memeContentUri(context, meme)
-    val intent =
-        Intent(Intent.ACTION_SEND)
-            .setType(if (asFile) FILE_MIME else target?.mime ?: meme.mimeType)
-            .setComponent(target?.component)
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            .apply { clipData = memeClipData(meme, uri) }
-    context.startActivity(
-        if (target != null) intent
-        else Intent.createChooser(intent, context.getString(R.string.library_share_chooser))
-    )
 }
 
-private fun memeContentUri(context: android.content.Context, meme: Meme): Uri {
-    val file = File(File(context.filesDir, "memes"), meme.storedFileName)
-    check(file.isFile)
-    return mediaContentUri(context, file, meme.fileName, meme.mimeType)
+private enum class ViewerAction {
+    Delete,
+    Remove,
+    Add,
+    Info,
+}
+
+private data class ViewerDialog(val action: ViewerAction, val memeId: Long) : java.io.Serializable
+
+@Composable
+private fun ViewerActionDialog(
+    request: ViewerDialog,
+    memes: List<Meme>,
+    viewModel: LibraryViewModel,
+    albumId: Long?,
+    onDeleted: (Long) -> Unit,
+    dismiss: () -> Unit,
+) {
+    val id = request.memeId
+    when (request.action) {
+        ViewerAction.Info ->
+            memes.firstOrNull { it.id == id }?.let { FileInfoDialog(it, dismiss) }
+                ?: LaunchedEffect(id) { dismiss() }
+        ViewerAction.Delete ->
+            DeleteMemesConfirmationDialog(
+                onConfirm = { toTrash ->
+                    viewModel.delete(setOf(id), toTrash) { onDeleted(id) }
+                    dismiss()
+                },
+                onDismiss = dismiss,
+            )
+        ViewerAction.Remove ->
+            if (albumId != null) {
+                RemoveFromAlbumConfirmationDialog(
+                    count = 1,
+                    onConfirm = {
+                        dismiss()
+                        viewModel.removeMemesFromAlbum(albumId, setOf(id))
+                    },
+                    onDismiss = dismiss,
+                )
+            } else LaunchedEffect(id) { dismiss() }
+        ViewerAction.Add ->
+            AlbumPickerDialog(
+                viewModel = viewModel,
+                memeIds = setOf(id),
+                excludedAlbumId = albumId,
+                onAdded = { dismiss() },
+                onDismiss = dismiss,
+            )
+    }
 }

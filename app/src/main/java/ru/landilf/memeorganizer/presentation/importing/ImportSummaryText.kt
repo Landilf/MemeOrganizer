@@ -14,6 +14,7 @@ fun ImportSummary.asText(): String =
         is ImportSummary.Completed ->
             buildString {
                 append(stringResource(R.string.import_summary, imported, duplicates, failed))
+                if (detailsConflict) append(stringResource(R.string.import_details_conflict))
                 if (trashed > 0) append(stringResource(R.string.import_trashed, trashed))
                 if (unsupported > 0)
                     append(stringResource(R.string.import_unsupported_delete, unsupported))

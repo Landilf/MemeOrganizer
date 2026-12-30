@@ -1,12 +1,18 @@
 package ru.landilf.memeorganizer.presentation
 
 import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -14,18 +20,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.flow.Flow
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
-import ru.landilf.memeorganizer.presentation.library.LocalSystemShareMenu
 import ru.landilf.memeorganizer.presentation.importing.ImportScreen
 import ru.landilf.memeorganizer.presentation.importing.ImportViewModel
 import ru.landilf.memeorganizer.presentation.indexing.IndexingHistoryScreen
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
+import ru.landilf.memeorganizer.presentation.library.LocalSystemShareMenu
 import ru.landilf.memeorganizer.presentation.media.BrowserMode
 import ru.landilf.memeorganizer.presentation.media.MediaBrowser
 import ru.landilf.memeorganizer.presentation.settings.AppSettingsViewModel
@@ -36,6 +41,7 @@ import ru.landilf.memeorganizer.presentation.settings.DeveloperViewModel
 import ru.landilf.memeorganizer.presentation.settings.ModelUpdateDialog
 import ru.landilf.memeorganizer.presentation.settings.ModelUpdateViewModel
 import ru.landilf.memeorganizer.presentation.settings.SettingsScreen
+import ru.landilf.memeorganizer.presentation.theme.LocalMediaViewerCount
 import ru.landilf.memeorganizer.presentation.theme.MemeOrganizerTheme
 import ru.landilf.memeorganizer.presentation.theme.ThemeTransition
 import ru.landilf.memeorganizer.presentation.theme.rememberThemeTransitionState
@@ -72,11 +78,25 @@ fun AppRoot(
             }
         themeTransition.change(darkTheme, targetDark) { rootSettingsViewModel.setThemeMode(mode) }
     }
+    val viewers = remember { mutableIntStateOf(0) }
+    val viewingMedia = viewers.intValue > 0
+    val lightBars = !darkTheme && !viewingMedia
+    if (viewingMedia) {
+        val activity = view.context as? ComponentActivity
+        DisposableEffect(activity) {
+            val transparent = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            activity?.enableEdgeToEdge(
+                statusBarStyle = transparent,
+                navigationBarStyle = transparent,
+            )
+            onDispose { activity?.enableEdgeToEdge() }
+        }
+    }
     SideEffect {
         (view.context as? Activity)?.window?.let { window ->
             WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !darkTheme
-                isAppearanceLightNavigationBars = !darkTheme
+                isAppearanceLightStatusBars = lightBars
+                isAppearanceLightNavigationBars = lightBars
             }
         }
         onFirstFrameReady()
@@ -128,6 +148,7 @@ fun AppRoot(
             )
         }
         CompositionLocalProvider(
+            LocalMediaViewerCount provides viewers,
             LocalSystemShareMenu provides rootSettings.systemShareMenu,
             LocalAlternativeDropdownMenus provides rootSettings.alternativeDropdownMenus,
             ru.landilf.memeorganizer.presentation.library.LocalUseTrash provides
@@ -135,7 +156,7 @@ fun AppRoot(
         ) {
             ThemeTransition(themeTransition, darkTheme) {
                 NavHost(navController = navController, startDestination = "library") {
-                    composable("library") {
+                    screenDestination("library") {
                         val libraryViewModel: LibraryViewModel = hiltViewModel()
                         LibraryActionErrors(libraryViewModel)
                         val appSettingsViewModel: AppSettingsViewModel = hiltViewModel()
@@ -178,7 +199,7 @@ fun AppRoot(
                             onSummaryShown = importViewModel::clearSummary,
                         )
                     }
-                    composable("indexingHistory") { entry ->
+                    screenDestination("indexingHistory") { entry ->
                         val libraryViewModel: LibraryViewModel = hiltViewModel()
                         val runs by libraryViewModel.indexingRuns.collectAsStateWithLifecycle()
                         val updateRuns by libraryViewModel.updateRuns.collectAsStateWithLifecycle()
@@ -217,7 +238,7 @@ fun AppRoot(
                         )
                     }
                     searchDestinations(navController, rootSettings.searchAsYouType, ::backFrom)
-                    composable(
+                    screenDestination(
                         route = "settings?tab={tab}",
                         arguments =
                             listOf(
@@ -244,7 +265,7 @@ fun AppRoot(
                             onOriginals = { navController.navigate("originals") },
                         )
                     }
-                    composable("components") { entry ->
+                    screenDestination("components") { entry ->
                         ComponentGallery(
                             initialDark = darkTheme,
                             developerModeEnabled = rootSettings.developerModeEnabled,
@@ -252,7 +273,7 @@ fun AppRoot(
                             onEnableDeveloperMode = rootSettingsViewModel::enableDeveloperMode,
                         )
                     }
-                    composable("developer") { entry ->
+                    screenDestination("developer") { entry ->
                         val developerViewModel: DeveloperViewModel = hiltViewModel()
                         DeveloperScreen(
                             settings = rootSettings,
@@ -270,7 +291,7 @@ fun AppRoot(
                         )
                     }
                     for (mode in BrowserMode.entries) {
-                        composable(mode.route) { entry ->
+                        screenDestination(mode.route) { entry ->
                             MediaBrowser(
                                 mode = mode,
                                 onBack = { backFrom(entry) },
@@ -283,7 +304,7 @@ fun AppRoot(
                             )
                         }
                     }
-                    composable("import") {
+                    screenDestination("import") {
                         ImportScreen(
                             importState,
                             importViewModel,

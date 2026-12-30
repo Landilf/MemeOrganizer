@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.domain.model.importing.ImportResult
 import ru.landilf.memeorganizer.domain.model.importing.ImportSource
 import ru.landilf.memeorganizer.domain.model.importing.Original
+import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
@@ -40,6 +41,7 @@ sealed interface ImportSummary {
         val trashed: Int = 0,
         val originals: List<Original> = emptyList(),
         val unsupported: Int = 0,
+        val detailsConflict: Boolean = false,
     ) : ImportSummary
 
     data object DraftUnavailable : ImportSummary
@@ -82,6 +84,38 @@ constructor(
     // Only explicit picks in this session qualify. Shares and restored drafts are read-only.
     private var picked = emptySet<String>()
 
+    private fun Meme.retryKey() = "$id:$contentHash"
+
+    private val pendingDetails =
+        _state.value.detailsBySource.keys
+            .mapNotNull { source ->
+                savedStateHandle.get<String>("retry:$source")?.let { source to it }
+            }
+            .toMap()
+            .toMutableMap()
+
+    private fun draftUnits(source: String, draft: MemeDetails): Long =
+        2L * source.length +
+            64 +
+            draft.description.length +
+            draft.tags.sumOf { it.length + 8L } +
+            (pendingDetails[source]?.let { source.length + it.length + 16 } ?: 0)
+
+    private fun savedUnits(sources: List<String>) =
+        sources.sumOf { source ->
+            source.length +
+                8L +
+                (_state.value.detailsBySource[source]?.let { draftUnits(source, it) } ?: 0L)
+        }
+
+    private var units = savedUnits(_state.value.sources)
+
+    private fun saveDraft(source: String, draft: MemeDetails) {
+        savedStateHandle["draft:$source"] = ArrayList(listOf(draft.description) + draft.tags)
+        pendingDetails[source]?.let { savedStateHandle["retry:$source"] = it }
+            ?: savedStateHandle.remove<String>("retry:$source")
+    }
+
     fun setSources(sources: List<String>, explicitPick: Boolean = false) {
         picked = if (explicitPick) sources.toSet() else emptySet()
         if (_state.value.importing) {
@@ -104,28 +138,21 @@ constructor(
     // Keep oversized selections in the ViewModel, never restore a truncated batch.
     private fun persistSources(sources: List<String>) {
         val details = _state.value.detailsBySource
-        val keys = sources.filter { it in details }
-        val units =
-            sources.sumOf { it.length.toLong() + 8 } +
-                keys.sumOf {
-                    val draft = details.getValue(it)
-                    2L * it.length +
-                        64 +
-                        draft.description.length +
-                        draft.tags.sumOf { tag -> tag.length + 8L }
-                }
+        val keys = sources.filterTo(linkedSetOf()) { it in details }
+        pendingDetails.keys.retainAll(keys)
+        units = savedUnits(sources)
         val oversized = units > MAX_SAVED_UTF16_UNITS
-        val keep = if (oversized) emptySet() else keys.toSet()
+        val keep = if (oversized) emptySet() else keys
         savedStateHandle.get<ArrayList<String>>("draftKeys").orEmpty().forEach {
-            if (it !in keep) savedStateHandle.remove<ArrayList<String>>("draft:$it")
+            if (it !in keep) {
+                savedStateHandle.remove<ArrayList<String>>("draft:$it")
+                savedStateHandle.remove<String>("retry:$it")
+            }
         }
         savedStateHandle["oversized"] = oversized
         savedStateHandle["sources"] = if (oversized) arrayListOf<String>() else ArrayList(sources)
         savedStateHandle["draftKeys"] = ArrayList(keep)
-        keep.forEach {
-            val draft = details.getValue(it)
-            savedStateHandle["draft:$it"] = ArrayList(listOf(draft.description) + draft.tags)
-        }
+        keep.forEach { saveDraft(it, details.getValue(it)) }
     }
 
     fun toggle(source: String) =
@@ -153,10 +180,33 @@ constructor(
     }
 
     fun updateDetails(source: String, details: MemeDetails) {
-        _state.update { current ->
-            current.copy(detailsBySource = current.detailsBySource + (source to details))
+        val current = _state.value
+        val old = current.detailsBySource[source]
+        if (current.importing || old == details || (old == null && source !in current.sources))
+            return
+        _state.update { it.copy(detailsBySource = it.detailsBySource + (source to details)) }
+        val wasOversized = units > MAX_SAVED_UTF16_UNITS
+        units += draftUnits(source, details) - (old?.let { draftUnits(source, it) } ?: 0L)
+        if (wasOversized != (units > MAX_SAVED_UTF16_UNITS)) {
+            persistSources(current.sources)
+        } else if (!wasOversized) {
+            if (old == null) {
+                savedStateHandle["draftKeys"] = ArrayList(_state.value.detailsBySource.keys)
+            }
+            saveDraft(source, details)
         }
-        persistSources(_state.value.sources)
+    }
+
+    private suspend fun retryDetails(source: String, duplicate: ImportResult.Duplicate): Boolean {
+        val key = pendingDetails[source] ?: return true
+        val meme = duplicate.existingMeme
+        if (duplicate.inTrash || meme.retryKey() != key) return false
+        val draft = _state.value.detailsBySource.getValue(source)
+        val existing = detailsRepository.load(meme.id)
+        if (existing == draft.copy(tags = draft.tags.map(String::trim))) return true
+        if (existing.description.isNotBlank() || existing.tags.isNotEmpty()) return false
+        saveMemeDetails(meme.id, draft)
+        return true
     }
 
     fun clearSummary() {
@@ -176,6 +226,7 @@ constructor(
             var trashed = 0
             val originals = mutableListOf<Original>()
             var failed = 0
+            var detailsConflict = false
             val importedMemeIds = mutableListOf<Long>()
             var indexingQueued = false
             val remaining = sources.mapTo(linkedSetOf()) { it.identifier }
@@ -200,7 +251,9 @@ constructor(
                                             (details.description.isNotBlank() ||
                                                 details.tags.isNotEmpty())
                                     ) {
+                                        pendingDetails[source] = result.meme.retryKey()
                                         saveMemeDetails(result.meme.id, details)
+                                        pendingDetails.remove(source)
                                     }
                                     if (deleteOriginals && source in eligible)
                                         originals.add(Original(source, result.meme.contentHash))
@@ -209,9 +262,17 @@ constructor(
                             }
 
                             is ImportResult.Duplicate -> {
-                                duplicates++
-                                if (result.inTrash) trashed++
-                                remaining.remove(progress.latestSource?.identifier)
+                                val source = checkNotNull(progress.latestSource).identifier
+                                if (retryDetails(source, result)) {
+                                    if (pendingDetails.remove(source) != null)
+                                        importedMemeIds += result.existingMeme.id
+                                    duplicates++
+                                    if (result.inTrash) trashed++
+                                    remaining.remove(source)
+                                } else {
+                                    failed++
+                                    detailsConflict = true
+                                }
                             }
 
                             is ImportResult.Failed -> failed++
@@ -227,6 +288,7 @@ constructor(
                         trashed,
                         originals,
                         if (deleteOriginals) imported - originals.size else 0,
+                        detailsConflict,
                     )
                 } catch (exception: kotlinx.coroutines.CancellationException) {
                     throw exception
