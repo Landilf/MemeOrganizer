@@ -3,7 +3,6 @@ package ru.landilf.memeorganizer.data.logging
 import javax.inject.Inject
 import javax.inject.Singleton
 import org.json.JSONObject
-import ru.landilf.memeorganizer.core.logging.LightLogStore
 import ru.landilf.memeorganizer.data.ml.TextModelPackage
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
 import ru.landilf.memeorganizer.domain.model.ml.AsrIndexingMetrics

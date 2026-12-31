@@ -14,9 +14,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import ru.landilf.memeorganizer.core.logging.LightLogStore
 import ru.landilf.memeorganizer.core.media.playbackCopyFile
 import ru.landilf.memeorganizer.data.backup.libraryFiles
+import ru.landilf.memeorganizer.data.logging.LightLogStore
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeTagEntity
 import ru.landilf.memeorganizer.data.storage.entities.meme.TagEntity
@@ -44,30 +44,35 @@ constructor(
     override fun observeTags() =
         tags.observeTags().map { list -> list.map { TagSuggestion(it.name, it.usageCount) } }
 
-    override suspend fun load(memeId: Long): MemeDetails = database.withTransaction {
-        val meme = requireNotNull(memes.getById(memeId))
-        MemeDetails(meme.description, tags.getMemeTags(memeId))
-    }
+    override suspend fun load(memeId: Long): MemeDetails =
+        database.withTransaction {
+            val meme = requireNotNull(memes.getById(memeId))
+            MemeDetails(meme.description, tags.getMemeTags(memeId))
+        }
 
     override suspend fun save(memeId: Long, details: MemeDetails) {
         val normalizedTags = details.tags.map(String::trim)
-        val hash = database.withTransaction {
-            MemeTextRules.validate(details.description, normalizedTags)
-            val meme = requireNotNull(memes.getById(memeId))
-            check(memes.updateDescription(memeId, details.description) == 1)
-            tags.clearLinks(memeId)
-            normalizedTags.forEach { name ->
-                val normalized = MemeTextRules.normalizeTag(name)
-                val existing = tags.findByName(normalized)
-                val id =
-                    existing?.id
-                        ?: tags.insertTag(TagEntity(name = name, normalizedName = normalized)).let {
-                            if (it == -1L) requireNotNull(tags.findByName(normalized)).id else it
-                        }
-                tags.insertLink(MemeTagEntity(memeId, id))
+        val hash =
+            database.withTransaction {
+                MemeTextRules.validate(details.description, normalizedTags)
+                val meme = requireNotNull(memes.getById(memeId))
+                check(memes.updateDescription(memeId, details.description) == 1)
+                tags.clearLinks(memeId)
+                normalizedTags.forEach { name ->
+                    val normalized = MemeTextRules.normalizeTag(name)
+                    val existing = tags.findByName(normalized)
+                    val id =
+                        existing?.id
+                            ?: tags
+                                .insertTag(TagEntity(name = name, normalizedName = normalized))
+                                .let {
+                                    if (it == -1L) requireNotNull(tags.findByName(normalized)).id
+                                    else it
+                                }
+                    tags.insertLink(MemeTagEntity(memeId, id))
+                }
+                meme.contentHash
             }
-            meme.contentHash
-        }
         lightLog.record(
             "meme_annotation",
             JSONObject()
@@ -109,9 +114,8 @@ constructor(
         }
     }
 
-    suspend fun restore(ids: Set<Long>) = database.withTransaction {
-        ids.chunked(500).forEach { memes.restore(it) }
-    }
+    suspend fun restore(ids: Set<Long>) =
+        database.withTransaction { ids.chunked(500).forEach { memes.restore(it) } }
 
     suspend fun purge(ids: Set<Long>, cutoff: Long = Long.MAX_VALUE) =
         removeFiles(ids, fromTrash = true, cutoff = cutoff)

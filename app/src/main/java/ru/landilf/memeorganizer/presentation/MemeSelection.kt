@@ -11,6 +11,18 @@ internal class MemeSelection(initial: Set<Long> = emptySet()) {
     var ids by mutableStateOf(initial)
         private set
 
+    fun retainVisible(visible: Set<Long>) {
+        ids = ids.intersect(visible)
+    }
+
+    fun tap(id: Long, open: () -> Unit) {
+        if (ids.isEmpty()) open() else toggle(id)
+    }
+
+    fun hold(id: Long, open: () -> Unit) {
+        if (ids.isEmpty()) select(id) else open()
+    }
+
     fun select(id: Long) {
         ids = ids + id
     }
@@ -32,10 +44,11 @@ internal class MemeSelection(initial: Set<Long> = emptySet()) {
     }
 
     companion object {
-        val saver = Saver<MemeSelection, LongArray>(
-            save = { it.ids.toLongArray() },
-            restore = { MemeSelection(it.toSet()) },
-        )
+        val saver =
+            Saver<MemeSelection, LongArray>(
+                save = { it.ids.toLongArray() },
+                restore = { MemeSelection(it.toSet()) },
+            )
     }
 }
 

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,8 +24,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -64,17 +63,17 @@ private suspend fun loadVideoDuration(context: android.content.Context, uri: Uri
             ?: videoMetadataSemaphore.withPermit {
                 videoDurations.get(key)
                     ?: runCatching {
-                        val retriever = MediaMetadataRetriever()
-                        try {
-                            retriever.setDataSource(context, uri)
-                            retriever
-                                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                                ?.toLongOrNull()
-                                ?.takeIf { it > 0 }
-                        } finally {
-                            retriever.release()
+                            val retriever = MediaMetadataRetriever()
+                            try {
+                                retriever.setDataSource(context, uri)
+                                retriever
+                                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                                    ?.toLongOrNull()
+                                    ?.takeIf { it > 0 }
+                            } finally {
+                                retriever.release()
+                            }
                         }
-                    }
                         .getOrNull()
                         ?.also { videoDurations.put(key, it) }
             }
@@ -149,10 +148,7 @@ private fun decodeImage(context: Context, uri: Uri, size: Int): Bitmap? {
         null
     } else {
         var sample = 1
-        while (
-            bounds.outWidth / sample > size ||
-                bounds.outHeight / sample > size
-        ) {
+        while (bounds.outWidth / sample > size || bounds.outHeight / sample > size) {
             sample *= 2
         }
         context.contentResolver.openInputStream(uri)?.use {
@@ -192,23 +188,26 @@ internal fun PickerThumbnail(
     val cacheKey = remember(uri, video, size) { "picker:$size:${thumbnailKey(uri, video)}" }
     key(cacheKey) {
         var failed by remember { mutableStateOf(false) }
-        val bitmap by produceState<Bitmap?>(thumbnails.get(cacheKey), prefetch) {
-            if (value != null) return@produceState
-            failed = false
-            value = loadThumbnail(cacheKey, prefetch) {
-                loadPickerPreview(
-                    system = { systemThumbnail(context, uri, size) },
-                    fallback = {
-                        if (video) decodeVideoFrame(context, uri, size)
-                        else decodeImage(context, uri, size)
-                    },
-                )
+        val bitmap by
+            produceState<Bitmap?>(thumbnails.get(cacheKey), prefetch) {
+                if (value != null) return@produceState
+                failed = false
+                value =
+                    loadThumbnail(cacheKey, prefetch) {
+                        loadPickerPreview(
+                            system = { systemThumbnail(context, uri, size) },
+                            fallback = {
+                                if (video) decodeVideoFrame(context, uri, size)
+                                else decodeImage(context, uri, size)
+                            },
+                        )
+                    }
+                failed = value == null
             }
-            failed = value == null
-        }
-        val duration by produceState<Long?>(null, prefetch) {
-            if (video && !prefetch) value = loadVideoDuration(context, uri)
-        }
+        val duration by
+            produceState<Long?>(null, prefetch) {
+                if (video && !prefetch) value = loadVideoDuration(context, uri)
+            }
         ThumbnailContent(bitmap, video, duration, failed, modifier)
     }
 }
@@ -238,23 +237,24 @@ fun MediaThumbnail(uri: Uri, mimeType: String?, modifier: Modifier = Modifier) {
             if (value != null) return@produceState
             if (generatedFile != null && generatedKey != null) {
                 val source = File(requireNotNull(uri.path))
-                value = thumbnailSlots.decode {
-                    thumbnails.get(generatedKey)
-                        ?: try {
-                            withContext(Dispatchers.IO) {
-                                if (source.parentFile != File(context.filesDir, "memes")) {
-                                    return@withContext null
+                value =
+                    thumbnailSlots.decode {
+                        thumbnails.get(generatedKey)
+                            ?: try {
+                                withContext(Dispatchers.IO) {
+                                    if (source.parentFile != File(context.filesDir, "memes")) {
+                                        return@withContext null
+                                    }
+                                    ThumbnailCache.loadVisible(source, generatedFile, video)?.also {
+                                        thumbnails.put(generatedKey, it)
+                                    }
                                 }
-                                ThumbnailCache.loadVisible(source, generatedFile, video)?.also {
-                                    thumbnails.put(generatedKey, it)
-                                }
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                null
                             }
-                        } catch (error: CancellationException) {
-                            throw error
-                        } catch (_: Exception) {
-                            null
-                        }
-                }
+                    }
                 if (value != null) return@produceState
             }
             value =
@@ -293,10 +293,9 @@ private fun ThumbnailContent(
                 contentDescription = stringResource(R.string.media_preview_unavailable),
             )
         if (video)
-            Icon(
-                Icons.Default.PlayCircle,
+            PlaybackIcon(
+                playing = false,
                 contentDescription = stringResource(R.string.media_video_description),
-                tint = androidx.compose.ui.graphics.Color.White,
             )
         if (video && duration != null) {
             Text(

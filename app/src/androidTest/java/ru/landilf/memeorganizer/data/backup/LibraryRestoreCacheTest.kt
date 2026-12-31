@@ -3,6 +3,7 @@ package ru.landilf.memeorganizer.data.backup
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
@@ -145,6 +146,9 @@ class LibraryRestoreCacheTest {
         val legacy = File(folder, "meme-organizer-library-backup.zip").apply { writeText("legacy") }
         store.publish { it.write(1) }
         val first = folder.listFiles()!!.single { it != legacy }
+        assertTrue(
+            first.name.startsWith("meme-organizer-library-backup-auto-") && first.extension == "zip"
+        )
         assertThrows(java.io.IOException::class.java) {
             store.publish {
                 it.write(2)
@@ -189,11 +193,7 @@ class LibraryRestoreCacheTest {
         database
             .memeDao()
             .insert(
-                imageEntity(
-                    fileName = "meme.png",
-                    contentHash = hash,
-                    storedFileName = oldName,
-                )
+                imageEntity(fileName = "meme.png", contentHash = hash, storedFileName = oldName)
             )
         val repository = backupRepository()
         val archive = File(root, "backup.zip")
@@ -464,9 +464,7 @@ class LibraryRestoreCacheTest {
         val recovery = LibraryMergeRecovery(context.filesDir)
         recovery.publish(
             candidate,
-            listOf(
-                LibraryMergeRecovery.Move("new", "fixture".toByteArray().sha256Hex(), "fixture")
-            ),
+            listOf(LibraryMergeRecovery.Move("new", "fixture".toByteArray().sha256Hex(), "fixture")),
         )
         assertEquals(1, database.memeDao().replaceMediaFile(id, "fixture", "new"))
         val sql = database.openHelper.writableDatabase
@@ -553,6 +551,32 @@ class LibraryRestoreCacheTest {
     }
 
     @Test
+    fun changedArchiveAfterPreviewIsRejectedBeforeMergeOrReplacement() = runBlocking {
+        val id = seedMedia()
+        val repo = backupRepository()
+        val uri = Uri.fromFile(File(root, "preview.zip"))
+        repo.create(uri)
+        val preview = repo.preview(uri)
+
+        val dao = database.memeDao()
+        dao.updateDescription(id, "different archive")
+        repo.create(uri)
+        dao.updateDescription(id, "Кот")
+        val current = repo.preview(uri)
+        assertEquals(preview.currentRevision, current.currentRevision)
+        assertNotEquals(preview.archiveRevision, current.archiveRevision)
+
+        for (merge in listOf(true, false)) {
+            val error = runCatching { repo.restore(uri, merge, preview) }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+            assertEquals("Кот", dao.getById(id)?.description)
+            assertEquals("fixture", File(context.filesDir, "memes/fixture").readText())
+            assertTrue(repo.safetyCopy() == null)
+            assertEquals(0, scheduled)
+        }
+    }
+
+    @Test
     fun replacementRefusesLibraryChangedAfterPreview() = runBlocking {
         val id = seedMedia()
         val repo = backupRepository()
@@ -560,10 +584,8 @@ class LibraryRestoreCacheTest {
         repo.create(uri)
         val preview = repo.preview(uri)
         database.memeDao().updateDescription(id, "edited")
-        val error = runCatching {
-            repo.restore(uri, merge = false, preview = preview)
-        }
-            .exceptionOrNull()
+        val error =
+            runCatching { repo.restore(uri, merge = false, preview = preview) }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
         assertEquals("edited", database.memeDao().getById(id)?.description)
         assertEquals("fixture", File(context.filesDir, "memes/fixture").readText())
@@ -575,7 +597,7 @@ class LibraryRestoreCacheTest {
     fun revertingEditWhilePublishingStillRequestsFollowUp() = runBlocking {
         val id = seedMedia()
         val repo = backupRepository()
-        val directory = Uri.parse(DEFAULT_BACKUP_LOCATION)
+        val directory = DEFAULT_BACKUP_LOCATION.toUri()
         val state = context.getSharedPreferences("published_backup", Context.MODE_PRIVATE)
         try {
             repo.saveArchive(directory, onlyChanged = true)
@@ -591,12 +613,12 @@ class LibraryRestoreCacheTest {
             assertTrue("The change observer missed the reverted edit", requested.await())
             assertEquals(1, repo.saveArchive(directory, onlyChanged = true)?.memeCount)
             assertTrue(!backupRepository().needsBackup(directory))
-            val current = Uri.parse(requireNotNull(state.getString("uri", null)))
+            val current = requireNotNull(state.getString("uri", null)).toUri()
             val preview = repo.preview(current)
             assertTrue(preview.currentRevision.startsWith(preview.archiveRevision))
         } finally {
             state.getString("uri", null)?.let {
-                context.contentResolver.delete(Uri.parse(it), null, null)
+                context.contentResolver.delete(it.toUri(), null, null)
             }
         }
         Unit
@@ -668,11 +690,7 @@ class LibraryRestoreCacheTest {
         database
             .memeDao()
             .insert(
-                imageEntity(
-                    fileName = "meme.png",
-                    contentHash = hash,
-                    storedFileName = "original",
-                )
+                imageEntity(fileName = "meme.png", contentHash = hash, storedFileName = "original")
             )
         val repository = backupRepository { error("scheduler unavailable") }
         val archive = File(root, "backup.zip")

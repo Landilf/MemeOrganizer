@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,12 +35,13 @@ import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 internal fun LibraryTopBar(
     albumName: String?,
     selectionCount: Int,
-    showSort: Boolean,
+    albumsTab: Boolean,
     hasItems: Boolean,
     processingEnabled: Boolean,
     indexingProgress: MediaIndexingProgress?,
     appSettings: AppSettings,
     sortMenuExpanded: Boolean,
+    onOverlayAnchor: ((Rect) -> Unit)?,
     onSortMenuChange: (Boolean) -> Unit,
     onLibrarySortSelected: (LibrarySort) -> Unit,
     onLibrarySortDirectionSelected: (SortDirection) -> Unit,
@@ -65,42 +67,32 @@ internal fun LibraryTopBar(
             }
         },
         actions = {
-            if (selectionCount > 0) {
-                IconButton(onClick = { onProcessSelection() }, enabled = processingEnabled) {
+            if (albumName != null || selectionCount > 0) {
+                IconButton(
+                    onClick = if (albumName != null) onProcessAll else onProcessSelection,
+                    enabled = processingEnabled && (albumName == null || hasItems),
+                ) {
                     Icon(Icons.Default.Refresh, stringResource(R.string.library_reprocess))
                 }
-            } else if (albumName == null) {
-                if (showSort) {
-                    Box {
+            } else {
+                if (!albumsTab) {
+                    Box(Modifier.menuAnchorBounds(onOverlayAnchor)) {
                         IconButton(onClick = { onSortMenuChange(!sortMenuExpanded) }) {
                             Icon(
                                 Icons.Default.FilterList,
                                 contentDescription = stringResource(R.string.library_sort),
                             )
                         }
-                        if (!appSettings.expandableSortMenu)
+                        if (!appSettings.expandableSortMenu && onOverlayAnchor == null)
                             AnimatedDropdownMenu(
                                 expanded = sortMenuExpanded,
                                 onDismissRequest = { onSortMenuChange(false) },
                             ) {
-                                LibrarySort.entries.forEachIndexed { index, sort ->
-                                    StaggeredMenuItem(
-                                        order = index,
-                                        itemCount = LibrarySort.entries.size,
-                                    ) {
-                                        FloatingMenuItemSurface {
-                                            SortMenuOption(
-                                                sort = sort,
-                                                selected = appSettings.librarySort,
-                                                direction = appSettings.librarySortDirection,
-                                                iconOnRight = LocalAlternativeDropdownMenus.current,
-                                                onSortSelected = onLibrarySortSelected,
-                                                onDirectionSelected =
-                                                    onLibrarySortDirectionSelected,
-                                            )
-                                        }
-                                    }
-                                }
+                                LibrarySortMenuItems(
+                                    appSettings,
+                                    onLibrarySortSelected,
+                                    onLibrarySortDirectionSelected,
+                                )
                             }
                     }
                 }
@@ -111,25 +103,27 @@ internal fun LibraryTopBar(
                     )
                 }
                 val showProgress = indexingProgress != null
-                IconButton(
-                    onClick = if (showProgress) onIndexingHistoryClick else onProcessAll,
-                    enabled = showProgress || (hasItems && processingEnabled),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription =
-                                stringResource(
-                                    if (showProgress) R.string.indexing_history_open
-                                    else R.string.library_reprocess
-                                ),
-                        )
-                        indexingProgress?.let { progress ->
-                            CircularProgressIndicator(
-                                progress = { progress.fraction },
-                                modifier = Modifier.size(32.dp),
-                                strokeWidth = 2.dp,
+                if (!albumsTab || showProgress) {
+                    IconButton(
+                        onClick = if (showProgress) onIndexingHistoryClick else onProcessAll,
+                        enabled = showProgress || (hasItems && processingEnabled),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription =
+                                    stringResource(
+                                        if (showProgress) R.string.indexing_history_open
+                                        else R.string.library_reprocess
+                                    ),
                             )
+                            indexingProgress?.let { progress ->
+                                CircularProgressIndicator(
+                                    progress = { progress.fraction },
+                                    modifier = Modifier.size(32.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
                         }
                     }
                 }
@@ -148,4 +142,26 @@ internal fun LibraryTopBar(
             }
         },
     )
+}
+
+@Composable
+internal fun LibrarySortMenuItems(
+    appSettings: AppSettings,
+    onLibrarySortSelected: (LibrarySort) -> Unit,
+    onLibrarySortDirectionSelected: (SortDirection) -> Unit,
+) {
+    LibrarySort.entries.forEachIndexed { index, sort ->
+        StaggeredMenuItem(order = index, itemCount = LibrarySort.entries.size) {
+            FloatingMenuItemSurface {
+                SortMenuOption(
+                    sort = sort,
+                    selected = appSettings.librarySort,
+                    direction = appSettings.librarySortDirection,
+                    iconOnRight = LocalAlternativeDropdownMenus.current,
+                    onSortSelected = onLibrarySortSelected,
+                    onDirectionSelected = onLibrarySortDirectionSelected,
+                )
+            }
+        }
+    }
 }

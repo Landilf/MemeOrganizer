@@ -66,11 +66,7 @@ class QueryEmbeddingCache @Inject constructor(@ApplicationContext context: Conte
         val key = digest("$contract\u0000${query.value}".toByteArray())
         writableDatabase.transaction {
             delete("embeddings", "contract != ? OR cacheKey = ?", arrayOf(contract, key))
-            insertOrThrow(
-                "embeddings",
-                null,
-                values(key, contract, EmbeddingCodec.encode(vector)),
-            )
+            insertOrThrow("embeddings", null, values(key, contract, EmbeddingCodec.encode(vector)))
             execSQL(
                 "DELETE FROM embeddings WHERE id IN (SELECT id FROM embeddings ORDER BY id DESC LIMIT -1 OFFSET 1024)"
             )

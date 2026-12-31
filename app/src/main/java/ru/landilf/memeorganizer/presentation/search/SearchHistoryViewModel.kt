@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +31,8 @@ data class SearchHistoryUiState(
 }
 
 @HiltViewModel
-class SearchHistoryViewModel internal constructor(
+class SearchHistoryViewModel
+internal constructor(
     history: Flow<SearchHistory>,
     private val logFailure: (Exception) -> Unit,
     private val updateHistory: suspend ((SearchHistory) -> SearchHistory) -> Unit,
@@ -48,18 +51,18 @@ class SearchHistoryViewModel internal constructor(
 
     init {
         viewModelScope.launch {
-            var retryDelay = 1_000L
+            var retryDelay = 1.seconds
             history
                 .retryWhen { error, _ ->
                     if (error is CancellationException || error !is Exception) throw error
                     if (!_state.value.readError) logFailure(error)
                     _state.update { it.copy(readError = true) }
                     delay(retryDelay)
-                    retryDelay = (retryDelay * 2).coerceAtMost(60_000L)
+                    retryDelay = (retryDelay * 2).coerceAtMost(1.minutes)
                     true
                 }
                 .collect { value ->
-                    retryDelay = 1_000L
+                    retryDelay = 1.seconds
                     _state.update { it.copy(history = value, readError = false) }
                 }
         }

@@ -1,7 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
@@ -21,10 +20,13 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
+import ru.landilf.memeorganizer.presentation.common.AnimatedSection
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
+import ru.landilf.memeorganizer.presentation.common.LocalSectionAnimationsEnabled
 import ru.landilf.memeorganizer.presentation.common.OperationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
@@ -40,6 +42,8 @@ private enum class SettingsTab(@param:StringRes val title: Int) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun SettingsScreen(
+    appSettings: AppSettings,
+    appSettingsViewModel: AppSettingsViewModel,
     openUpdates: Boolean,
     appUpdateState: AppUpdateUiState,
     modelUpdateState: ModelUpdateUiState,
@@ -53,13 +57,12 @@ internal fun SettingsScreen(
     onOriginals: () -> Unit,
 ) {
     val modelViewModel: ModelSettingsViewModel = hiltViewModel()
-    val appSettingsViewModel: AppSettingsViewModel = hiltViewModel()
     val libraryBackupViewModel: LibraryBackupViewModel = hiltViewModel()
     val automaticBackupViewModel: AutomaticBackupViewModel = hiltViewModel()
+    val automaticStatus by automaticBackupViewModel.automaticStatus.collectAsStateWithLifecycle()
     val modelStatus by modelViewModel.status.collectAsStateWithLifecycle()
-    val appSettings by appSettingsViewModel.settings.collectAsStateWithLifecycle()
     val modelPicker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        rememberLauncherForActivityResult(OpenModelArchive) { uri ->
             if (uri != null) modelViewModel.install(uri)
         }
     val settingsTabs = SettingsTab.entries
@@ -160,12 +163,8 @@ internal fun SettingsScreen(
             state = settingsPager,
             modifier = Modifier.fillMaxSize().padding(padding),
         ) { page ->
-            Column(
-                modifier =
-                    Modifier.fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(AppSpacing.screen)
-            ) {
+            val settled = !settingsPager.isScrollInProgress && settingsPager.settledPage == page
+            SettingsPage(animateChanges = settled) {
                 when (settingsTabs[page]) {
                     SettingsTab.General ->
                         GeneralSettingsTab(appSettings, appSettingsViewModel, onThemeChange)
@@ -197,9 +196,16 @@ internal fun SettingsScreen(
                             },
                         )
                     SettingsTab.Backup -> {
+                        LaunchedEffect(settled) {
+                            if (settled) libraryBackupViewModel.refreshSafety()
+                        }
                         LibraryBackupSection(libraryBackupViewModel)
                         SettingsSectionDivider()
-                        AutomaticBackupSection(automaticBackupViewModel)
+                        AutomaticBackupSection(
+                            viewModel = automaticBackupViewModel,
+                            settings = appSettings,
+                            automaticStatus = automaticStatus,
+                        )
                     }
                     SettingsTab.Storage -> {
                         MediaStorageSettings(
@@ -209,20 +215,26 @@ internal fun SettingsScreen(
                             onOriginals,
                         )
                         StorageSection(
+                            active = settingsPager.settledPage == page,
+                            installerBusy =
+                                appUpdateState.downloadProgress != null ||
+                                    appUpdateState.downloadedApk != null,
                             onModels = {
                                 settingsScope.launch {
                                     settingsPager.animateScrollToPage(SettingsTab.Updates.ordinal)
                                 }
-                            }
+                            },
                         )
                     }
                     SettingsTab.Other -> {
-                        if (appSettings.developerModeEnabled) {
-                            OutlinedButton(
-                                onClick = { onDeveloper() },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                ButtonLabel(stringResource(R.string.settings_developer))
+                        AnimatedSection {
+                            if (appSettings.developerModeEnabled) {
+                                OutlinedButton(
+                                    onClick = { onDeveloper() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    ButtonLabel(stringResource(R.string.settings_developer))
+                                }
                             }
                         }
                         OutlinedButton(
@@ -234,6 +246,20 @@ internal fun SettingsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(animateChanges: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalSectionAnimationsEnabled provides animateChanges) {
+        Column(
+            modifier =
+                Modifier.fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(AppSpacing.screen)
+        ) {
+            content()
         }
     }
 }

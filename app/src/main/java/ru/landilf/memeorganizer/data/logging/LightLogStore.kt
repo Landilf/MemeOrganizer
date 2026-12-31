@@ -1,4 +1,4 @@
-package ru.landilf.memeorganizer.core.logging
+package ru.landilf.memeorganizer.data.logging
 
 import android.content.Context
 import android.util.AtomicFile
@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.storage.dao.LightLogDao
 import ru.landilf.memeorganizer.data.storage.entities.logging.LightLogEventEntity
 

@@ -1,11 +1,14 @@
 package ru.landilf.memeorganizer.data.storage.dao
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
+
+data class LibraryMeme(@Embedded val meme: MemeEntity, val hiddenFromHome: Boolean)
 
 @Dao
 interface MemeDao {
@@ -32,8 +35,17 @@ interface MemeDao {
     @Query("SELECT id FROM memes WHERE trashedAtMillis <= :cutoff")
     suspend fun expired(cutoff: Long): List<Long>
 
-    @Query("SELECT * FROM memes WHERE trashedAtMillis IS NULL ORDER BY addedAtMillis DESC, id DESC")
-    fun observeMemes(): Flow<List<MemeEntity>>
+    @Query(
+        """
+        SELECT memes.*, memes.id IN (
+            SELECT links.memeId FROM albums
+            JOIN album_memes AS links ON albums.id = links.albumId
+            WHERE albums.hideFromHome = 1
+        ) AS hiddenFromHome
+        FROM memes WHERE trashedAtMillis IS NULL ORDER BY addedAtMillis DESC, id DESC
+        """
+    )
+    fun observeMemes(): Flow<List<LibraryMeme>>
 
     @Query("SELECT * FROM memes WHERE contentHash = :hash LIMIT 1")
     suspend fun findByHash(hash: String): MemeEntity?

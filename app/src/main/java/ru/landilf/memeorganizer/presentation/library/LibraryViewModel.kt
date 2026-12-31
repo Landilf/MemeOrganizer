@@ -5,34 +5,39 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.core.logging.AppLogger
-import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStages
 import ru.landilf.memeorganizer.data.indexing.IndexingEstimateSource
+import ru.landilf.memeorganizer.data.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.update.UpdateHistoryStore
 import ru.landilf.memeorganizer.domain.model.meme.Meme
+import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 import ru.landilf.memeorganizer.domain.repository.MediaIndexingRepository
 import ru.landilf.memeorganizer.domain.repository.MemeDetailsRepository
 import ru.landilf.memeorganizer.domain.repository.MemeExportRepository
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
+import ru.landilf.memeorganizer.domain.repository.ShareUsageRepository
 import ru.landilf.memeorganizer.domain.usecase.album.AddMemesToAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.CreateAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.DeleteAlbumUseCase
+import ru.landilf.memeorganizer.domain.usecase.album.EditAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.ObserveAlbumMemesUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.ObserveAlbumsUseCase
 import ru.landilf.memeorganizer.domain.usecase.album.RemoveMemesFromAlbumUseCase
-import ru.landilf.memeorganizer.domain.usecase.album.RenameAlbumUseCase
 import ru.landilf.memeorganizer.domain.usecase.meme.MarkMemeUsedUseCase
 import ru.landilf.memeorganizer.domain.usecase.meme.ObserveMemesUseCase
 import ru.landilf.memeorganizer.domain.usecase.meme.SaveMemeDetailsUseCase
@@ -44,14 +49,14 @@ class LibraryViewModel
 constructor(
     observeMemes: ObserveMemesUseCase,
     observeAlbums: ObserveAlbumsUseCase,
-    observeAlbumMemes: ObserveAlbumMemesUseCase,
+    private val observeAlbumMemes: ObserveAlbumMemesUseCase,
     private val detailsRepository: MemeDetailsRepository,
     saveDetails: SaveMemeDetailsUseCase,
     private val setMemeFavorite: SetMemeFavoriteUseCase,
     private val recordMemeUsage: MarkMemeUsedUseCase,
     createNewAlbum: CreateAlbumUseCase,
     addMemes: AddMemesToAlbumUseCase,
-    renameAlbumUseCase: RenameAlbumUseCase,
+    editAlbumUseCase: EditAlbumUseCase,
     deleteAlbumUseCase: DeleteAlbumUseCase,
     removeMemesFromAlbumUseCase: RemoveMemesFromAlbumUseCase,
     private val memeExportRepository: MemeExportRepository,
@@ -62,19 +67,32 @@ constructor(
     activeIndexingStages: ActiveIndexingStages,
     indexingEstimateSource: IndexingEstimateSource,
     updateHistory: UpdateHistoryStore,
+    private val shareUsage: ShareUsageRepository,
 ) : ViewModel() {
     init {
         viewModelScope.launch { memeThumbnailRepository.scheduleMissing() }
         viewModelScope.launch { modelInstaller.activePackage() }
     }
 
+    suspend fun sharePreferences() = shareUsage.preferences()
+
+    suspend fun saveShareTypes(packageName: String, types: Set<MemeMediaType>) =
+        shareUsage.saveFileTypes(packageName, types)
+
+    suspend fun setShareActionVisible(action: String, visible: Boolean) =
+        shareUsage.setActionVisible(action, visible)
+
+    fun recordShareTarget(packageName: String) {
+        viewModelScope.launch { shareUsage.record(packageName) }
+    }
+
     val modelAvailable = modelInstaller.modelAvailable
     val memes: StateFlow<List<Meme>?> =
-        observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), null)
     val tags =
         detailsRepository
             .observeTags()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), emptyList())
     private val _deleteError = MutableStateFlow(false)
     val deleteError = _deleteError.asStateFlow()
 
@@ -88,7 +106,7 @@ constructor(
             observeAlbumMemes,
             createNewAlbum,
             addMemes,
-            renameAlbumUseCase,
+            editAlbumUseCase,
             deleteAlbumUseCase,
             removeMemesFromAlbumUseCase,
             reportError = { actionErrors.trySend(it) },
@@ -97,20 +115,27 @@ constructor(
     val albumMemes = albumManager.albumMemes
     val creatingAlbum = albumManager.creatingAlbum
     val albumCreationError = albumManager.albumCreationError
-    val albumRenameError = albumManager.albumRenameError
+    val albumEditError = albumManager.albumEditError
 
-    fun createAlbum(name: String, memeIds: Set<Long> = emptySet(), onCreated: () -> Unit) =
-        albumManager.createAlbum(name, memeIds, onCreated)
+    fun createAlbum(
+        name: String,
+        memeIds: Set<Long>,
+        hideFromHome: Boolean,
+        onCreated: () -> Unit,
+    ) = albumManager.createAlbum(name, memeIds, hideFromHome, onCreated)
 
     fun clearAlbumCreationError() = albumManager.clearAlbumCreationError()
 
-    fun renameAlbum(albumId: Long, name: String, onRenamed: () -> Unit) =
-        albumManager.renameAlbum(albumId, name, onRenamed)
+    fun editAlbum(albumId: Long, name: String, hideFromHome: Boolean, onSaved: () -> Unit) =
+        albumManager.editAlbum(albumId, name, hideFromHome, onSaved)
 
-    fun clearAlbumRenameError() = albumManager.clearAlbumRenameError()
+    fun clearAlbumEditError() = albumManager.clearAlbumEditError()
 
-    fun deleteAlbum(albumId: Long, onDeleted: () -> Unit) =
-        albumManager.deleteAlbum(albumId, onDeleted)
+    fun observeMemeIdsByAlbum(albumIds: Set<Long>): Flow<Map<Long, List<Long>>> =
+        observeAlbumMemes.idsByAlbum(albumIds)
+
+    fun deleteAlbums(albumIds: Set<Long>, onDeleted: () -> Unit) =
+        albumManager.deleteAlbums(albumIds, onDeleted)
 
     fun openAlbum(albumId: Long) = albumManager.openAlbum(albumId)
 

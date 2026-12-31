@@ -9,15 +9,9 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.logging.IndexingEventLogger
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
@@ -27,10 +21,7 @@ import ru.landilf.memeorganizer.data.storage.dao.MemeDao
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
 import ru.landilf.memeorganizer.data.thumbnail.ThumbnailCache
-import ru.landilf.memeorganizer.domain.model.ml.AsrIndexingMetrics
-import ru.landilf.memeorganizer.domain.model.ml.IndexingProfile
 import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
-import ru.landilf.memeorganizer.domain.model.ml.OcrProfile
 import ru.landilf.memeorganizer.domain.repository.AppSettingsRepository
 import ru.landilf.memeorganizer.domain.repository.MemeSearchRepository
 
@@ -42,6 +33,7 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
         AppLogger.ml {
             "media_indexing.work_started meme_id=$memeId run_id=$runId attempt=$runAttemptCount"
         }
+        if (memeId == INVALID_MEME_ID || runId == INVALID_RUN_ID) return Result.failure()
         val dependencies =
             EntryPointAccessors.fromApplication(
                 applicationContext,
@@ -50,208 +42,10 @@ class MediaIndexingWorker(appContext: Context, params: WorkerParameters) :
         return dependencies.executionLock().withMemePermit(memeId) {
             dependencies.executionLock().withPermit {
                 AppLogger.ml { "media_indexing.work_permit meme_id=$memeId run_id=$runId" }
-                dependencies.modelInstaller().withModelFiles { processWork(dependencies) }
-            }
-        }
-    }
-
-    private suspend fun processWork(dependencies: MediaIndexingWorkerEntryPoint): Result {
-        val memeId = inputData.getLong(MEME_ID_KEY, INVALID_MEME_ID)
-        val runId = inputData.getLong(RUN_ID_KEY, INVALID_RUN_ID)
-        if (memeId == INVALID_MEME_ID || runId == INVALID_RUN_ID) return Result.failure()
-        val memeDao = dependencies.memeDao()
-        val indexingDao = dependencies.indexingDao()
-        val indexingRunDao = dependencies.indexingRunDao()
-        val queueController = dependencies.queueController()
-        val meme = memeDao.getById(memeId)
-        if (meme == null) {
-            AppLogger.ml {
-                "media_indexing.work_skipped meme_id=$memeId run_id=$runId reason=missing_meme"
-            }
-            indexingDao.deleteByMemeId(memeId)
-            return Result.success()
-        }
-        val current = indexingDao.getByMemeId(memeId)
-        if (current == null || current.runId != runId) {
-            AppLogger.ml {
-                "media_indexing.work_skipped meme_id=$memeId run_id=$runId reason=missing_or_replaced"
-            }
-            return Result.success()
-        }
-        if (queueController.isPaused()) {
-            AppLogger.ml {
-                "media_indexing.work_skipped meme_id=$memeId run_id=$runId reason=paused"
-            }
-            return Result.success()
-        }
-        if (recoverInterruptedIndexing(indexingDao, current, System.currentTimeMillis())) {
-            AppLogger.ml { "media_indexing.recovered meme_id=$memeId run_id=$runId" }
-        }
-        runCatching { dependencies.thumbnailCache().ensure(meme) }
-        val modelPackage = dependencies.modelInstaller().activePackage()
-        if (modelPackage == null) {
-            AppLogger.ml { "media_indexing.waiting_for_model meme_id=$memeId" }
-            indexingRunDao.pauseActive(System.currentTimeMillis())
-            if (
-                !queueController.isPaused() && dependencies.modelInstaller().activePackage() != null
-            ) {
-                indexingRunDao.resumeActive(System.currentTimeMillis())
-                return Result.retry()
-            }
-            return Result.success()
-        }
-        if (!queueController.isPaused()) indexingRunDao.resumeActive(System.currentTimeMillis())
-        val startedAtMillis = System.currentTimeMillis()
-        if (
-            indexingDao.startIfPending(
-                memeId,
-                runId,
-                MediaIndexingStatus.Pending.storageValue,
-                MediaIndexingStatus.Running.storageValue,
-                startedAtMillis,
-            ) == 0
-        ) {
-            AppLogger.ml {
-                "media_indexing.work_skipped meme_id=$memeId run_id=$runId reason=not_pending"
-            }
-            return Result.success()
-        }
-        val profile = IndexingProfile()
-        val processingStarted = android.os.SystemClock.elapsedRealtime()
-        suspend fun recordAttempt(status: String, errorType: String? = null) {
-            dependencies
-                .indexingEventLogger()
-                .record(
-                    memeId = memeId,
-                    modelPackage = modelPackage,
-                    textEncoderMs = profile.textEncoderMs,
-                    databaseWriteMs = profile.databaseWriteMs,
-                    totalMs = android.os.SystemClock.elapsedRealtime() - processingStarted,
-                    status = status,
-                    errorType = errorType,
-                    asrMetrics = profile.asr,
-                    profile = profile,
-                )
-        }
-
-        val stages = dependencies.activeIndexingStages()
-        val workerId = id.toString()
-        fun setStage(stage: IndexingStage) = stages.set(workerId, memeId, meme.fileName, stage)
-        return try {
-            notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)
-            // Only annotation edits carry a previously completed release into pending work.
-            if (current.modelReleaseTag != modelPackage.releaseTag) {
-                setStage(IndexingStage.Ocr)
-                if (
-                    meme.mimeType.startsWith("image/") ||
-                        (meme.mimeType.startsWith("video/") &&
-                            modelPackage.components["ocr_det"]?.architecture == "yolo11n-text")
-                ) {
-                    profile.ocr = OcrProfile()
-                    dependencies
-                        .ocrMediaProcessor()
-                        .process(meme, modelPackage, requireNotNull(profile.ocr))
-                } else {
-                    dependencies.ocrMediaProcessor().process(meme, modelPackage, OcrProfile())
-                }
-                profile.stage = "asr"
-                if (meme.mimeType.startsWith("video/")) {
-                    setStage(IndexingStage.PreparingAudio)
-                    profile.asr = AsrIndexingMetrics(runtimeAvailable = false)
-                    dependencies
-                        .asrMediaProcessor()
-                        .process(meme, modelPackage, requireNotNull(profile.asr), ::setStage)
+                dependencies.modelInstaller().withModelFiles {
+                    IndexingRunProcessor(dependencies, memeId, runId, id.toString()).process()
                 }
             }
-            profile.stage = "text_encode"
-            setStage(IndexingStage.IndexingText)
-            dependencies.searchRepository().indexMeme(memeId, profile)
-            currentCoroutineContext().ensureActive()
-            val finishedAtMillis = System.currentTimeMillis()
-            val completion =
-                IndexingCompletion.success(current.attemptCount, modelPackage.releaseTag) {
-                    dependencies.modelInstaller().activeReleaseTag.value
-                }
-            val recorded =
-                completion.record(
-                    dependencies.database(),
-                    memeId,
-                    runId,
-                    startedAtMillis,
-                    finishedAtMillis,
-                )
-            if (!recorded) return Result.success()
-            withContext(NonCancellable + Dispatchers.IO) {
-                runCatching {
-                    dependencies
-                        .indexingEstimateSource()
-                        .record(
-                            runId,
-                            meme.mimeType,
-                            meme.storedFileName,
-                            finishedAtMillis - startedAtMillis,
-                        )
-                }
-            }
-            indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
-            AppLogger.ml { "media_indexing.partial meme_id=$memeId" }
-            if (notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)) {
-                dependencies.indexingNotifier().completed()
-            }
-            recordAttempt("done")
-            Result.success()
-        } catch (error: CancellationException) {
-            withContext(NonCancellable + Dispatchers.IO) {
-                try {
-                    val reset =
-                        indexingDao.resetInterruptedAttempt(
-                            memeId,
-                            runId,
-                            MediaIndexingStatus.Running.storageValue,
-                            MediaIndexingStatus.Pending.storageValue,
-                            startedAtMillis,
-                            System.currentTimeMillis(),
-                        )
-                    if (reset > 0)
-                        AppLogger.ml { "media_indexing.interrupted meme_id=$memeId run_id=$runId" }
-                } catch (resetError: Exception) {
-                    AppLogger.mlError(resetError) {
-                        "media_indexing.interrupted_reset.failed meme_id=$memeId run_id=$runId"
-                    }
-                }
-            }
-            throw error
-        } catch (error: Exception) {
-            if (indexingDao.getByMemeId(memeId)?.runId != runId) return Result.success()
-            recordAttempt("failed", error.javaClass.simpleName)
-            val completion = IndexingCompletion.failure(current.attemptCount, error)
-            val finalFailure = completion.status == MediaIndexingStatus.Failed
-            val finishedAtMillis = System.currentTimeMillis()
-            currentCoroutineContext().ensureActive()
-            val recorded =
-                completion.record(
-                    dependencies.database(),
-                    memeId,
-                    runId,
-                    startedAtMillis,
-                    finishedAtMillis,
-                )
-            if (!recorded) return Result.success()
-            if (finalFailure) {
-                indexingRunDao.pruneFinished(INDEXING_HISTORY_LIMIT)
-            }
-            AppLogger.mlError(error) {
-                "media_indexing.failed meme_id=$memeId attempts=${completion.attempts}"
-            }
-            if (
-                finalFailure &&
-                    notifyRunProgress(dependencies.indexingNotifier(), indexingRunDao, runId)
-            ) {
-                dependencies.indexingNotifier().failed()
-            }
-            if (finalFailure) Result.failure() else Result.retry()
-        } finally {
-            stages.remove(workerId)
         }
     }
 
@@ -298,19 +92,6 @@ internal suspend fun recoverInterruptedIndexing(
         startedAt,
         now,
     ) > 0
-}
-
-private suspend fun notifyRunProgress(
-    notifier: IndexingNotifier,
-    indexingRunDao: MediaIndexingRunDao,
-    runId: Long,
-): Boolean {
-    val run = indexingRunDao.getById(runId) ?: return false
-    notifier.showProgress(
-        completedCount = run.completedCount + run.failedCount,
-        totalCount = run.totalCount,
-    )
-    return run.finishedAtMillis != null
 }
 
 @EntryPoint

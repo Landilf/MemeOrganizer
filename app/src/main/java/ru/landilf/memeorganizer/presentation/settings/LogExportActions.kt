@@ -29,6 +29,7 @@ import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 @Composable
 internal fun LogExportActions(
     folderName: String?,
+    folderUri: String?,
     includeMedia: Boolean,
     enabled: Boolean,
     onChooseFolder: (Uri?, Boolean?) -> Unit,
@@ -62,6 +63,7 @@ internal fun LogExportActions(
     ) {
         ButtonLabel(stringResource(R.string.settings_automatic_backup_choose_directory))
     }
+    OpenFolderButton(folderUri, enabled)
     Button(
         onClick = { if (folderName == null) choose(includeMedia) else onExport(includeMedia) },
         enabled = enabled,

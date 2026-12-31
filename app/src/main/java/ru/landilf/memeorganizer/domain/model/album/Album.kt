@@ -8,6 +8,8 @@ data class Album(
     val name: String,
     val createdAt: Instant,
     val coverMemeId: Long? = null,
+    val itemCount: Int = 0,
+    val hideFromHome: Boolean = false,
 )
 
 object AlbumNameRules {

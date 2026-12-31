@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.impl.WorkManagerImpl
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -90,7 +91,7 @@ class IndexingRecoverySchedulingTest {
                 System.nanoTime() < deadline &&
                     !requireNotNull(testManager.getWorkInfoById(id).get()).state.isFinished
             ) {
-                kotlinx.coroutines.delay(20)
+                kotlinx.coroutines.delay(20.milliseconds)
             }
             assertTrue(requireNotNull(testManager.getWorkInfoById(id).get()).state.isFinished)
             assertEquals(

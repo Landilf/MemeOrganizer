@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import java.io.IOException
 import java.io.OutputStream
-import java.util.UUID
 
 /**
  * SAF providers need not support renaming. Publish a fresh document before retiring the old one.
@@ -71,7 +70,7 @@ internal class TreeBackup(
     ) {
         recoverEmptyDocument()
         val old = previous()
-        val base = "MemeOrganizer-${UUID.randomUUID()}"
+        val base = automaticBackupBaseName()
         val document =
             parent.createFile("application/zip", "$base.zip")
                 ?: throw IOException("Cannot create backup")

@@ -17,8 +17,12 @@ import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+
+internal val appUpdateFiles = Mutex()
 
 private val Context.appUpdateDataStore by preferencesDataStore("app_update")
 
@@ -119,6 +123,9 @@ constructor(
     }
 
     suspend fun download(release: AppRelease, progress: (Long, Long) -> Unit): File =
+        appUpdateFiles.withLock { downloadLocked(release, progress) }
+
+    private suspend fun downloadLocked(release: AppRelease, progress: (Long, Long) -> Unit): File =
         withContext(Dispatchers.IO) {
             notifier.track(UpdateKind.App, release.tag) {
                 if (!context.hasInternetCapability()) throw AppUpdateOfflineException()

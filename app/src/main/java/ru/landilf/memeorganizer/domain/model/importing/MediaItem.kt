@@ -10,4 +10,5 @@ internal data class MediaItem(
     val folder: String = "",
     val hash: String? = null,
     val trashId: Long? = null,
+    val albumSize: Int = 0,
 )

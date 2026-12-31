@@ -17,11 +17,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.presentation.common.AnimatedSection
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
@@ -31,10 +34,11 @@ import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val safety by viewModel.safety.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var preparingFolder by remember { mutableStateOf(false) }
+    val manualFileName = stringResource(R.string.settings_library_backup_manual_filename)
     val createLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.CreateDocument("application/zip")
-        ) { destination ->
+        rememberLauncherForActivityResult(CreateLibraryBackup) { destination ->
             if (destination != null) viewModel.create(destination)
         }
     val restoreLauncher =
@@ -126,10 +130,19 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
         )
         Button(
             onClick = {
+                if (preparingFolder) return@Button
+                preparingFolder = true
                 viewModel.clearStatus()
-                createLauncher.launch("meme-organizer-library-backup.zip")
+                scope.launch {
+                    try {
+                        viewModel.prepareManualBackupFolder()
+                        createLauncher.launch(manualFileName)
+                    } finally {
+                        preparingFolder = false
+                    }
+                }
             },
-            enabled = !status.isBusy(),
+            enabled = !preparingFolder && !status.isBusy(),
             modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
         ) {
             ButtonLabel(stringResource(R.string.settings_create_library_backup))
@@ -139,73 +152,75 @@ fun LibraryBackupSection(viewModel: LibraryBackupViewModel) {
                 viewModel.clearStatus()
                 restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
             },
-            enabled = !status.isBusy(),
+            enabled = !preparingFolder && !status.isBusy(),
             modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
         ) {
             ButtonLabel(stringResource(R.string.settings_restore_library))
         }
-        safety?.let { uri ->
-            OutlinedButton(
-                onClick = { viewModel.preview(uri) },
-                enabled = !status.isBusy(),
-                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
-            ) {
-                ButtonLabel(stringResource(R.string.backup_safety))
-            }
-        }
-        when (val current = status) {
-            is LibraryBackupStatus.Preview -> Unit
-            LibraryBackupStatus.Inspecting -> BackupProgress(R.string.backup_inspecting)
-            LibraryBackupStatus.Creating ->
-                BackupProgress(R.string.settings_library_backup_creating)
-            LibraryBackupStatus.Restoring ->
-                BackupProgress(R.string.settings_library_backup_restoring)
-            is LibraryBackupStatus.CreateSuccess ->
-                SettingsDescription(
-                    stringResource(
-                        R.string.settings_library_backup_created,
-                        current.summary.memeCount,
-                        current.summary.albumCount,
-                    ),
-                    modifier = Modifier.padding(top = AppSpacing.subsection),
-                )
-
-            is LibraryBackupStatus.RestoreSuccess -> {
-                val summary = current.summary
-                if (summary.repaired > 0) {
-                    SettingsDescription(
-                        stringResource(R.string.backup_repaired, summary.repaired),
-                        modifier = Modifier.padding(top = AppSpacing.subsection),
-                    )
+        AnimatedSection {
+            safety?.let { uri ->
+                OutlinedButton(
+                    onClick = { viewModel.preview(uri) },
+                    enabled = !preparingFolder && !status.isBusy(),
+                    modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.element),
+                ) {
+                    ButtonLabel(stringResource(R.string.backup_safety))
                 }
-                if (summary.memeCount > 0 || summary.repaired == 0) {
+            }
+            when (val current = status) {
+                is LibraryBackupStatus.Preview -> Unit
+                LibraryBackupStatus.Inspecting -> BackupProgress(R.string.backup_inspecting)
+                LibraryBackupStatus.Creating ->
+                    BackupProgress(R.string.settings_library_backup_creating)
+                LibraryBackupStatus.Restoring ->
+                    BackupProgress(R.string.settings_library_backup_restoring)
+                is LibraryBackupStatus.CreateSuccess ->
                     SettingsDescription(
                         stringResource(
-                            if (current.merge) R.string.backup_merged
-                            else R.string.settings_library_backup_restored,
-                            summary.memeCount,
-                            summary.albumCount,
+                            R.string.settings_library_backup_created,
+                            current.summary.memeCount,
+                            current.summary.albumCount,
                         ),
                         modifier = Modifier.padding(top = AppSpacing.subsection),
                     )
+
+                is LibraryBackupStatus.RestoreSuccess -> {
+                    val summary = current.summary
+                    if (summary.repaired > 0) {
+                        SettingsDescription(
+                            stringResource(R.string.backup_repaired, summary.repaired),
+                            modifier = Modifier.padding(top = AppSpacing.subsection),
+                        )
+                    }
+                    if (summary.memeCount > 0 || summary.repaired == 0) {
+                        SettingsDescription(
+                            stringResource(
+                                if (current.merge) R.string.backup_merged
+                                else R.string.settings_library_backup_restored,
+                                summary.memeCount,
+                                summary.albumCount,
+                            ),
+                            modifier = Modifier.padding(top = AppSpacing.subsection),
+                        )
+                    }
                 }
+
+                LibraryBackupStatus.CreateError ->
+                    SettingsDescription(
+                        stringResource(R.string.settings_library_backup_create_error),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = AppSpacing.subsection),
+                    )
+
+                LibraryBackupStatus.RestoreError ->
+                    SettingsDescription(
+                        stringResource(R.string.settings_library_backup_restore_error),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = AppSpacing.subsection),
+                    )
+
+                LibraryBackupStatus.Idle -> Unit
             }
-
-            LibraryBackupStatus.CreateError ->
-                SettingsDescription(
-                    stringResource(R.string.settings_library_backup_create_error),
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = AppSpacing.subsection),
-                )
-
-            LibraryBackupStatus.RestoreError ->
-                SettingsDescription(
-                    stringResource(R.string.settings_library_backup_restore_error),
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = AppSpacing.subsection),
-                )
-
-            LibraryBackupStatus.Idle -> Unit
         }
     }
 }

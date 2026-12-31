@@ -64,10 +64,11 @@ internal fun stageBackup(
 internal fun LibraryBackupSnapshot.onlyMissing(known: Set<String>): LibraryBackupSnapshot {
     if (known.isEmpty()) return this
     val missing = memes.filterNot { it.contentHash in known }
-    val albumsWithNewMedia = albums.mapNotNull { album ->
-        val links = album.memeHashes.filterNot(known::contains)
-        if (links.isEmpty()) null else album.copy(memeHashes = links)
-    }
+    val albumsWithNewMedia =
+        albums.mapNotNull { album ->
+            val links = album.memeHashes.filterNot(known::contains)
+            if (links.isEmpty()) null else album.copy(memeHashes = links)
+        }
     return LibraryBackupSnapshot(missing, albumsWithNewMedia)
 }
 
@@ -216,12 +217,14 @@ internal data class BackupAlbum(
     val name: String,
     val createdAtMillis: Long,
     val memeHashes: List<String>,
+    val hideFromHome: Boolean = false,
 ) {
     fun toJson(): JSONObject =
         JSONObject()
             .put("name", name)
             .put("created_at_ms", createdAtMillis)
             .put("meme_hashes", JSONArray(memeHashes))
+            .apply { if (hideFromHome) put("hide_from_home", true) }
 
     companion object {
         fun fromJson(json: JSONObject): BackupAlbum =
@@ -229,6 +232,7 @@ internal data class BackupAlbum(
                 name = json.getString("name"),
                 createdAtMillis = json.getLong("created_at_ms"),
                 memeHashes = json.getJSONArray("meme_hashes").stringValues(),
+                hideFromHome = json.has("hide_from_home") && json.getBoolean("hide_from_home"),
             )
     }
 }

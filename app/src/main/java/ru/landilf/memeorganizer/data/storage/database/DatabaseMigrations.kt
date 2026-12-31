@@ -4,6 +4,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 object DatabaseMigrations {
+    val MIGRATION_16_17 =
+        object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE albums ADD COLUMN hideFromHome INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
     val MIGRATION_15_16 =
         object : Migration(15, 16) {
             override fun migrate(db: SupportSQLiteDatabase) {

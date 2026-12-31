@@ -1,8 +1,6 @@
 package ru.landilf.memeorganizer.presentation.settings
 
 import android.os.Build
-import android.os.Environment
-import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -30,21 +28,17 @@ import java.util.Date
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.backup.AutomaticBackupStatus
 import ru.landilf.memeorganizer.data.backup.ImmediateBackupStatus
+import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.AutomaticBackupPeriod
 import ru.landilf.memeorganizer.domain.model.settings.BackupMode
 import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_LOCATION
 import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_PATH
+import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
+import ru.landilf.memeorganizer.presentation.common.AnimatedSection
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.OperationDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
-
-// Android 11+ disallows granting tree access to the primary volume root.
-internal fun initialDocumentsFolder() =
-    DocumentsContract.buildDocumentUri(
-        "com.android.externalstorage.documents",
-        "primary:${Environment.DIRECTORY_DOCUMENTS}",
-    )
 
 @Composable
 internal fun FirstBackupSetup(viewModel: AutomaticBackupViewModel = hiltViewModel()) {
@@ -70,12 +64,14 @@ internal fun FirstBackupSetup(viewModel: AutomaticBackupViewModel = hiltViewMode
                     stringResource(R.string.backup_setup_later),
                     Modifier.padding(top = AppSpacing.element),
                 )
-                if (saving) AppLinearProgressIndicator(Modifier.fillMaxWidth())
-                if (notice == AutomaticBackupNotice.DirectoryError) {
-                    SettingsDescription(
-                        stringResource(R.string.settings_automatic_backup_directory_error),
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                AnimatedSection {
+                    if (saving) AppLinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (notice == AutomaticBackupNotice.DirectoryError) {
+                        SettingsDescription(
+                            stringResource(R.string.settings_automatic_backup_directory_error),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
         },
@@ -104,10 +100,12 @@ internal fun FirstBackupSetup(viewModel: AutomaticBackupViewModel = hiltViewMode
 }
 
 @Composable
-fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
+internal fun AutomaticBackupSection(
+    viewModel: AutomaticBackupViewModel,
+    settings: AppSettings,
+    automaticStatus: AutomaticBackupStatus?,
+) {
     val notice by viewModel.notice.collectAsStateWithLifecycle()
-    val automaticStatus by viewModel.automaticStatus.collectAsStateWithLifecycle()
     val runStatus by viewModel.runStatus.collectAsStateWithLifecycle()
     var showRunDialog by rememberSaveable { mutableStateOf(false) }
     val directoryPicker =
@@ -127,34 +125,36 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
             stringResource(R.string.settings_automatic_backup_description),
             modifier = Modifier.padding(top = AppSpacing.caption),
         )
-        automaticStatus?.let { status ->
-            val label =
-                when (status) {
-                    AutomaticBackupStatus.Waiting -> R.string.settings_automatic_backup_queued
-                    AutomaticBackupStatus.Running -> R.string.settings_library_backup_creating
-                    AutomaticBackupStatus.Retrying -> R.string.backup_retrying
-                    AutomaticBackupStatus.Scheduled -> R.string.backup_waiting_schedule
-                }
-            SettingsCaption(
-                stringResource(label),
-                modifier = Modifier.padding(top = AppSpacing.element),
-            )
-        }
-        settings.automaticBackupLastSuccessAtMillis?.let { timestamp ->
-            SettingsCaption(
-                stringResource(
-                    R.string.settings_automatic_backup_last_success,
-                    DateFormat.getDateTimeInstance().format(Date(timestamp)),
-                ),
-                modifier = Modifier.padding(top = AppSpacing.element),
-            )
-        }
-        settings.automaticBackupLastError?.let { error ->
-            SettingsDescription(
-                stringResource(R.string.settings_automatic_backup_last_error, error),
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = AppSpacing.element),
-            )
+        AnimatedSection {
+            automaticStatus?.let { status ->
+                val label =
+                    when (status) {
+                        AutomaticBackupStatus.Waiting -> R.string.settings_automatic_backup_queued
+                        AutomaticBackupStatus.Running -> R.string.settings_library_backup_creating
+                        AutomaticBackupStatus.Retrying -> R.string.backup_retrying
+                        AutomaticBackupStatus.Scheduled -> R.string.backup_waiting_schedule
+                    }
+                SettingsCaption(
+                    stringResource(label),
+                    modifier = Modifier.padding(top = AppSpacing.element),
+                )
+            }
+            settings.automaticBackupLastSuccessAtMillis?.let { timestamp ->
+                SettingsCaption(
+                    stringResource(
+                        R.string.settings_automatic_backup_last_success,
+                        DateFormat.getDateTimeInstance().format(Date(timestamp)),
+                    ),
+                    modifier = Modifier.padding(top = AppSpacing.element),
+                )
+            }
+            settings.automaticBackupLastError?.let { error ->
+                SettingsDescription(
+                    stringResource(R.string.settings_automatic_backup_last_error, error),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = AppSpacing.element),
+                )
+            }
         }
         SettingsRadioGroup(
             options = BackupMode.entries,
@@ -180,20 +180,20 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
             onSelect = viewModel::setCopies,
             label = { it.toString() },
         )
-        if (settings.backupMode == BackupMode.Changes) {
+        AnimatedExpander(settings.backupMode == BackupMode.Changes) {
             SettingsCaption(stringResource(R.string.backup_delay))
         }
-        if (
-            Build.VERSION.SDK_INT >= 29 &&
-                settings.automaticBackupDirectoryUri != DEFAULT_BACKUP_LOCATION
-        ) {
-            OutlinedButton(
-                onClick = viewModel::useDefaultFolder,
-                modifier = Modifier.fillMaxWidth(),
+        AnimatedSection {
+            if (
+                Build.VERSION.SDK_INT >= 29 &&
+                    settings.automaticBackupDirectoryUri != DEFAULT_BACKUP_LOCATION
             ) {
-                ButtonLabel(
-                    stringResource(R.string.backup_default_folder, DEFAULT_BACKUP_PATH)
-                )
+                OutlinedButton(
+                    onClick = viewModel::useDefaultFolder,
+                    modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
+                ) {
+                    ButtonLabel(stringResource(R.string.backup_default_folder, DEFAULT_BACKUP_PATH))
+                }
             }
         }
         OutlinedButton(
@@ -205,37 +205,40 @@ fun AutomaticBackupSection(viewModel: AutomaticBackupViewModel) {
         ) {
             ButtonLabel(stringResource(R.string.settings_automatic_backup_choose_directory))
         }
-        SettingsCaption(
-            stringResource(
-                R.string.settings_automatic_backup_directory,
-                settings.automaticBackupDirectoryName
-                    ?: stringResource(R.string.settings_automatic_backup_directory_not_selected),
-            ),
-            modifier = Modifier.padding(top = AppSpacing.caption),
-        )
-        notice?.let { value ->
-            SettingsDescription(
-                stringResource(value.messageRes()),
-                color =
-                    if (value == AutomaticBackupNotice.DirectoryError) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                modifier = Modifier.padding(top = AppSpacing.element),
+        OpenFolderButton(settings.automaticBackupDirectoryUri)
+        AnimatedSection {
+            SettingsCaption(
+                stringResource(
+                    R.string.settings_automatic_backup_directory,
+                    settings.automaticBackupDirectoryName
+                        ?: stringResource(R.string.settings_automatic_backup_directory_not_selected),
+                ),
+                modifier = Modifier.padding(top = AppSpacing.caption),
             )
-        }
-        if (settings.backupMode == BackupMode.Scheduled) {
-            SettingsSubsectionTitle(
-                stringResource(R.string.settings_automatic_backup_period),
-                modifier = Modifier.padding(top = AppSpacing.section),
-            )
-            SettingsRadioGroup(
-                options = AutomaticBackupPeriod.entries,
-                selected = settings.automaticBackupPeriod,
-                onSelect = viewModel::setPeriod,
-                label = { period -> stringResource(period.labelRes()) },
-            )
+            notice?.let { value ->
+                SettingsDescription(
+                    stringResource(value.messageRes()),
+                    color =
+                        if (value == AutomaticBackupNotice.DirectoryError) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    modifier = Modifier.padding(top = AppSpacing.element),
+                )
+            }
+            if (settings.backupMode == BackupMode.Scheduled) {
+                SettingsSubsectionTitle(
+                    stringResource(R.string.settings_automatic_backup_period),
+                    modifier = Modifier.padding(top = AppSpacing.section),
+                )
+                SettingsRadioGroup(
+                    options = AutomaticBackupPeriod.entries,
+                    selected = settings.automaticBackupPeriod,
+                    onSelect = viewModel::setPeriod,
+                    label = { period -> stringResource(period.labelRes()) },
+                )
+            }
         }
         Button(
             onClick = {

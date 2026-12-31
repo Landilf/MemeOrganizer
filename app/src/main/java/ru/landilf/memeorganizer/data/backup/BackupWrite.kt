@@ -2,6 +2,7 @@ package ru.landilf.memeorganizer.data.backup
 
 import android.content.ContentResolver
 import android.net.Uri
+import androidx.core.net.toUri
 import java.io.IOException
 import java.io.OutputStream
 import java.security.DigestOutputStream
@@ -42,7 +43,7 @@ internal fun rememberArchive(
             val path = state.getString("uri$suffix", null) ?: return@mapNotNull null
             val title = state.getString("name$suffix", null) ?: return@mapNotNull null
             val hash = state.getString("hash$suffix", null) ?: return@mapNotNull null
-            Triple(Uri.parse(path), title, hash)
+            Triple(path.toUri(), title, hash)
         }
     val retain = retention(keep, state.getInt("count$key", 0), count)
     val entries = listOf(Triple(uri, name, digest)) + old

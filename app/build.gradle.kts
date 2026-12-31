@@ -25,7 +25,7 @@ kover {
                         "$root.data.*",
                         "$root.core.*",
                         "$root.presentation.*ViewModel",
-                        "$root.presentation.*ViewModel\$*",
+                        "$root.presentation.*ViewModel$*",
                         "$root.presentation.LibraryOrderingKt*",
                         "$root.presentation.indexing.ManualIndexingRequest*",
                         "$root.presentation.indexing.RemainingTimeSmoother*"
@@ -33,8 +33,8 @@ kover {
                 }
                 excludes {
                     classes(
-                        "*_Impl", "*_Impl\$*",
-                        "*_Factory", "*_Factory\$*", "*_Factory_Impl*",
+                        "*_Impl", "*_Impl$*",
+                        "*_Factory", "*_Factory$*", "*_Factory_Impl*",
                         "*_MembersInjector*", "*_HiltModules*", "*_ProvideFactory*"
                     )
                 }

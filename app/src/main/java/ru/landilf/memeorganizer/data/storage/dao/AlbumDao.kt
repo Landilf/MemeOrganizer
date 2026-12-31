@@ -12,7 +12,11 @@ import ru.landilf.memeorganizer.data.storage.entities.meme.MemeEntity
 
 data class AlbumMemeSnapshot(val albumId: Long, val memeId: Long)
 
-data class AlbumWithCover(@Embedded val album: AlbumEntity, val coverMemeId: Long?)
+data class AlbumWithCover(
+    @Embedded val album: AlbumEntity,
+    val coverMemeId: Long?,
+    val itemCount: Int,
+)
 
 @Dao
 interface AlbumDao {
@@ -25,7 +29,11 @@ interface AlbumDao {
             SELECT memeId FROM album_memes
             WHERE albumId = albums.id AND memeId IN (SELECT id FROM memes WHERE trashedAtMillis IS NULL)
             ORDER BY rowid DESC LIMIT 1
-        ) AS coverMemeId
+        ) AS coverMemeId, (
+            SELECT COUNT(*) FROM album_memes AS links
+            JOIN memes ON memes.id = links.memeId
+            WHERE links.albumId = albums.id AND memes.trashedAtMillis IS NULL
+        ) AS itemCount
         FROM albums ORDER BY createdAtMillis DESC, id DESC
         """
     )
@@ -56,10 +64,34 @@ interface AlbumDao {
         insertMemeLinks(memeIds.map { AlbumMemeEntity(albumId, it) })
     }
 
-    @Query("UPDATE albums SET name = :name, normalizedName = :normalizedName WHERE id = :albumId")
-    suspend fun rename(albumId: Long, name: String, normalizedName: String): Int
+    @Query(
+        """
+        UPDATE OR IGNORE albums SET name = :name, normalizedName = :normalizedName,
+            hideFromHome = :hideFromHome WHERE id = :albumId
+        """
+    )
+    suspend fun edit(
+        albumId: Long,
+        name: String,
+        normalizedName: String,
+        hideFromHome: Boolean,
+    ): Int
 
-    @Query("DELETE FROM albums WHERE id = :albumId") suspend fun delete(albumId: Long)
+    @Query("DELETE FROM albums WHERE id IN (:ids)") suspend fun deleteBatch(ids: List<Long>)
+
+    @androidx.room.Transaction
+    suspend fun deleteAlbums(ids: Set<Long>) {
+        ids.chunked(500).forEach { deleteBatch(it) }
+    }
+
+    @Query(
+        """
+        SELECT albumId, memeId FROM album_memes
+        INNER JOIN memes ON memes.id = album_memes.memeId
+        WHERE albumId IN (:ids) AND memes.trashedAtMillis IS NULL
+        """
+    )
+    fun observeMemeIds(ids: List<Long>): Flow<List<AlbumMemeSnapshot>>
 
     @Query("DELETE FROM albums") suspend fun deleteAll()
 

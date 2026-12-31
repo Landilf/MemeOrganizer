@@ -22,11 +22,12 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStages
 import ru.landilf.memeorganizer.data.indexing.IndexingEstimateSource
+import ru.landilf.memeorganizer.data.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
+import ru.landilf.memeorganizer.data.settings.ShareUsageStore
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.update.UpdateHistoryStore
 import ru.landilf.memeorganizer.domain.model.album.Album
@@ -120,11 +121,14 @@ class LibraryViewModelTest {
 
             override fun observeMemes(albumId: Long) = flowOf(emptyList<Meme>())
 
-            override suspend fun create(name: String, memeIds: Set<Long>) = true
+            override suspend fun create(name: String, memeIds: Set<Long>, hideFromHome: Boolean) =
+                true
 
-            override suspend fun rename(albumId: Long, name: String) = true
+            override suspend fun edit(albumId: Long, name: String, hideFromHome: Boolean) = true
 
-            override suspend fun delete(albumId: Long) = Unit
+            override fun observeMemeIds(albumIds: Set<Long>) = flowOf(emptyMap<Long, List<Long>>())
+
+            override suspend fun delete(albumIds: Set<Long>) = Unit
 
             override suspend fun addMemes(albumId: Long, memeIds: Set<Long>) = Unit
 
@@ -189,7 +193,7 @@ class LibraryViewModelTest {
             MarkMemeUsedUseCase(details),
             CreateAlbumUseCase(albums),
             AddMemesToAlbumUseCase(albums),
-            RenameAlbumUseCase(albums),
+            EditAlbumUseCase(albums),
             DeleteAlbumUseCase(albums),
             RemoveMemesFromAlbumUseCase(albums),
             export,
@@ -200,6 +204,7 @@ class LibraryViewModelTest {
             ActiveIndexingStages(),
             IndexingEstimateSource(testContext, db.mediaIndexingDao()),
             history,
+            ShareUsageStore(testContext),
         )
     }
 

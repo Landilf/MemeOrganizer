@@ -78,16 +78,17 @@ constructor(
 
         fun unchanged() = stamps == snapshot()
 
-        private fun snapshot() = files.map { file ->
-            val attrs =
-                Files.readAttributes(
-                    file.toPath(),
-                    BasicFileAttributes::class.java,
-                    LinkOption.NOFOLLOW_LINKS,
-                )
-            require(attrs.isRegularFile)
-            Stamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey())
-        }
+        private fun snapshot() =
+            files.map { file ->
+                val attrs =
+                    Files.readAttributes(
+                        file.toPath(),
+                        BasicFileAttributes::class.java,
+                        LinkOption.NOFOLLOW_LINKS,
+                    )
+                require(attrs.isRegularFile)
+                Stamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey())
+            }
     }
 
     /** Keep the entire operation inside this scope when using package files. */

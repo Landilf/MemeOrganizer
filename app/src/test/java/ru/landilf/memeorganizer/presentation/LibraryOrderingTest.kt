@@ -25,7 +25,31 @@ class LibraryOrderingTest {
     private val library =
         listOf(item(1, 10, 70, 2), item(2, 20, 60, 2), item(3, 20), item(4, 5, 50, 5))
 
+    @Test
+    fun albumSummariesRespectCutoffAndKeepTheFirstCoverOnTies() {
+        assertEquals(
+            AlbumSummary(2, library[1]),
+            albumSummary(SystemAlbum.RecentlyAdded, library, 20),
+        )
+        assertEquals(
+            AlbumSummary(2, library[0]),
+            albumSummary(SystemAlbum.RecentlyUsed, library, 60),
+        )
+        assertEquals(AlbumSummary(0, null), albumSummary(SystemAlbum.RecentlyUsed, library, 71))
+    }
+
     private fun List<Meme>.ids() = map { it.id }
+
+    @Test
+    fun hiddenFavoritesStayInFavoritesAndRecentAlbums() {
+        val hidden = item(2, 20, 30).copy(hiddenFromHome = true, isFavorite = true)
+        val source = listOf(item(1, 10), hidden)
+        val ordered = OrderedLibrary(source, LibrarySort.AddedAt, SortDirection.Descending)
+        assertEquals(listOf(1L), ordered.home.ids())
+        assertEquals(listOf(2L), ordered.favorites.ids())
+        assertEquals(listOf(2L), source.recentlyAdded(20).ids())
+        assertEquals(listOf(2L), source.recentlyUsed(30).ids())
+    }
 
     @Test
     fun addedAtBreaksTimestampTiesById() {
@@ -76,7 +100,7 @@ class LibraryOrderingTest {
                 item(4, 40).copy(isFavorite = true),
             )
         val ordered = OrderedLibrary(mixed, LibrarySort.MediaType, SortDirection.Ascending)
-        assertEquals(listOf(1L, 3L, 2L, 4L), ordered.all.ids())
+        assertEquals(listOf(1L, 3L, 2L, 4L), ordered.home.ids())
         assertEquals(listOf(1L, 2L, 4L), ordered.favorites.ids())
         assertEquals(listOf(1L, 2L, 3L, 4L), mixed.ids())
     }

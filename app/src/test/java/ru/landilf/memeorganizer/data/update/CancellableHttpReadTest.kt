@@ -8,6 +8,7 @@ import java.security.cert.Certificate
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -52,7 +53,7 @@ class CancellableHttpReadTest {
             }
         val job = launch { readHttpText(connection) }
         assertTrue(withContext(Dispatchers.IO) { started.await(5, TimeUnit.SECONDS) })
-        withTimeout(5_000) { job.cancelAndJoin() }
+        withTimeout(5.seconds) { job.cancelAndJoin() }
         assertTrue(withContext(Dispatchers.IO) { disconnected.await(5, TimeUnit.SECONDS) })
     }
 }

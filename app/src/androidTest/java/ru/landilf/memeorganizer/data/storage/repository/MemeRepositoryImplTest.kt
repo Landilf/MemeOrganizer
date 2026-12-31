@@ -44,9 +44,12 @@ class MemeRepositoryImplTest {
     @After
     fun tearDown() {
         runBlocking {
-            database.memeDao().observeMemes().first().forEach {
-                File(context.filesDir, "memes/${it.storedFileName}").delete()
-            }
+            database
+                .memeDao()
+                .observeMemes()
+                .first()
+                .map { it.meme }
+                .forEach { File(context.filesDir, "memes/${it.storedFileName}").delete() }
         }
         database.close()
         sourceFile.delete()
@@ -61,7 +64,7 @@ class MemeRepositoryImplTest {
 
         assertTrue(first is ImportResult.Imported)
         assertTrue(second is ImportResult.Duplicate)
-        val stored = database.memeDao().observeMemes().first()
+        val stored = database.memeDao().observeMemes().first().map { it.meme }
         assertEquals(1, stored.size)
         assertTrue((first as ImportResult.Imported).meme.id > 0)
         assertEquals(stored.single().id, first.meme.id)

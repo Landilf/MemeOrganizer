@@ -44,7 +44,6 @@ fun AnimatedDropdownMenu(
     offset: DpOffset = DpOffset.Zero,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val useContainer = LocalAlternativeDropdownMenus.current
     var popupExpanded by remember { mutableStateOf(expanded) }
     var menuVisible by remember { mutableStateOf(expanded) }
 
@@ -85,26 +84,37 @@ fun AnimatedDropdownMenu(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Surface(
-            modifier =
-                Modifier.graphicsLayer {
-                    this.alpha = if (useContainer) alpha else 1f
-                    scaleX = if (useContainer) scale else 1f
-                    scaleY = if (useContainer) scale else 1f
-                },
-            shape = if (useContainer) MenuDefaults.shape else RectangleShape,
-            color = if (useContainer) MenuDefaults.containerColor else Color.Transparent,
-            tonalElevation = if (useContainer) MenuDefaults.TonalElevation else 0.dp,
-            shadowElevation = if (useContainer) MenuDefaults.ShadowElevation else 0.dp,
-        ) {
-            CompositionLocalProvider(LocalDropdownMenuVisible provides menuVisible) {
-                Column(
-                    modifier = Modifier.padding(vertical = AppSpacing.element),
-                    verticalArrangement =
-                        Arrangement.spacedBy(if (useContainer) 0.dp else AppSpacing.element),
-                    content = content,
-                )
-            }
+        DropdownMenuSurface(menuVisible, alpha, scale, content)
+    }
+}
+
+@Composable
+internal fun DropdownMenuSurface(
+    menuVisible: Boolean,
+    alpha: Float = 1f,
+    scale: Float = 1f,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val useContainer = LocalAlternativeDropdownMenus.current
+    Surface(
+        modifier =
+            Modifier.graphicsLayer {
+                this.alpha = if (useContainer) alpha else 1f
+                scaleX = if (useContainer) scale else 1f
+                scaleY = if (useContainer) scale else 1f
+            },
+        shape = if (useContainer) MenuDefaults.shape else RectangleShape,
+        color = if (useContainer) MenuDefaults.containerColor else Color.Transparent,
+        tonalElevation = if (useContainer) MenuDefaults.TonalElevation else 0.dp,
+        shadowElevation = if (useContainer) MenuDefaults.ShadowElevation else 0.dp,
+    ) {
+        CompositionLocalProvider(LocalDropdownMenuVisible provides menuVisible) {
+            Column(
+                modifier = Modifier.padding(vertical = AppSpacing.element),
+                verticalArrangement =
+                    Arrangement.spacedBy(if (useContainer) 0.dp else AppSpacing.element),
+                content = content,
+            )
         }
     }
 }

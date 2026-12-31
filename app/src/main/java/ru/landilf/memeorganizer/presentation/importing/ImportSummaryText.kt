@@ -14,12 +14,18 @@ fun ImportSummary.asText(): String =
         is ImportSummary.Completed ->
             buildString {
                 append(stringResource(R.string.import_summary, imported, duplicates, failed))
+                if (detailsConflict) append(stringResource(R.string.import_details_conflict))
                 if (trashed > 0) append(stringResource(R.string.import_trashed, trashed))
                 if (unsupported > 0)
                     append(stringResource(R.string.import_unsupported_delete, unsupported))
             }
 
-        is ImportSummary.Interrupted -> stringResource(R.string.import_interrupted, imported)
+        ImportSummary.DraftUnavailable -> stringResource(R.string.import_draft_unavailable)
+        is ImportSummary.Interrupted ->
+            stringResource(
+                if (queueFailed) R.string.import_queue_failed else R.string.import_interrupted,
+                imported,
+            )
     }
 
 @Composable
@@ -33,8 +39,8 @@ fun ImportSummaryDialog(summary: ImportSummary, onDismiss: () -> Unit) {
         title = {
             Text(
                 stringResource(
-                    if (summary is ImportSummary.Interrupted) R.string.import_interrupted_title
-                    else R.string.import_summary_title
+                    if (summary is ImportSummary.Completed) R.string.import_summary_title
+                    else R.string.import_interrupted_title
                 )
             )
         },

@@ -35,26 +35,28 @@ fun ImportSourceMenu(
     onGallery: () -> Unit,
     onFiles: () -> Unit,
 ) {
-    AnimatedDropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-    ) {
-        StaggeredMenuItem(order = 1, itemCount = 2, fromBelow = true) {
-            ImportSourceItem(
-                title = R.string.library_import_gallery,
-                description = R.string.library_import_gallery_description,
-                icon = Icons.Default.PhotoLibrary,
-                onClick = onGallery,
-            )
-        }
-        StaggeredMenuItem(order = 0, itemCount = 2, fromBelow = true) {
-            ImportSourceItem(
-                title = R.string.library_import_files,
-                description = R.string.library_import_files_description,
-                icon = Icons.Default.FolderOpen,
-                onClick = onFiles,
-            )
-        }
+    AnimatedDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        ImportSourceItems(onGallery, onFiles)
+    }
+}
+
+@Composable
+internal fun ImportSourceItems(onGallery: () -> Unit, onFiles: () -> Unit) {
+    StaggeredMenuItem(order = 1, itemCount = 2, fromBelow = true) {
+        ImportSourceItem(
+            title = R.string.library_import_gallery,
+            description = R.string.library_import_gallery_description,
+            icon = Icons.Default.PhotoLibrary,
+            onClick = onGallery,
+        )
+    }
+    StaggeredMenuItem(order = 0, itemCount = 2, fromBelow = true) {
+        ImportSourceItem(
+            title = R.string.library_import_files,
+            description = R.string.library_import_files_description,
+            icon = Icons.Default.FolderOpen,
+            onClick = onFiles,
+        )
     }
 }
 

@@ -9,10 +9,15 @@ import kotlinx.coroutines.sync.withPermit
 internal const val MEDIA_GRID_COLUMNS = 3
 
 // Round up so neighbouring cells with a one-pixel difference share cached previews.
-internal fun pickerThumbnailSize(gridWidth: Int, spacing: Int): Int {
-    val available = gridWidth - (MEDIA_GRID_COLUMNS + 1) * spacing
+internal fun pickerThumbnailSize(
+    gridWidth: Int,
+    spacing: Int,
+    columns: Int = MEDIA_GRID_COLUMNS,
+): Int {
+    require(columns > 0)
+    val available = gridWidth - (columns + 1) * spacing
     if (available <= 0) return 0
-    val cell = (available + MEDIA_GRID_COLUMNS - 1) / MEDIA_GRID_COLUMNS
+    val cell = (available + columns - 1) / columns
     return ((cell + 31) / 32 * 32).coerceAtMost(512)
 }
 
@@ -25,12 +30,11 @@ internal class ThumbnailSlots {
         else decoders.withPermit { block() }
 }
 
-internal suspend fun <T> loadPickerPreview(
-    system: suspend () -> T?,
-    fallback: () -> T?,
-): T? {
+internal suspend fun <T> loadPickerPreview(system: suspend () -> T?, fallback: () -> T?): T? {
     try {
-        system()?.let { return it }
+        system()?.let {
+            return it
+        }
     } catch (error: CancellationException) {
         throw error
     } catch (_: Exception) {

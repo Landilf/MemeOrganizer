@@ -36,6 +36,16 @@ class LibraryBackupSnapshotTest {
     private val snapshot = LibraryBackupSnapshot(listOf(meme), listOf(album))
 
     @Test
+    fun albumVisibilityIsOptionalAndChangesBackupRevision() {
+        val original = album.toJson()
+        assertFalse(original.has("hide_from_home"))
+        assertEquals(album, BackupAlbum.fromJson(original))
+        val hidden = album.copy(hideFromHome = true)
+        assertEquals(hidden, BackupAlbum.fromJson(hidden.toJson()))
+        assertNotEquals(snapshot.revision(), snapshot.copy(albums = listOf(hidden)).revision())
+    }
+
+    @Test
     fun revisionTracksLibraryButIgnoresUsageAndTimestamp() {
         val saved = snapshot.revision()
         fun revision(row: BackupMeme) = snapshot.copy(memes = listOf(row)).revision()

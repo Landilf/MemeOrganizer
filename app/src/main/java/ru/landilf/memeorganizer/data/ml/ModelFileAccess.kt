@@ -32,8 +32,9 @@ internal class ModelFileAccess {
         }
     }
 
-    suspend fun <T> activate(block: suspend () -> T): T = admission.withLock {
-        for (reader in readers) reader.await()
-        block()
-    }
+    suspend fun <T> activate(block: suspend () -> T): T =
+        admission.withLock {
+            for (reader in readers) reader.await()
+            block()
+        }
 }

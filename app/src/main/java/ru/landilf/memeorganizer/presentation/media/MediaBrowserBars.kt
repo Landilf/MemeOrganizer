@@ -1,0 +1,154 @@
+package ru.landilf.memeorganizer.presentation.media
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import ru.landilf.memeorganizer.R
+import ru.landilf.memeorganizer.domain.model.importing.Original
+import ru.landilf.memeorganizer.presentation.LibraryTab
+import ru.landilf.memeorganizer.presentation.common.*
+import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BrowserTopBar(
+    vm: MediaBrowserViewModel,
+    mode: BrowserMode,
+    selecting: Boolean,
+    back: () -> Unit,
+) {
+    val selected = vm.selected
+    val gallery = mode == BrowserMode.Gallery
+    val folder = vm.folder
+    val selectionCount =
+        if (vm.selectedAlbums.isNotEmpty()) vm.selectedAlbums.size else selected.size
+    Box {
+        if (selecting) {
+            CenterAlignedTopAppBar(
+                colors = appTopBarColors(),
+                navigationIcon = { CancelSelectionButton { back() } },
+                title = {
+                    Text(
+                        if (selectionCount > 0)
+                            stringResource(R.string.import_selected_count, selectionCount)
+                        else folder?.folder ?: stringResource(mode.title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        } else
+            TopAppBar(
+                colors = appTopBarColors(),
+                navigationIcon = { BackButton { back() } },
+                title = {
+                    Text(
+                        folder?.folder ?: stringResource(mode.title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        if (gallery && vm.busy) {
+            var visible by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                delay(200.milliseconds)
+                visible = true
+            }
+            if (visible) {
+                AppLinearProgressIndicator(Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BrowserBottomBar(
+    vm: MediaBrowserViewModel,
+    mode: BrowserMode,
+    pager: PagerState,
+    access: Boolean,
+    selecting: Boolean,
+    onRestore: () -> Unit,
+    onPurge: () -> Unit,
+    onExport: (String) -> Unit,
+    onPick: (List<String>) -> Unit,
+) {
+    val selected = vm.selected
+    val gallery = mode == BrowserMode.Gallery
+    val folder = vm.folder
+    val trash = mode == BrowserMode.Trash
+    val showTabs = gallery && folder == null
+    if (showTabs && access && !selecting) GalleryTabs(pager)
+    else if (selecting) {
+        NavigationBar {
+            if (!showTabs || pager.currentPage == 0) {
+                SelectionAction(
+                    stringResource(R.string.import_select_all),
+                    Icons.Default.SelectAll,
+                    onClick = {
+                        if (gallery) vm.selectGroup(folder?.album)
+                        else vm.items.forEach { selected[it.uri] = it }
+                    },
+                    enabled = access && !vm.error && !vm.busy && vm.items.isNotEmpty(),
+                )
+            }
+            if (trash) {
+                SelectionAction(
+                    stringResource(R.string.dialog_restore),
+                    Icons.Default.Restore,
+                    onRestore,
+                    !vm.busy,
+                )
+                SelectionAction(
+                    stringResource(R.string.library_export),
+                    Icons.Default.Save,
+                    {
+                        selected.values.singleOrNull()?.let {
+                            vm.exportId = it.trashId
+                            onExport(it.name)
+                        }
+                    },
+                    !vm.busy && selected.size == 1,
+                )
+            }
+            SelectionAction(
+                stringResource(if (gallery) R.string.import_confirm else R.string.dialog_delete),
+                if (gallery) Icons.Default.Check else Icons.Default.Delete,
+                {
+                    when {
+                        gallery -> onPick(selected.keys.toList())
+                        trash -> onPurge()
+                        else ->
+                            vm.originals =
+                                selected.values.map { Original(it.uri, requireNotNull(it.hash)) }
+                    }
+                },
+                !vm.busy && selected.isNotEmpty(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GalleryTabs(pager: PagerState) {
+    val scope = rememberCoroutineScope()
+    NavigationBar {
+        LibraryTab(R.string.media_recent, Icons.Default.History, pager.currentPage == 0) {
+            scope.launch { pager.animateScrollToPage(0) }
+        }
+        LibraryTab(R.string.navigation_albums, Icons.Default.Collections, pager.currentPage == 1) {
+            scope.launch { pager.animateScrollToPage(1) }
+        }
+    }
+}

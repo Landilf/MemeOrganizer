@@ -1,6 +1,6 @@
 package ru.landilf.memeorganizer.presentation.common
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +31,7 @@ import ru.landilf.memeorganizer.domain.model.ml.MediaIndexingStatus
 @Composable
 fun MediaIndexingBadge(
     status: MediaIndexingStatus?,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
@@ -122,33 +123,31 @@ fun MediaIndexingBadge(
     }
     Surface(
         modifier =
-            modifier.clickable { if (onClick != null) onClick() else showDescription = true },
+            modifier.combinedClickable(
+                onClick = onClick ?: { showDescription = true },
+                onLongClick = onLongClick,
+            ),
         color = appearance.containerColor,
         contentColor = appearance.contentColor,
         shape = MaterialTheme.shapes.small,
     ) {
-        if (status == MediaIndexingStatus.Failed) {
-            Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = appearance.icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
+        val showLabel = status == MediaIndexingStatus.Failed
+        Row(
+            modifier = if (showLabel) Modifier.padding(start = 2.dp, end = 6.dp) else Modifier,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = appearance.icon,
+                contentDescription = if (showLabel) null else stringResource(appearance.label),
+                modifier = Modifier.padding(2.dp).size(20.dp),
+            )
+            if (showLabel) {
                 Text(
                     text = stringResource(appearance.label),
                     modifier = Modifier.padding(start = 4.dp),
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
-        } else {
-            Icon(
-                imageVector = appearance.icon,
-                contentDescription = stringResource(appearance.label),
-                modifier = Modifier.padding(4.dp).size(16.dp),
-            )
         }
     }
 }

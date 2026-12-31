@@ -7,9 +7,10 @@ import ru.landilf.memeorganizer.domain.model.meme.Meme
 import ru.landilf.memeorganizer.domain.model.meme.MemeMediaType
 
 class MemeStorageMapper @Inject constructor() {
-    fun toDomain(entity: MemeEntity): Meme =
+    fun toDomain(entity: MemeEntity, hiddenFromHome: Boolean = false): Meme =
         Meme(
             id = entity.id,
+            hiddenFromHome = hiddenFromHome,
             fileName = entity.fileName,
             mediaType = MemeMediaType.valueOf(entity.mediaType),
             mimeType = entity.mimeType,

@@ -1,11 +1,13 @@
 package ru.landilf.memeorganizer.presentation.library
 
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -32,26 +34,28 @@ internal class LibraryIndexing(
     val indexingEstimateData =
         indexingEstimateSource.estimates
             .map<IndexingEstimateData, IndexingEstimateData?> { it }
-            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+            .stateIn(scope, SharingStarted.WhileSubscribed(5.seconds), null)
 
     val indexingStatuses =
         mediaIndexingRepository
             .observeStatuses()
-            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+            .stateIn(scope, SharingStarted.WhileSubscribed(5.seconds), emptyMap())
     val indexingRuns: StateFlow<List<MediaIndexingRun>?> =
         mediaIndexingRepository
             .observeRuns()
-            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+            .stateIn(scope, SharingStarted.WhileSubscribed(5.seconds), null)
     val updateRuns =
-        updateHistory.observe().stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        updateHistory
+            .observe()
+            .stateIn(scope, SharingStarted.WhileSubscribed(5.seconds), emptyList())
     val indexingProgress =
         indexingRuns
             .map { runs -> MediaIndexingProgress.from(runs.orEmpty().filter { it.isActive }) }
-            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+            .stateIn(scope, SharingStarted.WhileSubscribed(5.seconds), null)
     val indexingQueuePaused =
         mediaIndexingRepository
             .observeQueuePaused()
-            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), false)
+            .stateIn(scope, SharingStarted.WhileSubscribed(5.seconds), false)
     private val _indexingHistoryClearError = MutableStateFlow(false)
     val indexingHistoryClearError = _indexingHistoryClearError.asStateFlow()
     private val _manualIndexingInProgress = MutableStateFlow(false)
@@ -106,10 +110,11 @@ internal class LibraryIndexing(
 
     private fun enqueueQueueOperation(action: suspend () -> Unit) {
         val previous = queueOperation
-        queueOperation = scope.launch {
-            previous?.join()
-            action()
-        }
+        queueOperation =
+            scope.launch {
+                previous?.join()
+                action()
+            }
     }
 
     fun pauseIndexingQueue() {

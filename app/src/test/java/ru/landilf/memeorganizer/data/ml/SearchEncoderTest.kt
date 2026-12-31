@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.data.ml
 
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -61,7 +62,7 @@ class SearchEncoderTest {
 
     @Test
     fun invalidateWaitsForActiveQueryBeforeClosingEngine() = runBlocking {
-        withTimeout(5000) {
+        withTimeout(5.seconds) {
             val session = SearchEncoder<Any, Engine> { throw it }
             val finish = CompletableDeferred<Unit>()
             val entered = CompletableDeferred<Unit>()
@@ -88,7 +89,7 @@ class SearchEncoderTest {
 
     @Test
     fun concurrentQueryReusesWarmupAndUpdateReleasesOldEngine() = runBlocking {
-        withTimeout(5000) {
+        withTimeout(5.seconds) {
             val session = SearchEncoder<Any, Engine> { throw it }
             val model = Any()
             val ready = CompletableDeferred<Unit>()
@@ -127,7 +128,7 @@ class SearchEncoderTest {
 
     @Test
     fun replacingQueryDuringEncodingKeepsWarmSession() = runBlocking {
-        withTimeout(5000) {
+        withTimeout(5.seconds) {
             val session = SearchEncoder<Any, Engine> { throw it }
             val model = Any()
             session.enter()
@@ -164,7 +165,7 @@ class SearchEncoderTest {
 
     @Test
     fun leavingDuringOpenReleasesEngineAfterUse() = runBlocking {
-        withTimeout(5000) {
+        withTimeout(5.seconds) {
             val session = SearchEncoder<Any, Engine> { throw it }
             val ready = CompletableDeferred<Unit>()
             val engine = Engine()

@@ -26,7 +26,10 @@ import ru.landilf.memeorganizer.fixtures.imageMeme
 class ImportViewModelTest {
     @get:Rule val mainDispatcher = MainDispatcherRule()
     private val meme = imageMeme(id = 7, fileName = "cat.png")
+    private val grantRequests = mutableListOf<Set<String>>()
     private val attempts = mutableListOf<String>()
+    private var failQueue = false
+    private var failDetails = false
     private val queued = mutableListOf<List<Long>>()
     private val saved = mutableMapOf<Long, MemeDetails>()
     private var importFile: (String) -> ImportResult = {
@@ -40,9 +43,10 @@ class ImportViewModelTest {
         object : MemeDetailsRepository {
             override fun observeTags() = flowOf(emptyList<TagSuggestion>())
 
-            override suspend fun load(memeId: Long) = MemeDetails("", emptyList())
+            override suspend fun load(memeId: Long) = saved[memeId] ?: MemeDetails("", emptyList())
 
             override suspend fun save(memeId: Long, details: MemeDetails) {
+                check(!failDetails)
                 saved[memeId] = details
             }
 
@@ -58,6 +62,7 @@ class ImportViewModelTest {
 
             override suspend fun enqueueAll(memeIds: List<Long>): Int {
                 queued.add(memeIds.toList())
+                check(!failQueue)
                 return memeIds.size
             }
 
@@ -88,6 +93,114 @@ class ImportViewModelTest {
             override fun observeQueuePaused() = flowOf(false)
         }
 
+    @Test
+    fun oversizedBatchIsNeverPartiallyRestoredAndShrinkingRestoresDrafts() {
+        val handle = SavedStateHandle()
+        val vm = createViewModel(handle)
+        val sources = List(10000) { "content://media/external/$it" }
+        vm.setSources(sources)
+        val draft = MemeDetails("cat", emptyList())
+        vm.updateDetails(sources.first(), draft)
+        assertEquals(sources, vm.state.value.sources)
+        val restored = createViewModel(handle)
+        assertTrue(restored.state.value.sources.isEmpty())
+        assertEquals(ImportSummary.DraftUnavailable, restored.state.value.summary)
+        vm.remove(sources.drop(1).toSet())
+        assertEquals(
+            mapOf(sources.first() to draft),
+            createViewModel(handle).state.value.detailsBySource,
+        )
+    }
+
+    @Test
+    fun failedRetryIsVisible() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = createViewModel(SavedStateHandle())
+            importFile = { ImportResult.Imported(meme) }
+            failQueue = true
+            vm.setSources(listOf("one"))
+            vm.startImport()
+            testScheduler.advanceUntilIdle()
+            assertEquals(2, queued.size)
+            assertEquals(ImportSummary.Interrupted(1, true), vm.state.value.summary)
+        }
+
+    @Test
+    fun savedFileIsQueuedEvenWhenDetailsFail() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = createViewModel(SavedStateHandle())
+            importFile = { ImportResult.Imported(meme) }
+            failDetails = true
+            vm.setSources(listOf("one"))
+            vm.updateDetails("one", MemeDetails("cat", emptyList()))
+            vm.startImport()
+            testScheduler.advanceUntilIdle()
+            assertEquals(listOf(listOf(7L)), queued)
+            assertEquals(ImportSummary.Interrupted(1), vm.state.value.summary)
+        }
+
+    @Test
+    fun retryRestoresDetailsOnlyForTheOriginalImport() =
+        runTest(mainDispatcher.dispatcher) {
+            val handle = SavedStateHandle()
+            val vm = createViewModel(handle)
+            val draft = MemeDetails("cat", listOf("pet"))
+            vm.setSources(listOf("one"))
+            vm.updateDetails("one", draft)
+            importFile = { ImportResult.Imported(meme) }
+            failDetails = true
+            vm.startImport()
+            testScheduler.advanceUntilIdle()
+            failDetails = false
+            val restored = createViewModel(handle)
+            for (duplicate in
+                listOf(
+                    ImportResult.Duplicate(meme.copy(id = 8L)),
+                    ImportResult.Duplicate(meme.copy(contentHash = "other")),
+                    ImportResult.Duplicate(meme, inTrash = true),
+                )) {
+                importFile = { duplicate }
+                restored.startImport()
+                testScheduler.advanceUntilIdle()
+                assertTrue(saved.isEmpty())
+                assertEquals(draft, restored.state.value.detailsBySource["one"])
+            }
+            importFile = { ImportResult.Duplicate(meme) }
+            val edit = MemeDetails("edited", emptyList())
+            saved[meme.id] = edit
+            restored.startImport()
+            testScheduler.advanceUntilIdle()
+            assertEquals(edit, saved[meme.id])
+            assertEquals(
+                ImportSummary.Completed(0, 0, 1, detailsConflict = true),
+                restored.state.value.summary,
+            )
+            assertEquals(draft, restored.state.value.detailsBySource["one"])
+            saved.clear()
+            restored.startImport()
+            testScheduler.advanceUntilIdle()
+            assertEquals(draft, saved[meme.id])
+            assertTrue(createViewModel(handle).state.value.sources.isEmpty())
+            assertEquals(listOf(listOf(7L), listOf(7L)), queued)
+        }
+
+    @Test
+    fun editingDraftAcrossSizeLimitRestoresTheWholeBatch() {
+        val handle = SavedStateHandle()
+        val vm = createViewModel(handle)
+        vm.setSources(listOf("one", "two"))
+        val draft = MemeDetails("cat", emptyList())
+        vm.updateDetails("one", draft)
+        vm.updateDetails("two", MemeDetails("x".repeat(65536), emptyList()))
+        assertEquals(ImportSummary.DraftUnavailable, createViewModel(handle).state.value.summary)
+        vm.updateDetails("two", draft)
+        vm.updateDetails("one", draft.copy(description = "dog"))
+        assertEquals(
+            vm.state.value.detailsBySource,
+            createViewModel(handle).state.value.detailsBySource,
+        )
+    }
+
     private fun createViewModel(savedState: SavedStateHandle) =
         ImportViewModel(
             importMemes = ImportMemesUseCase(repository, {}),
@@ -95,7 +208,46 @@ class ImportViewModelTest {
             saveMemeDetails = SaveMemeDetailsUseCase(detailsRepository),
             mediaIndexingRepository = mediaIndexingRepository,
             savedStateHandle = savedState,
+            grants = { grantRequests.add(it) },
         )
+
+    @Test
+    fun onlyPickerGrantsAreRetainedUntilRemovalOrDismissal() =
+        runTest(mainDispatcher.dispatcher) {
+            importFile = { ImportResult.Imported(meme) }
+            val vm = createViewModel(SavedStateHandle())
+            vm.setSources(listOf("one", "two", "two"), explicitPick = true, persistAccess = true)
+            testScheduler.advanceUntilIdle()
+            assertEquals(setOf("one", "two"), grantRequests.last())
+            vm.remove(setOf("one"))
+            testScheduler.advanceUntilIdle()
+            assertEquals(setOf("two"), grantRequests.last())
+            vm.startImport(deleteOriginals = true)
+            testScheduler.advanceUntilIdle()
+            assertTrue(vm.state.value.sources.isEmpty())
+            assertEquals(setOf("two"), grantRequests.last())
+            vm.clearSummary()
+            testScheduler.advanceUntilIdle()
+            assertTrue(grantRequests.last().isEmpty())
+        }
+
+    @Test
+    fun photoPickerRetainsFailedSourcesWithoutAllowingOriginalRemoval() =
+        runTest(mainDispatcher.dispatcher) {
+            importFile = {
+                if (it == "ok") ImportResult.Imported(meme)
+                else ImportResult.Failed(ImportFailure.SourceUnavailable)
+            }
+            val vm = createViewModel(SavedStateHandle())
+            vm.setSources(listOf("ok", "bad"), persistAccess = true)
+            vm.startImport(deleteOriginals = true)
+            testScheduler.advanceUntilIdle()
+            assertEquals(setOf("bad"), grantRequests.last())
+            assertTrue((vm.state.value.summary as ImportSummary.Completed).originals.isEmpty())
+            vm.setSources(listOf("shared"))
+            testScheduler.advanceUntilIdle()
+            assertTrue(grantRequests.last().isEmpty())
+        }
 
     @Test
     fun `selection and removal preserve remaining sources`() {

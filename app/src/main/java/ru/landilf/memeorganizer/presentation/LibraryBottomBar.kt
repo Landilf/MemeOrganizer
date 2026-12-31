@@ -27,25 +27,31 @@ internal enum class MainTab(val title: Int, val icon: ImageVector, val message: 
 internal fun LibraryBottomBar(
     currentPage: Int,
     onPageSelected: (Int) -> Unit,
+    albumCount: Int,
+    deletableAlbumIds: Set<Long>,
     albumWithOptions: Album?,
-    onRename: (Album) -> Unit,
-    onDeleteAlbum: (Album) -> Unit,
+    onEdit: (Album) -> Unit,
+    onDeleteAlbum: (Set<Long>) -> Unit,
     hasSelection: Boolean,
     onSelectAll: () -> Unit,
     onAddToAlbum: () -> Unit,
     onDeleteSelection: () -> Unit,
 ) {
-    if (albumWithOptions != null)
+    if (albumCount > 0)
         NavigationBar {
             SelectionAction(
-                stringResource(R.string.albums_rename),
+                stringResource(R.string.albums_edit),
                 Icons.Default.Edit,
-                onClick = { onRename(albumWithOptions) },
+                onClick = { albumWithOptions?.let(onEdit) },
+                enabled = albumWithOptions != null,
             )
             SelectionAction(
-                stringResource(R.string.albums_delete),
+                stringResource(
+                    if (albumCount > 1) R.string.albums_delete_many else R.string.albums_delete
+                ),
                 Icons.Default.Delete,
-                onClick = { onDeleteAlbum(albumWithOptions) },
+                onClick = { onDeleteAlbum(deletableAlbumIds) },
+                enabled = deletableAlbumIds.size == albumCount,
             )
         }
     else if (hasSelection)
@@ -69,20 +75,30 @@ internal fun LibraryBottomBar(
     else
         NavigationBar {
             MainTab.entries.forEachIndexed { index, tab ->
-                NavigationBarItem(
-                    selected = currentPage == index,
-                    onClick = { onPageSelected(index) },
-                    icon = { Icon(tab.icon, contentDescription = null) },
-                    label = { Text(stringResource(tab.title)) },
-                    colors =
-                        NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary,
-                            unselectedIconColor = MaterialTheme.colorScheme.primary,
-                            unselectedTextColor = MaterialTheme.colorScheme.primary,
-                        ),
-                )
+                LibraryTab(tab.title, tab.icon, currentPage == index) { onPageSelected(index) }
             }
         }
+}
+
+@Composable
+internal fun RowScope.LibraryTab(
+    title: Int,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    NavigationBarItem(
+        selected = selected,
+        onClick = onClick,
+        icon = { Icon(icon, contentDescription = null) },
+        label = { Text(stringResource(title)) },
+        colors =
+            NavigationBarItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.primary,
+                unselectedIconColor = MaterialTheme.colorScheme.primary,
+                unselectedTextColor = MaterialTheme.colorScheme.primary,
+            ),
+    )
 }

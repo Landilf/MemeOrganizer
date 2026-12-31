@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -36,11 +35,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import ru.landilf.memeorganizer.BuildConfig
 import ru.landilf.memeorganizer.R
-import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
+import ru.landilf.memeorganizer.domain.model.settings.AppSettings
+import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
 import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
-import ru.landilf.memeorganizer.presentation.common.ErrorDetails
-import ru.landilf.memeorganizer.presentation.common.OperationDialog
 import ru.landilf.memeorganizer.presentation.common.dialogListMaxHeight
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
 import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
@@ -48,19 +46,15 @@ import ru.landilf.memeorganizer.presentation.theme.appTopBarColors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeveloperScreen(
+    settings: AppSettings,
     viewModel: DeveloperViewModel,
     onDisableDeveloperMode: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val status by viewModel.status.collectAsStateWithLifecycle()
-    val exportedFile by viewModel.exportedFile.collectAsStateWithLifecycle()
-    val testErrorDetails by viewModel.testErrorDetails.collectAsStateWithLifecycle()
-    val cancelling by viewModel.cancelling.collectAsStateWithLifecycle()
-    val reindexedCount by viewModel.reindexedCount.collectAsStateWithLifecycle()
-    val memes by viewModel.memes.collectAsStateWithLifecycle()
-    val modelReleaseState by viewModel.modelReleaseState.collectAsStateWithLifecycle()
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val memes = viewModel.memes.collectAsStateWithLifecycle().value
+    val modelReleaseState by viewModel.models.modelReleaseState.collectAsStateWithLifecycle()
     val parallelism =
         remember(settings.indexingParallelism) {
             SliderState(settings.indexingParallelism.toFloat(), steps = 5, trackRange = 1f..7f)
@@ -77,12 +71,12 @@ fun DeveloperScreen(
         }
     DeveloperModelReleaseDialog(
         state = modelReleaseState,
-        onDismiss = viewModel::dismissModelReleasePicker,
-        onRetry = viewModel::openModelReleasePicker,
-        onSelect = viewModel::selectModelRelease,
-        onConfirm = viewModel::installSelectedModelRelease,
-        onDismissSelection = viewModel::dismissModelReleaseSelection,
-        onCancelInstall = viewModel::cancelModelInstall,
+        onDismiss = viewModel.models::dismissModelReleasePicker,
+        onRetry = viewModel.models::openModelReleasePicker,
+        onSelect = viewModel.models::selectModelRelease,
+        onConfirm = viewModel.models::installSelectedModelRelease,
+        onDismissSelection = viewModel.models::dismissModelReleaseSelection,
+        onCancelInstall = viewModel.models::cancelModelInstall,
     )
     Scaffold(
         topBar = {
@@ -93,7 +87,7 @@ fun DeveloperScreen(
             )
         }
     ) { padding ->
-        if (failurePickerVisible) {
+        if (failurePickerVisible && memes != null) {
             AlertDialog(
                 onDismissRequest = { failurePickerVisible = false },
                 title = { Text(stringResource(R.string.developer_simulate_failure_title)) },
@@ -132,17 +126,13 @@ fun DeveloperScreen(
                 .padding(AppSpacing.screen)
                 .verticalScroll(rememberScrollState())
         ) {
-            OutlinedButton(
-                onClick = onDisableDeveloperMode,
-                modifier = Modifier.fillMaxWidth().padding(bottom = AppSpacing.section),
-            ) {
-                ButtonLabel(stringResource(R.string.developer_mode_disable))
-            }
-            SettingsSectionTitle(
+            SettingsSectionTitle(stringResource(R.string.developer_section_indexing))
+            SettingsSubsectionTitle(
                 stringResource(
                     R.string.developer_indexing_parallelism,
                     parallelism.value.roundToInt(),
-                )
+                ),
+                modifier = Modifier.padding(top = AppSpacing.subsection),
             )
             Slider(
                 state = parallelism,
@@ -155,7 +145,7 @@ fun DeveloperScreen(
                 stringResource(R.string.developer_indexing_parallelism_description),
                 modifier = Modifier.padding(bottom = AppSpacing.section),
             )
-            SettingsSectionTitle(
+            SettingsSubsectionTitle(
                 stringResource(
                     R.string.developer_video_ocr_fps,
                     videoOcrFpsQuarters.value.roundToInt() / 4f,
@@ -168,11 +158,13 @@ fun DeveloperScreen(
                     viewModel.setVideoOcrFpsQuarters(videoOcrFpsQuarters.value.roundToInt())
                 },
             )
-            SettingsCaption(
-                stringResource(R.string.developer_video_ocr_fps_description),
-                modifier = Modifier.padding(bottom = AppSpacing.section),
+            SettingsCaption(stringResource(R.string.developer_video_ocr_fps_description))
+            SettingsSectionDivider()
+            SettingsSectionTitle(stringResource(R.string.developer_section_logs))
+            SettingsDescription(
+                stringResource(R.string.developer_logs_description),
+                modifier = Modifier.padding(top = AppSpacing.caption),
             )
-            SettingsDescription(stringResource(R.string.developer_logs_description))
             androidx.compose.foundation.layout.Row(
                 Modifier.padding(top = AppSpacing.section),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -183,15 +175,19 @@ fun DeveloperScreen(
                     modifier = Modifier.padding(start = AppSpacing.element),
                 )
             }
-            if (includeMedia)
+            AnimatedExpander(includeMedia) {
                 SettingsCaption(stringResource(R.string.developer_include_media_warning))
+            }
             LogExportActions(
                 folderName = settings.logDirectoryName,
+                folderUri = settings.logDirectoryUri,
                 includeMedia = includeMedia,
                 enabled = !status.isBusy(),
                 onChooseFolder = viewModel::chooseLogFolder,
-                onExport = viewModel::export,
+                onExport = { viewModel.export(it, settings) },
             )
+            SettingsSectionDivider()
+            SettingsSectionTitle(stringResource(R.string.developer_section_library_models))
             OutlinedButton(
                 onClick = {
                     if (
@@ -214,6 +210,15 @@ fun DeveloperScreen(
                 ButtonLabel(stringResource(R.string.developer_reindex_all))
             }
             OutlinedButton(
+                onClick = viewModel.models::openModelReleasePicker,
+                enabled = !status.isBusy() && modelReleaseState.progress == null,
+                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
+            ) {
+                ButtonLabel(stringResource(R.string.developer_model_release_picker))
+            }
+            SettingsSectionDivider()
+            SettingsSectionTitle(stringResource(R.string.developer_section_diagnostics))
+            OutlinedButton(
                 onClick = viewModel::runFusionSmokeTest,
                 enabled = !status.isBusy(),
                 modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
@@ -234,212 +239,32 @@ fun DeveloperScreen(
             ) {
                 ButtonLabel(stringResource(R.string.developer_asr_smoke_test))
             }
-            OutlinedButton(
-                onClick = viewModel::openModelReleasePicker,
-                enabled = !status.isBusy() && modelReleaseState.progress == null,
-                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
-            ) {
-                ButtonLabel(stringResource(R.string.developer_model_release_picker))
-            }
             if (BuildConfig.DEBUG) {
                 OutlinedButton(
                     onClick = { failurePickerVisible = true },
-                    enabled = !status.isBusy() && memes.isNotEmpty(),
+                    enabled = !status.isBusy() && !memes.isNullOrEmpty(),
                     modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.subsection),
                 ) {
                     ButtonLabel(stringResource(R.string.developer_simulate_failure))
                 }
-                if (memes.isEmpty()) {
+                if (memes?.isEmpty() == true) {
                     SettingsCaption(
                         stringResource(R.string.developer_simulate_failure_hint),
                         Modifier.padding(top = AppSpacing.caption),
                     )
                 }
             }
-            if (status != DebugExportStatus.Idle) {
-                OperationDialog(
-                    title = stringResource(R.string.developer_operation_title),
-                    busy = status.isBusy(),
-                    cancelling = cancelling,
-                    onCancel = viewModel::cancelOperation,
-                    onDismiss = viewModel::clearStatus,
-                    content = {
-                        Column {
-                            if (cancelling) Text(stringResource(R.string.operation_cancelling))
-                            else {
-                                when (status) {
-                                    DebugExportStatus.SavingLogFolder ->
-                                        DeveloperProgress(R.string.developer_log_folder_saving)
-
-                                    DebugExportStatus.LogFolderError ->
-                                        Text(
-                                            stringResource(
-                                                R.string.settings_automatic_backup_directory_error
-                                            )
-                                        )
-
-                                    DebugExportStatus.Exporting ->
-                                        DeveloperProgress(R.string.developer_export_in_progress)
-
-                                    DebugExportStatus.Reindexing ->
-                                        DeveloperProgress(R.string.developer_reindexing)
-
-                                    DebugExportStatus.TestingFusion ->
-                                        DeveloperProgress(R.string.developer_fusion_smoke_testing)
-
-                                    DebugExportStatus.TestingOcr ->
-                                        DeveloperProgress(R.string.developer_ocr_smoke_testing)
-
-                                    DebugExportStatus.TestingAsr ->
-                                        DeveloperProgress(R.string.developer_asr_smoke_testing)
-
-                                    DebugExportStatus.SimulatingIndexingFailure ->
-                                        DeveloperProgress(
-                                            R.string.developer_simulate_failure_running
-                                        )
-
-                                    DebugExportStatus.ExportSuccess ->
-                                        Text(
-                                            stringResource(
-                                                R.string.developer_export_success,
-                                                exportedFile,
-                                            ),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.ExportError ->
-                                        Text(
-                                            stringResource(R.string.developer_export_error),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.ExportCleanupError ->
-                                        Text(
-                                            stringResource(R.string.developer_export_cleanup_error),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.ReindexSuccess ->
-                                        Text(
-                                            stringResource(
-                                                R.string.developer_reindex_success,
-                                                reindexedCount,
-                                            ),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.ReindexModelUnavailable ->
-                                        Text(
-                                            stringResource(
-                                                R.string.developer_reindex_model_unavailable
-                                            ),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.ReindexError ->
-                                        Text(
-                                            stringResource(R.string.developer_reindex_error),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.FusionTestSuccess ->
-                                        Text(
-                                            stringResource(R.string.developer_fusion_smoke_success),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.FusionTestUnavailable ->
-                                        Text(
-                                            stringResource(
-                                                R.string.developer_fusion_smoke_unavailable
-                                            ),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.FusionTestError ->
-                                        Text(
-                                            stringResource(R.string.developer_fusion_smoke_error),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.OcrTestSuccess ->
-                                        Text(
-                                            stringResource(R.string.developer_ocr_smoke_success),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-                                    DebugExportStatus.OcrTestUnavailable ->
-                                        Text(
-                                            stringResource(
-                                                R.string.developer_ocr_smoke_unavailable
-                                            ),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-                                    DebugExportStatus.OcrTestError ->
-                                        Text(
-                                            stringResource(R.string.developer_ocr_smoke_error),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.AsrTestSuccess ->
-                                        Text(
-                                            stringResource(R.string.developer_asr_smoke_success),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.AsrTestUnavailable ->
-                                        Text(
-                                            stringResource(
-                                                R.string.developer_asr_smoke_unavailable
-                                            ),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.AsrTestError ->
-                                        Text(
-                                            stringResource(R.string.developer_asr_smoke_error),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.SimulatedIndexingFailure ->
-                                        Text(
-                                            stringResource(
-                                                R.string.developer_simulate_failure_success
-                                            ),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.SimulatedIndexingFailureError ->
-                                        Text(
-                                            stringResource(
-                                                R.string.developer_simulate_failure_error
-                                            ),
-                                            Modifier.padding(top = AppSpacing.section),
-                                        )
-
-                                    DebugExportStatus.Idle -> Unit
-                                }
-                                if (
-                                    testErrorDetails != null &&
-                                        status in
-                                            setOf(
-                                                DebugExportStatus.FusionTestError,
-                                                DebugExportStatus.OcrTestError,
-                                                DebugExportStatus.AsrTestError,
-                                            )
-                                ) {
-                                    ErrorDetails(testErrorDetails.orEmpty())
-                                }
-                            }
-                        }
-                    },
-                )
+            SettingsSectionDivider()
+            OutlinedButton(onClick = onDisableDeveloperMode, modifier = Modifier.fillMaxWidth()) {
+                ButtonLabel(stringResource(R.string.developer_mode_disable))
             }
+            DeveloperOperationDialog(viewModel, status)
             if (
                 !modelReleaseState.visible &&
                     modelReleaseState.notice == ModelUpdateNotice.Installed
             ) {
                 AlertDialog(
-                    onDismissRequest = viewModel::dismissModelReleasePicker,
+                    onDismissRequest = viewModel.models::dismissModelReleasePicker,
                     title = { Text(stringResource(R.string.developer_model_release_picker_title)) },
                     text = {
                         Text(
@@ -448,7 +273,7 @@ fun DeveloperScreen(
                         )
                     },
                     confirmButton = {
-                        TextButton(onClick = viewModel::dismissModelReleasePicker) {
+                        TextButton(onClick = viewModel.models::dismissModelReleasePicker) {
                             ButtonLabel(stringResource(R.string.ok_button))
                         }
                     },
@@ -456,10 +281,4 @@ fun DeveloperScreen(
             }
         }
     }
-}
-
-@Composable
-private fun DeveloperProgress(@StringRes messageRes: Int) {
-    Text(stringResource(messageRes), Modifier.padding(top = AppSpacing.section))
-    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = AppSpacing.element))
 }

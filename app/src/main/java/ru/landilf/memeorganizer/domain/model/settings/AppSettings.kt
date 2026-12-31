@@ -45,6 +45,7 @@ data class AppSettings(
     val alternativeDropdownMenus: Boolean = false,
     val searchAsYouType: Boolean = false,
     val expandableSortMenu: Boolean = false,
+    val systemShareMenu: Boolean = false,
     val librarySort: LibrarySort = LibrarySort.AddedAt,
     val librarySortDirection: SortDirection = SortDirection.Descending,
     val showRecentlyAddedAlbum: Boolean = true,

@@ -20,17 +20,26 @@ class PublishedBackupTest {
         val state = context.getSharedPreferences(name, Context.MODE_PRIVATE)
         val store = PublishedBackup(context, state)
         val resolver = context.contentResolver
-        fun publish() = store.publish { output ->
-            ZipOutputStream(output).use {
-                it.putNextEntry(ZipEntry("manifest.json"))
-                it.write("{}".toByteArray())
-                it.closeEntry()
+        fun publish() =
+            store.publish { output ->
+                ZipOutputStream(output).use {
+                    it.putNextEntry(ZipEntry("manifest.json"))
+                    it.write("{}".toByteArray())
+                    it.closeEntry()
+                }
             }
-        }
         try {
             publish()
+            val nameOnDisk = requireNotNull(state.getString("name", null))
+            assertTrue(
+                nameOnDisk.startsWith("meme-organizer-library-backup-auto-") &&
+                    nameOnDisk.endsWith(".zip")
+            )
             val old = requireNotNull(state.getString("uri", null)).toUri()
             val bytes = requireNotNull(resolver.openInputStream(old)).use { it.readBytes() }
+            store.prepareFolderViaMediaStore()
+            assertEquals(old.toString(), state.getString("uri", null))
+            assertTrue(store.exists(verify = true))
             assertThrows(IOException::class.java) {
                 store.publish {
                     it.write(1)

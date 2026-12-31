@@ -74,45 +74,48 @@ constructor(
     fun checkForUpdates(manual: Boolean = true) {
         if (_state.value.checking || _state.value.downloadProgress != null) return
         _state.update { it.copy(checking = true, notice = AppUpdateNotice.None) }
-        checkJob = viewModelScope.launch {
-            try {
-                val period = settingsRepository.observeSettings().first().updateCheckPeriod
-                when (val result = updater.check(manual, period.days * 24 * 60 * 60 * 1_000)) {
-                    is AppUpdateCheck.Available ->
-                        _state.update { it.copy(checking = false, available = result.release) }
-                    AppUpdateCheck.UpToDate ->
-                        _state.update {
-                            it.copy(
-                                checking = false,
-                                notice =
-                                    if (manual) AppUpdateNotice.UpToDate else AppUpdateNotice.None,
-                            )
-                        }
-                    AppUpdateCheck.Offline ->
-                        _state.update {
-                            it.copy(
-                                checking = false,
-                                notice =
-                                    if (manual) AppUpdateNotice.Offline else AppUpdateNotice.None,
-                            )
-                        }
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                AppLogger.mlError(error) { "app_update.check.failed" }
-                val notice =
-                    if (error is GitHubHttpException && error.rateLimited) {
-                        AppUpdateNotice.RateLimited
-                    } else AppUpdateNotice.Error
-                _state.update {
-                    it.copy(
-                        checking = false,
-                        notice = if (manual) notice else AppUpdateNotice.None,
-                    )
+        checkJob =
+            viewModelScope.launch {
+                try {
+                    val period = settingsRepository.observeSettings().first().updateCheckPeriod
+                    when (val result = updater.check(manual, period.days * 24 * 60 * 60 * 1_000)) {
+                        is AppUpdateCheck.Available ->
+                            _state.update { it.copy(checking = false, available = result.release) }
+                        AppUpdateCheck.UpToDate ->
+                            _state.update {
+                                it.copy(
+                                    checking = false,
+                                    notice =
+                                        if (manual) AppUpdateNotice.UpToDate
+                                        else AppUpdateNotice.None,
+                                )
+                            }
+                        AppUpdateCheck.Offline ->
+                            _state.update {
+                                it.copy(
+                                    checking = false,
+                                    notice =
+                                        if (manual) AppUpdateNotice.Offline
+                                        else AppUpdateNotice.None,
+                                )
+                            }
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    AppLogger.mlError(error) { "app_update.check.failed" }
+                    val notice =
+                        if (error is GitHubHttpException && error.rateLimited) {
+                            AppUpdateNotice.RateLimited
+                        } else AppUpdateNotice.Error
+                    _state.update {
+                        it.copy(
+                            checking = false,
+                            notice = if (manual) notice else AppUpdateNotice.None,
+                        )
+                    }
                 }
             }
-        }
     }
 
     fun postpone(release: AppRelease) {
@@ -130,52 +133,55 @@ constructor(
                 notice = AppUpdateNotice.None,
             )
         }
-        downloadJob = viewModelScope.launch {
-            try {
-                val apk =
-                    updater.download(release) { bytes, total ->
-                        _state.update {
-                            it.copy(downloadProgress = (bytes.toFloat() / total).coerceIn(0f, 1f))
+        downloadJob =
+            viewModelScope.launch {
+                try {
+                    val apk =
+                        updater.download(release) { bytes, total ->
+                            _state.update {
+                                it.copy(
+                                    downloadProgress = (bytes.toFloat() / total).coerceIn(0f, 1f)
+                                )
+                            }
                         }
+                    _state.update { it.copy(downloadProgress = null, downloadedApk = apk) }
+                } catch (error: CancellationException) {
+                    _state.update {
+                        it.copy(
+                            downloadProgress = null,
+                            available = null,
+                            notice = AppUpdateNotice.None,
+                        )
                     }
-                _state.update { it.copy(downloadProgress = null, downloadedApk = apk) }
-            } catch (error: CancellationException) {
-                _state.update {
-                    it.copy(
-                        downloadProgress = null,
-                        available = null,
-                        notice = AppUpdateNotice.None,
-                    )
-                }
-                throw error
-            } catch (_: AppUpdateOfflineException) {
-                _state.update {
-                    it.copy(
-                        downloadProgress = null,
-                        failureVisible = true,
-                        notice = AppUpdateNotice.Offline,
-                    )
-                }
-            } catch (error: AppUpdateIncompatibleException) {
-                AppLogger.mlError(error) { "app_update.incompatible" }
-                _state.update {
-                    it.copy(
-                        downloadProgress = null,
-                        failureVisible = true,
-                        notice = AppUpdateNotice.Incompatible,
-                    )
-                }
-            } catch (error: Exception) {
-                AppLogger.mlError(error) { "app_update.download.failed" }
-                _state.update {
-                    it.copy(
-                        downloadProgress = null,
-                        failureVisible = true,
-                        notice = AppUpdateNotice.Error,
-                    )
+                    throw error
+                } catch (_: AppUpdateOfflineException) {
+                    _state.update {
+                        it.copy(
+                            downloadProgress = null,
+                            failureVisible = true,
+                            notice = AppUpdateNotice.Offline,
+                        )
+                    }
+                } catch (error: AppUpdateIncompatibleException) {
+                    AppLogger.mlError(error) { "app_update.incompatible" }
+                    _state.update {
+                        it.copy(
+                            downloadProgress = null,
+                            failureVisible = true,
+                            notice = AppUpdateNotice.Incompatible,
+                        )
+                    }
+                } catch (error: Exception) {
+                    AppLogger.mlError(error) { "app_update.download.failed" }
+                    _state.update {
+                        it.copy(
+                            downloadProgress = null,
+                            failureVisible = true,
+                            notice = AppUpdateNotice.Error,
+                        )
+                    }
                 }
             }
-        }
     }
 
     fun clearDownloadedApk(notice: AppUpdateNotice = AppUpdateNotice.None) {

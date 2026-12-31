@@ -5,6 +5,7 @@ import androidx.core.net.toUri
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import javax.inject.Provider
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +81,7 @@ class MemeOrganizerApplication : Application() {
             .invalidationTracker
             .createFlow("memes", "tags", "meme_tags", "albums", "album_memes")
             .collectLatest {
-                delay(1500)
+                delay(1_500.milliseconds)
                 imports.get().awaitIdle()
                 val changed =
                     try {

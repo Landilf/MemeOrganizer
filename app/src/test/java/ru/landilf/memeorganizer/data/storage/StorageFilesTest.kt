@@ -6,6 +6,9 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import ru.landilf.memeorganizer.domain.repository.StorageChanged
+import ru.landilf.memeorganizer.domain.repository.StorageEntry
+import ru.landilf.memeorganizer.domain.repository.StorageGroup
 
 class StorageFilesTest {
     @get:Rule val folder = TemporaryFolder()
@@ -51,6 +54,61 @@ class StorageFilesTest {
         create("files/thumbnails/.a.webp.tmp")
         val allowed = StorageGroup.entries.flatMap { storage().candidates(it) }
         assertEquals(setOf(old, partial, thumbnail), allowed.toSet())
+    }
+
+    @Test
+    fun separatesKnownFilesAndListsUnknownFilesLargestFirst() {
+        val safety = create("files/before-restore.zip", 9)
+        val apk = create("cache/app_update/MemeOrganizer.apk", 8)
+        val partial = create("cache/app_update/download.tmp", 3)
+        val settings = create("files/datastore/search.preferences_pb", 2)
+        val journal = create("files/.library-restore.json")
+        val unknown = create("cache/app_update/other.apk", 4)
+        val recovery = create("files/.restore-x/memes/a", 7)
+        val storage = storage()
+        val report = storage.report(0, 0)
+        assertEquals(34L, report.total)
+        assertEquals(9L, report.bytes.getValue(StorageGroup.SafetyCopy))
+        assertEquals(11L, report.bytes.getValue(StorageGroup.Installers))
+        assertEquals(3L, report.bytes.getValue(StorageGroup.Service))
+        assertEquals(11L, report.bytes.getValue(StorageGroup.Other))
+        assertEquals(
+            listOf(
+                StorageEntry("files/.restore-x/memes/a", 7),
+                StorageEntry("cache/app_update/other.apk", 4),
+            ),
+            report.otherFiles,
+        )
+        storage.clearConfirmed(StorageGroup.Installers, report)
+        assertFalse(apk.exists() || partial.exists())
+        assertTrue(safety.exists())
+        storage.clearConfirmed(StorageGroup.SafetyCopy, report)
+        assertFalse(safety.exists())
+        assertTrue(listOf(settings, journal, unknown, recovery).all { it.exists() })
+        assertThrows(IllegalArgumentException::class.java) {
+            storage.clearConfirmed(StorageGroup.Other, report)
+        }
+    }
+
+    @Test
+    fun staleConfirmationCannotDeleteReplacementOrFollowDirectoryLink() {
+        val safety = create("files/before-restore.zip")
+        val apk = create("cache/app_update/MemeOrganizer.apk")
+        val storage = storage()
+        val report = storage.report(0, 0)
+        safety.appendText("new archive")
+        assertThrows(StorageChanged::class.java) {
+            storage.clearConfirmed(StorageGroup.SafetyCopy, report)
+        }
+        assertTrue(safety.exists())
+        val moved = folder.root.resolve("moved")
+        val directory = apk.parentFile!!
+        Files.move(directory.toPath(), moved.toPath())
+        Files.createSymbolicLink(directory.toPath(), moved.toPath())
+        assertThrows(StorageChanged::class.java) {
+            storage.clearConfirmed(StorageGroup.Installers, report)
+        }
+        assertTrue(apk.exists())
     }
 
     @Test

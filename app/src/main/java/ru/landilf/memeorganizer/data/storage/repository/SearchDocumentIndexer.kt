@@ -21,14 +21,15 @@ internal class SearchDocumentIndexer(
         force: Boolean = false,
         profile: IndexingProfile? = null,
     ): Int {
-        val pending = documents.filter { document ->
-            val text = documentText(document)
-            val current = embeddingDao.getByMemeId(document.memeId)
-            text.isNotBlank() &&
-                (force ||
-                    current?.modelSha256 != modelPackage.modelSha256 ||
-                    current.contentFingerprint != fingerprint(text))
-        }
+        val pending =
+            documents.filter { document ->
+                val text = documentText(document)
+                val current = embeddingDao.getByMemeId(document.memeId)
+                text.isNotBlank() &&
+                    (force ||
+                        current?.modelSha256 != modelPackage.modelSha256 ||
+                        current.contentFingerprint != fingerprint(text))
+            }
         documents
             .filter { documentText(it).isBlank() }
             .forEach { embeddingDao.deleteByMemeId(it.memeId) }

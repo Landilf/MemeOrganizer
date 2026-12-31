@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -13,7 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.core.logging.AppLogger
-import ru.landilf.memeorganizer.core.logging.SearchActionLogWriter
+import ru.landilf.memeorganizer.data.logging.SearchActionLogWriter
 import ru.landilf.memeorganizer.domain.model.search.MemeSearchResult
 import ru.landilf.memeorganizer.domain.usecase.search.PrepareMemeSearchUseCase
 import ru.landilf.memeorganizer.domain.usecase.search.SearchMemesUseCase
@@ -130,28 +131,30 @@ internal constructor(
                 showProcessingHint = false,
             )
         }
-        queryJob = viewModelScope.launch {
-            delay(200)
-            try {
-                val results = searchMemes(query)
-                ensureActive()
-                _state.update { state ->
-                    if (state.query == query) state.copy(results = results, preparing = false)
-                    else state
-                }
-                if (results.isEmpty() && _state.value.query == query) {
-                    observeProcessingHint(query)
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                ensureActive()
-                reportError(error) { "search.query.failed" }
-                _state.update { state ->
-                    if (state.query == query) state.copy(preparing = false, error = true) else state
+        queryJob =
+            viewModelScope.launch {
+                delay(200.milliseconds)
+                try {
+                    val results = searchMemes(query)
+                    ensureActive()
+                    _state.update { state ->
+                        if (state.query == query) state.copy(results = results, preparing = false)
+                        else state
+                    }
+                    if (results.isEmpty() && _state.value.query == query) {
+                        observeProcessingHint(query)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    ensureActive()
+                    reportError(error) { "search.query.failed" }
+                    _state.update { state ->
+                        if (state.query == query) state.copy(preparing = false, error = true)
+                        else state
+                    }
                 }
             }
-        }
     }
 
     private suspend fun observeProcessingHint(query: String) {

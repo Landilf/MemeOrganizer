@@ -147,9 +147,8 @@ internal enum class AutomaticBackupStatus {
     Retrying,
 }
 
-internal fun needsChangeRequest(jobs: List<WorkInfo>): Boolean = jobs.none {
-    it.state == WorkInfo.State.ENQUEUED
-}
+internal fun needsChangeRequest(jobs: List<WorkInfo>): Boolean =
+    jobs.none { it.state == WorkInfo.State.ENQUEUED }
 
 internal fun automaticBackupStatus(jobs: List<WorkInfo>, mode: BackupMode): AutomaticBackupStatus? {
     val waiting = jobs.filter { it.state == WorkInfo.State.ENQUEUED }

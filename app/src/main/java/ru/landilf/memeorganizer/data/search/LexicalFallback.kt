@@ -55,15 +55,16 @@ internal object LexicalFallback {
     fun prefixMatch(queryTokens: List<String>, documentTokens: List<String>): Boolean {
         if (queryTokens.isEmpty()) return false
         var partial = false
-        val allMatch = queryTokens.all { queryToken ->
-            if (queryToken in documentTokens) true
-            else {
-                val found =
-                    queryToken.length >= 3 && documentTokens.any { it.startsWith(queryToken) }
-                partial = partial || found
-                found
+        val allMatch =
+            queryTokens.all { queryToken ->
+                if (queryToken in documentTokens) true
+                else {
+                    val found =
+                        queryToken.length >= 3 && documentTokens.any { it.startsWith(queryToken) }
+                    partial = partial || found
+                    found
+                }
             }
-        }
         return allMatch && partial
     }
 
@@ -73,14 +74,15 @@ internal object LexicalFallback {
     fun fuzzyMatch(queryTokens: List<String>, documentTokens: List<String>): Boolean {
         if (queryTokens.isEmpty()) return false
         var fuzzy = false
-        val allMatch = queryTokens.all { token ->
-            if (token in documentTokens) true
-            else {
-                val found = token.length >= 4 && documentTokens.any { withinOneEdit(token, it) }
-                fuzzy = fuzzy || found
-                found || (token.length >= 3 && documentTokens.any { it.startsWith(token) })
+        val allMatch =
+            queryTokens.all { token ->
+                if (token in documentTokens) true
+                else {
+                    val found = token.length >= 4 && documentTokens.any { withinOneEdit(token, it) }
+                    fuzzy = fuzzy || found
+                    found || (token.length >= 3 && documentTokens.any { it.startsWith(token) })
+                }
             }
-        }
         return allMatch && fuzzy
     }
 

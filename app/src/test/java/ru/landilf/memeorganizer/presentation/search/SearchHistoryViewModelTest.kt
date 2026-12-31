@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.presentation.search
 
 import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +30,7 @@ class SearchHistoryViewModelTest {
         runCurrent()
         assertTrue(vm.state.value.historyError)
         vm.record("one")
-        advanceTimeBy(3_000)
+        advanceTimeBy(3.seconds)
         assertEquals(2, attempts)
         assertTrue(vm.state.value.historyError)
         runCurrent()
@@ -69,10 +70,11 @@ class SearchHistoryViewModelTest {
     @Test
     fun cancellationDoesNotRetryOrReportFailure() = runTest {
         var attempts = 0
-        val history = flow<SearchHistory> {
-            attempts++
-            throw CancellationException()
-        }
+        val history =
+            flow<SearchHistory> {
+                attempts++
+                throw CancellationException()
+            }
         val vm = SearchHistoryViewModel(history, { fail() }) { throw CancellationException() }
         vm.clearHistory()
         advanceUntilIdle()

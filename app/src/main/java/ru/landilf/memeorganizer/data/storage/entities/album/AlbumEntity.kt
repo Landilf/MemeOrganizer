@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.data.storage.entities.album
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -10,4 +11,5 @@ data class AlbumEntity(
     val name: String,
     val normalizedName: String,
     val createdAtMillis: Long,
+    @ColumnInfo(defaultValue = "0") val hideFromHome: Boolean = false,
 )

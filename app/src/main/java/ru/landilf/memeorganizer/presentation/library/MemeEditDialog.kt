@@ -19,6 +19,7 @@ import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.meme.MemeDetails
 import ru.landilf.memeorganizer.domain.model.meme.MemeTextRules
 import ru.landilf.memeorganizer.domain.model.meme.TagSuggestion
+import ru.landilf.memeorganizer.presentation.common.AnimatedSection
 import ru.landilf.memeorganizer.presentation.common.AppLinearProgressIndicator as LinearProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.ButtonLabel
 import ru.landilf.memeorganizer.presentation.common.ConfirmationDialog
@@ -178,45 +179,50 @@ fun MemeDetailsEditorDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (inputError)
-                        Text(
-                            stringResource(R.string.edit_invalid_tag),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    MemeTextRules.suggestions(suggestions, input)
-                        .filterNot { suggestion ->
-                            tags.any {
-                                MemeTextRules.normalizeTag(it) ==
-                                    MemeTextRules.normalizeTag(suggestion.name)
-                            }
-                        }
-                        .take(8)
-                        .forEach { suggestion ->
-                            TextButton(onClick = { addTag(suggestion.name) }, enabled = !saving) {
-                                Text(suggestion.name)
-                            }
-                        }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.element)) {
-                        tags.forEach { tag ->
-                            InputChip(
-                                selected = true,
-                                onClick = { onTags(tags - tag) },
-                                label = { Text(tag) },
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        stringResource(R.string.edit_remove_tag, tag),
-                                    )
-                                },
-                                enabled = !saving,
+                    AnimatedSection(AppSpacing.subsection) {
+                        if (inputError)
+                            Text(
+                                stringResource(R.string.edit_invalid_tag),
+                                color = MaterialTheme.colorScheme.error,
                             )
+                        MemeTextRules.suggestions(suggestions, input)
+                            .filterNot { suggestion ->
+                                tags.any {
+                                    MemeTextRules.normalizeTag(it) ==
+                                        MemeTextRules.normalizeTag(suggestion.name)
+                                }
+                            }
+                            .take(8)
+                            .forEach { suggestion ->
+                                TextButton(
+                                    onClick = { addTag(suggestion.name) },
+                                    enabled = !saving,
+                                ) {
+                                    Text(suggestion.name)
+                                }
+                            }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.element)) {
+                            tags.forEach { tag ->
+                                InputChip(
+                                    selected = true,
+                                    onClick = { onTags(tags - tag) },
+                                    label = { Text(tag) },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            stringResource(R.string.edit_remove_tag, tag),
+                                        )
+                                    },
+                                    enabled = !saving,
+                                )
+                            }
                         }
+                        if (error)
+                            Text(
+                                stringResource(R.string.edit_error),
+                                color = MaterialTheme.colorScheme.error,
+                            )
                     }
-                    if (error)
-                        Text(
-                            stringResource(R.string.edit_error),
-                            color = MaterialTheme.colorScheme.error,
-                        )
                 }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = ::close, enabled = !saving) {

@@ -77,12 +77,12 @@ constructor(@param:ApplicationContext private val context: Context, private val 
             if (!source.isFile) return false
             val bitmap =
                 runCatching {
-                    if (video) {
-                        extractVideoFrame(source)
-                    } else {
-                        decodeImage(source)
+                        if (video) {
+                            extractVideoFrame(source)
+                        } else {
+                            decodeImage(source)
+                        }
                     }
-                }
                     .getOrNull() ?: return false
 
             target.parentFile?.mkdirs()

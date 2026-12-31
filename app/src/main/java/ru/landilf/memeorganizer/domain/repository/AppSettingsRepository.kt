@@ -22,6 +22,8 @@ interface AppSettingsRepository {
 
     suspend fun setExpandableSortMenu(enabled: Boolean)
 
+    suspend fun setSystemShareMenu(enabled: Boolean)
+
     suspend fun setAlternativeDropdownMenus(enabled: Boolean)
 
     suspend fun setThemeMode(mode: ThemeMode)

@@ -8,21 +8,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import ru.landilf.memeorganizer.core.logging.AppLogger
-import ru.landilf.memeorganizer.core.logging.LightLogStore
 import ru.landilf.memeorganizer.data.logging.IndexingEventLogger
+import ru.landilf.memeorganizer.data.logging.LightLogStore
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
 import ru.landilf.memeorganizer.data.ml.TextEmbeddingEngine
 import ru.landilf.memeorganizer.data.search.LexicalFallback
 import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
 import ru.landilf.memeorganizer.data.search.SearchQueryExpansion
+import ru.landilf.memeorganizer.data.search.SearchRanking
 import ru.landilf.memeorganizer.data.search.SearchRelevance
 import ru.landilf.memeorganizer.data.search.rankSearchResults
 import ru.landilf.memeorganizer.data.storage.dao.ExtractedTextChunkDao
 import ru.landilf.memeorganizer.data.storage.dao.MemeDao
 import ru.landilf.memeorganizer.data.storage.dao.TextEmbeddingDao
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
-import ru.landilf.memeorganizer.data.storage.entities.search.ExtractedTextChunkEntity
 import ru.landilf.memeorganizer.data.storage.mappers.meme.MemeStorageMapper
 import ru.landilf.memeorganizer.domain.model.ml.IndexingProfile
 import ru.landilf.memeorganizer.domain.model.search.MemeSearchResult
@@ -45,6 +46,7 @@ constructor(
 ) : MemeSearchRepository {
     internal val corpusCache = SearchCorpusCache(database)
     private val diagnostics = SearchDiagnostics(memeDao::getByIds, lightLog::record)
+    private val corpusLoader = SearchCorpusLoader(embeddingDao, extractedTextChunkDao)
     private val indexer = SearchDocumentIndexer(embeddingDao, indexingEventLogger)
 
     override suspend fun prepare(): SearchPreparation =
@@ -85,13 +87,14 @@ constructor(
         awaitCancellation()
     }
 
-    override suspend fun reindexAll(): SearchPreparation = installer.withModelFiles {
-        val modelPackage =
-            installer.activePackage() ?: return@withModelFiles SearchPreparation(false, 0)
-        val documents = searchDocuments()
-        AppLogger.ml { "index.rebuild documents=${documents.size}" }
-        SearchPreparation(true, indexer.indexDocuments(modelPackage, documents, force = true))
-    }
+    override suspend fun reindexAll(): SearchPreparation =
+        installer.withModelFiles {
+            val modelPackage =
+                installer.activePackage() ?: return@withModelFiles SearchPreparation(false, 0)
+            val documents = corpusLoader.searchDocuments()
+            AppLogger.ml { "index.rebuild documents=${documents.size}" }
+            SearchPreparation(true, indexer.indexDocuments(modelPackage, documents, force = true))
+        }
 
     override suspend fun indexMeme(memeId: Long, profile: IndexingProfile?): Unit =
         installer.withModelFiles {
@@ -109,202 +112,179 @@ constructor(
     override fun observeNeedsProcessing() =
         database.mediaIndexingDao().observeNeedsProcessing().distinctUntilChanged()
 
-    override suspend fun search(query: String): List<MemeSearchResult> = installer.withModelFiles {
-        if (query.isBlank()) return@withModelFiles emptyList()
-        val totalStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
-        val packageLoadStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
-        val loaded = installer.loadActivePackage() ?: return@withModelFiles emptyList()
-        val modelPackage = loaded.model
-        val packageLoadMs = elapsedMs(packageLoadStartedAt)
-        val expandedQuery = SearchQueryExpansion.expand(query)
-        val timings = SearchTimings()
-        val symbolQuery = LexicalFallback.isSymbolQuery(query)
-        val corpus =
-            corpusCache.get(modelPackage, timings, symbolQuery) {
-                val documents = searchDocuments()
-                if (symbolQuery) {
-                    // OCR can commit before the worker gets a chance to write the dense vector.
-                    val ids = embeddingDao.idsByModel(modelPackage.modelSha256).toHashSet()
-                    documents.mapNotNull { document ->
-                        if (document.memeId in ids || document.hasOcr(modelPackage.releaseTag)) {
-                            IndexedDocument(document, null, modelPackage.dimension)
-                        } else null
+    override suspend fun search(query: String): List<MemeSearchResult> =
+        installer.withModelFiles {
+            if (query.isBlank()) return@withModelFiles emptyList()
+            val totalStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
+            val packageLoadStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
+            val loaded = installer.loadActivePackage() ?: return@withModelFiles emptyList()
+            val modelPackage = loaded.model
+            val packageLoadMs = elapsedMs(packageLoadStartedAt)
+            val expandedQuery = SearchQueryExpansion.expand(query)
+            val timings = SearchTimings()
+            val symbolQuery = LexicalFallback.isSymbolQuery(query)
+            val corpus =
+                corpusCache.get(modelPackage, timings, symbolQuery) {
+                    corpusLoader.load(modelPackage, symbolQuery)
+                }
+            val indexed = corpus.indexed
+            val databaseMs = timings.databaseMs
+            val corpusSize = indexed.size
+            val bm25Threshold = SearchRelevance.bm25Threshold(corpusSize)
+
+            suspend fun recordImpression(
+                scores: SearchScores? = null,
+                modelMs: Long? = null,
+                cacheHit: Boolean? = null,
+                cacheMs: Long? = null,
+                ranking: SearchRanking? = null,
+                fusionMs: Long? = null,
+                searchId: String? = null,
+            ) {
+                diagnostics.recordSearchImpression(
+                    query = query,
+                    releaseTag = modelPackage.releaseTag,
+                    packageLoadMs = packageLoadMs,
+                    packageCacheHit = loaded.cacheHit,
+                    databaseMs = databaseMs,
+                    modelMs = modelMs,
+                    denseMs = scores?.denseMs,
+                    bm25Ms = scores?.bm25Ms,
+                    totalMs = elapsedMs(totalStartedAt),
+                    corpusSize = corpusSize,
+                    bm25Threshold = bm25Threshold,
+                    expandedQuery = expandedQuery,
+                    timings = timings,
+                    cacheHit = cacheHit,
+                    cacheMs = cacheMs,
+                    searchId = searchId ?: UUID.randomUUID().toString(),
+                    fusionMs = fusionMs,
+                    candidates =
+                        if (scores == null) JSONArray()
+                        else
+                            diagnostics.candidatesJson(
+                                indexed,
+                                scores,
+                                bm25Threshold,
+                                !symbolQuery,
+                                ranking,
+                            ),
+                )
+            }
+            if (indexed.isEmpty()) {
+                recordImpression()
+                return@withModelFiles emptyList()
+            }
+
+            val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
+            AppLogger.ml { "search.start query_length=${query.length} candidates=${indexed.size}" }
+            val cacheStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
+            val cachedEmbedding =
+                if (symbolQuery) null
+                else
+                    try {
+                        queryCache.get(modelPackage, expandedQuery)
+                    } catch (error: Exception) {
+                        AppLogger.mlError(error) { "search.query_cache.read_failed" }
+                        null
                     }
-                } else {
-                    val embeddings =
-                        embeddingDao.getByModel(modelPackage.modelSha256).associateBy { it.memeId }
-                    documents.mapNotNull { document ->
-                        embeddings[document.memeId]?.let {
-                            IndexedDocument(document, it.embedding, modelPackage.dimension)
+            val cacheMs = if (symbolQuery) null else elapsedMs(cacheStartedAt)
+            val encodeStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
+            val queryEmbedding =
+                if (symbolQuery) null
+                else
+                    cachedEmbedding
+                        ?: installer.searchEncoder.use(
+                            modelPackage,
+                            open = {
+                                timings.open.measure { TextEmbeddingEngine.open(modelPackage) }
+                            },
+                        ) { engine, reused ->
+                            timings.reused = reused
+                            timings.encode.measure { engine.encodeQuery(expandedQuery.value) }
                         }
-                    }
-                }
-            }
-        val indexed = corpus.indexed
-        val databaseMs = timings.databaseMs
-        val corpusSize = indexed.size
-        val bm25Threshold = SearchRelevance.bm25Threshold(corpusSize)
-        if (indexed.isEmpty()) {
-            diagnostics.recordSearchImpression(
-                query = query,
-                releaseTag = modelPackage.releaseTag,
-                packageLoadMs = packageLoadMs,
-                packageCacheHit = loaded.cacheHit,
-                databaseMs = databaseMs,
-                modelMs = null,
-                denseMs = null,
-                bm25Ms = null,
-                totalMs = elapsedMs(totalStartedAt),
-                corpusSize = corpusSize,
-                bm25Threshold = bm25Threshold,
-                expandedQuery = expandedQuery,
-                timings = timings,
-            )
-            return@withModelFiles emptyList()
-        }
-
-        val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
-        AppLogger.ml { "search.start query_length=${query.length} candidates=${indexed.size}" }
-        val cacheStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
-        val cachedEmbedding =
-            if (symbolQuery) null
-            else
+            val encodeMs =
+                if (!symbolQuery && cachedEmbedding == null) elapsedMs(encodeStartedAt) else null
+            if (!symbolQuery && cachedEmbedding == null && queryEmbedding != null) {
                 try {
-                    queryCache.get(modelPackage, expandedQuery)
-                } catch (error: Exception) {
-                    AppLogger.mlError(error) { "search.query_cache.read_failed" }
-                    null
-                }
-        val cacheMs = if (symbolQuery) null else elapsedMs(cacheStartedAt)
-        val encodeStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
-        val queryEmbedding =
-            if (symbolQuery) null
-            else
-                cachedEmbedding
-                    ?: installer.searchEncoder.use(
-                        modelPackage,
-                        open = {
-                            timings.open.measure { TextEmbeddingEngine.open(modelPackage) }
-                        },
-                    ) { engine, reused ->
-                        timings.reused = reused
-                        timings.encode.measure { engine.encodeQuery(expandedQuery.value) }
+                    timings.cacheWrite.measure {
+                        queryCache.put(modelPackage, expandedQuery, queryEmbedding)
                     }
-        val encodeMs =
-            if (!symbolQuery && cachedEmbedding == null) elapsedMs(encodeStartedAt) else null
-        if (!symbolQuery && cachedEmbedding == null && queryEmbedding != null) {
-            try {
-                timings.cacheWrite.measure {
-                    queryCache.put(modelPackage, expandedQuery, queryEmbedding)
+                } catch (error: Exception) {
+                    AppLogger.mlError(error) { "search.query_cache.write_failed" }
                 }
-            } catch (error: Exception) {
-                AppLogger.mlError(error) { "search.query_cache.write_failed" }
             }
-        }
-        if (!symbolQuery) {
-            AppLogger.ml {
-                "search.query_cache hit=${cachedEmbedding != null} lookup_ms=$cacheMs"
+            if (!symbolQuery) {
+                AppLogger.ml {
+                    "search.query_cache hit=${cachedEmbedding != null} lookup_ms=$cacheMs"
+                }
             }
-        }
 
-        val scores =
-            scoreDocuments(
-                corpus,
-                query,
-                expandedQuery.value,
-                queryEmbedding,
-                symbolQuery,
-                timings,
-            )
+            val scores =
+                scoreDocuments(
+                    corpus,
+                    query,
+                    expandedQuery.value,
+                    queryEmbedding,
+                    symbolQuery,
+                    timings,
+                )
 
-        val relevantIndexes = scores.relevantIndexes
-        if (relevantIndexes.isEmpty()) {
-            diagnostics.recordSearchImpression(
-                query = query,
-                releaseTag = modelPackage.releaseTag,
-                packageLoadMs = packageLoadMs,
-                packageCacheHit = loaded.cacheHit,
-                databaseMs = databaseMs,
-                modelMs = encodeMs,
-                timings = timings,
-                denseMs = scores.denseMs,
-                bm25Ms = scores.bm25Ms,
-                totalMs = elapsedMs(totalStartedAt),
-                corpusSize = corpusSize,
-                bm25Threshold = bm25Threshold,
-                expandedQuery = expandedQuery,
-                cacheHit = if (symbolQuery) null else cachedEmbedding != null,
-                cacheMs = cacheMs,
-                candidates =
-                    diagnostics.candidatesJson(indexed, scores, bm25Threshold, !symbolQuery),
-            )
-            return@withModelFiles emptyList()
-        }
-        val fusionStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
-        val ranking =
-            rankSearchResults(
-                relevantIndexes,
-                scores.denseScores,
-                scores.bm25Scores,
-                modelPackage.denseWeight,
-                modelPackage.bm25Weight,
-            )
-        val ranked = ranking.ranked
-        val fusionMs = elapsedMs(fusionStartedAt)
-        val memesById =
-            timings.fetch.measure {
-                memeDao.getByIds(ranked.map { indexed[it].document.memeId }).associateBy { it.id }
+            val relevantIndexes = scores.relevantIndexes
+            val cacheHit = if (symbolQuery) null else cachedEmbedding != null
+            if (relevantIndexes.isEmpty()) {
+                recordImpression(scores, encodeMs, cacheHit, cacheMs)
+                return@withModelFiles emptyList()
             }
-        val searchId = UUID.randomUUID().toString()
-        val impressionAtMs = System.currentTimeMillis()
-        val results = ranked.mapIndexedNotNull { position, index ->
-            val meme = memesById[indexed[index].document.memeId] ?: return@mapIndexedNotNull null
-            MemeSearchResult(
-                meme = mapper.toDomain(meme),
+            val fusionStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
+            val ranking =
+                rankSearchResults(
+                    relevantIndexes,
+                    scores.denseScores,
+                    scores.bm25Scores,
+                    modelPackage.denseWeight,
+                    modelPackage.bm25Weight,
+                )
+            val ranked = ranking.ranked
+            val fusionMs = elapsedMs(fusionStartedAt)
+            val memesById =
+                timings.fetch.measure {
+                    memeDao.getByIds(ranked.map { indexed[it].document.memeId }).associateBy {
+                        it.id
+                    }
+                }
+            val searchId = UUID.randomUUID().toString()
+            val impressionAtMs = System.currentTimeMillis()
+            val results =
+                ranked.mapIndexedNotNull { position, index ->
+                    val meme =
+                        memesById[indexed[index].document.memeId] ?: return@mapIndexedNotNull null
+                    MemeSearchResult(
+                        meme = mapper.toDomain(meme),
+                        searchId = searchId,
+                        rank = position + 1,
+                        impressionAtMs = impressionAtMs,
+                        score = requireNotNull(ranking.finalScores[index]),
+                        textScore = scores.denseScores[index],
+                        bm25Score = scores.bm25Scores[index],
+                    )
+                }
+            recordImpression(
+                scores,
+                encodeMs,
+                cacheHit,
+                cacheMs,
+                ranking = ranking,
+                fusionMs = fusionMs,
                 searchId = searchId,
-                rank = position + 1,
-                impressionAtMs = impressionAtMs,
-                score = requireNotNull(ranking.finalScores[index]),
-                textScore = scores.denseScores[index],
-                bm25Score = scores.bm25Scores[index],
             )
-        }
-        diagnostics.recordSearchImpression(
-            searchId = searchId,
-            query = query,
-            expandedQuery = expandedQuery,
-            releaseTag = modelPackage.releaseTag,
-            packageLoadMs = packageLoadMs,
-            packageCacheHit = loaded.cacheHit,
-            databaseMs = databaseMs,
-            modelMs = encodeMs,
-            denseMs = scores.denseMs,
-            bm25Ms = scores.bm25Ms,
-            fusionMs = fusionMs,
-            totalMs = elapsedMs(totalStartedAt),
-            corpusSize = corpusSize,
-            bm25Threshold = bm25Threshold,
-            timings = timings,
-            cacheHit = if (symbolQuery) null else cachedEmbedding != null,
-            cacheMs = cacheMs,
-            candidates =
-                diagnostics.candidatesJson(indexed, scores, bm25Threshold, !symbolQuery, ranking),
-        )
-        results.also { results ->
-            val elapsedMs =
-                (android.os.SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000.0
-            AppLogger.ml {
-                "search.done results=${results.size} elapsed_ms=%.2f"
-                    .format(java.util.Locale.ROOT, elapsedMs)
+            results.also { results ->
+                val elapsedMs =
+                    (android.os.SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000.0
+                AppLogger.ml {
+                    "search.done results=${results.size} elapsed_ms=%.2f"
+                        .format(java.util.Locale.ROOT, elapsedMs)
+                }
             }
         }
-    }
-
-    private suspend fun searchDocuments(): List<SearchDocument> {
-        val extractedByMeme =
-            extractedTextChunkDao.getAll().groupBy(ExtractedTextChunkEntity::memeId)
-        return embeddingDao.searchDocuments().map { document ->
-            SearchDocument(document, extractedByMeme[document.memeId].orEmpty())
-        }
-    }
 }

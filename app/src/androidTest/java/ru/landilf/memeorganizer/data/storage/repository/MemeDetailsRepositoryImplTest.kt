@@ -12,7 +12,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import ru.landilf.memeorganizer.core.logging.LightLogStore
+import ru.landilf.memeorganizer.data.logging.LightLogStore
 import ru.landilf.memeorganizer.data.storage.database.AppDatabase
 import ru.landilf.memeorganizer.data.storage.entities.album.AlbumEntity
 import ru.landilf.memeorganizer.data.storage.entities.search.MediaIndexingEntity
@@ -98,6 +98,7 @@ class MemeDetailsRepositoryImplTest {
         assertTrue(database.textEmbeddingDao().searchDocuments().isEmpty())
         assertTrue(database.albumDao().getAllMemeLinks().isEmpty())
         assertNull(database.albumDao().observeAlbums().first().single().coverMemeId)
+        assertEquals(0, database.albumDao().observeAlbums().first().single().itemCount)
         assertEquals(0, repository.observeTags().first().single().usageCount)
         assertEquals(id, database.memeDao().observeTrash().first().single().id)
 

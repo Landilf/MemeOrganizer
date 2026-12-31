@@ -1,6 +1,7 @@
 package ru.landilf.memeorganizer.presentation.search
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,11 +53,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.withResumed
 import java.io.File
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.search.MemeSearchResult
+import ru.landilf.memeorganizer.presentation.common.AnimatedExpander
 import ru.landilf.memeorganizer.presentation.common.AppCircularProgressIndicator as CircularProgressIndicator
 import ru.landilf.memeorganizer.presentation.common.BackButton
 import ru.landilf.memeorganizer.presentation.common.EmptyState
@@ -77,6 +77,7 @@ internal val SearchUiState.preparationMessage: Int?
 @Composable
 fun SearchScreen(
     state: SearchUiState,
+    canAutoFocus: () -> Boolean,
     onQueryChanged: (String) -> Unit,
     historyState: SearchHistoryUiState,
     onConfirmQuery: () -> Unit,
@@ -87,7 +88,6 @@ fun SearchScreen(
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val queryFocus = remember { FocusRequester() }
     var initialFocusPending by rememberSaveable { mutableStateOf(true) }
 
@@ -107,6 +107,18 @@ fun SearchScreen(
         focusManager.clearFocus()
     }
 
+    fun closeSearch() {
+        hideKeyboard()
+        onBack()
+    }
+
+    // Back can arrive after focus was granted but before the IME becomes visible.
+    BackHandler(
+        enabled = !keyboardVisible && (initialFocusPending || queryFocused) && canAutoFocus()
+    ) {
+        closeSearch()
+    }
+
     fun submitSearch() {
         if (state.query.isBlank()) return
         onConfirmQuery()
@@ -118,12 +130,7 @@ fun SearchScreen(
             TopAppBar(
                 colors = appTopBarColors(),
                 title = { Text(stringResource(R.string.search_title)) },
-                navigationIcon = {
-                    BackButton {
-                        hideKeyboard()
-                        onBack()
-                    }
-                },
+                navigationIcon = { BackButton(::closeSearch) },
             )
         }
     ) { padding ->
@@ -137,14 +144,10 @@ fun SearchScreen(
             return@Scaffold
         }
         Column(Modifier.fillMaxSize().padding(padding)) {
-            LaunchedEffect(lifecycle, state.modelAvailable) {
-                if (!state.modelAvailable || !initialFocusPending) return@LaunchedEffect
-                // Navigation resumes the destination after its enter transition.
-                lifecycle.withResumed {
-                    if (initialFocusPending) {
-                        initialFocusPending = false
-                        queryFocus.requestFocus()
-                    }
+            LaunchedEffect(state.modelAvailable) {
+                if (state.modelAvailable && initialFocusPending && canAutoFocus()) {
+                    initialFocusPending = false
+                    queryFocus.requestFocus()
                 }
             }
             Row(
@@ -190,7 +193,7 @@ fun SearchScreen(
                     Icon(Icons.Default.Search, stringResource(R.string.search_title))
                 }
             }
-            if (historyState.historyError) {
+            AnimatedExpander(historyState.historyError) {
                 Text(
                     stringResource(R.string.search_history_error),
                     Modifier.padding(AppSpacing.section),
@@ -201,7 +204,10 @@ fun SearchScreen(
                 LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                     items(historyState.recentQueries(state.query), key = { it }) { query ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(end = AppSpacing.element),
+                            modifier =
+                                Modifier.animateItem()
+                                    .fillMaxWidth()
+                                    .padding(end = AppSpacing.element),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
