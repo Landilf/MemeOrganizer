@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -32,7 +33,7 @@ internal fun rememberRecentAlbumStart(): Long {
     val now by
         produceState(System.currentTimeMillis()) {
             while (true) {
-                delay(60_000)
+                delay(1.minutes)
                 value = System.currentTimeMillis()
             }
         }

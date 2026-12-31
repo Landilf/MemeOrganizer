@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -132,7 +133,7 @@ internal constructor(
         }
         queryJob =
             viewModelScope.launch {
-                delay(200)
+                delay(200.milliseconds)
                 try {
                     val results = searchMemes(query)
                     ensureActive()

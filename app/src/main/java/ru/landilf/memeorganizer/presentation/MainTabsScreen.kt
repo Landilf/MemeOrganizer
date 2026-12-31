@@ -16,11 +16,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.R
@@ -307,16 +306,10 @@ internal fun MainTabsScreen(
         val landscape = window.width > window.height
         var sortAnchor by remember(window) { mutableStateOf<Rect?>(null) }
         var importAnchor by remember(window) { mutableStateOf<Rect?>(null) }
-        val sortAnchorModifier =
-            if (landscape) Modifier.onGloballyPositioned { sortAnchor = it.boundsInRoot() }
-            else null
-        val importAnchorModifier =
-            if (landscape) Modifier.onGloballyPositioned { importAnchor = it.boundsInRoot() }
-            else null
         fun dismissThen(action: () -> Unit) {
             menuExpanded = false
             scope.launch {
-                delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.toLong())
+                delay(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS.milliseconds)
                 action()
             }
         }
@@ -334,7 +327,7 @@ internal fun MainTabsScreen(
                         indexingProgress = indexingProgress,
                         appSettings = appSettings,
                         sortMenuExpanded = sortMenuExpanded,
-                        overlayAnchor = sortAnchorModifier,
+                        onOverlayAnchor = if (landscape) ({ sortAnchor = it }) else null,
                         onSortMenuChange = {
                             sortMenuExpanded = it
                             if (it) menuExpanded = false
@@ -382,7 +375,7 @@ internal fun MainTabsScreen(
                         tab = tabs[pagerState.currentPage],
                         selecting = selected.isNotEmpty() || albumSelected,
                         menuExpanded = menuExpanded,
-                        overlayAnchor = importAnchorModifier,
+                        onOverlayAnchor = if (landscape) ({ importAnchor = it }) else null,
                         onMenuChange = {
                             menuExpanded = it
                             if (it) sortMenuExpanded = false

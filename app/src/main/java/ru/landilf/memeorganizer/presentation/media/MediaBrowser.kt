@@ -1,6 +1,5 @@
 package ru.landilf.memeorganizer.presentation.media
 
-import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.CancellationException
 import ru.landilf.memeorganizer.R
@@ -145,7 +145,7 @@ internal fun MediaBrowser(
                         previewPager,
                         previewItems,
                         key = MediaItem::uri,
-                        uri = { Uri.parse(it.uri) },
+                        uri = { it.uri.toUri() },
                         mimeType = MediaItem::type,
                         controlsVisible = controlsVisible,
                         interactionVersion = interaction,
@@ -154,7 +154,7 @@ internal fun MediaBrowser(
                     )
                 } else {
                     FullMedia(
-                        remember(current.uri) { Uri.parse(current.uri) },
+                        remember(current.uri) { current.uri.toUri() },
                         current.type,
                         Modifier.fillMaxSize(),
                         controlsVisible = controlsVisible,

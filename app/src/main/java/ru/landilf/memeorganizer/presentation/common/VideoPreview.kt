@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -141,7 +142,7 @@ internal fun VideoPreview(
             if (!scrubbing && !seekInFlight) {
                 playerView?.let { position = it.currentPosition }
             }
-            delay(250)
+            delay(250.milliseconds)
         }
     }
     LaunchedEffect(
@@ -167,7 +168,7 @@ internal fun VideoPreview(
                 !sliderPressed &&
                 !sliderDragged
         ) {
-            delay(2_500)
+            delay(2_500.milliseconds)
             currentToggleControls()
         }
     }

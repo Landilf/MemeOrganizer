@@ -3,6 +3,7 @@ package ru.landilf.memeorganizer.data.backup
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
@@ -570,7 +571,7 @@ class LibraryRestoreCacheTest {
     fun revertingEditWhilePublishingStillRequestsFollowUp() = runBlocking {
         val id = seedMedia()
         val repo = backupRepository()
-        val directory = Uri.parse(DEFAULT_BACKUP_LOCATION)
+        val directory = DEFAULT_BACKUP_LOCATION.toUri()
         val state = context.getSharedPreferences("published_backup", Context.MODE_PRIVATE)
         try {
             repo.saveArchive(directory, onlyChanged = true)
@@ -586,12 +587,12 @@ class LibraryRestoreCacheTest {
             assertTrue("The change observer missed the reverted edit", requested.await())
             assertEquals(1, repo.saveArchive(directory, onlyChanged = true)?.memeCount)
             assertTrue(!backupRepository().needsBackup(directory))
-            val current = Uri.parse(requireNotNull(state.getString("uri", null)))
+            val current = requireNotNull(state.getString("uri", null)).toUri()
             val preview = repo.preview(current)
             assertTrue(preview.currentRevision.startsWith(preview.archiveRevision))
         } finally {
             state.getString("uri", null)?.let {
-                context.contentResolver.delete(Uri.parse(it), null, null)
+                context.contentResolver.delete(it.toUri(), null, null)
             }
         }
         Unit

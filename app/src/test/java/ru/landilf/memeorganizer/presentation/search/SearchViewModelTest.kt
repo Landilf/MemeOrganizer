@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.presentation.search
 
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.*
@@ -132,17 +133,17 @@ class SearchViewModelTest {
             val vm = create()
             runCurrent()
             vm.updateQuery("ко")
-            advanceTimeBy(150)
+            advanceTimeBy(150.milliseconds)
             vm.updateQuery("кот")
             advanceUntilIdle()
             assertTrue(queries.isEmpty())
             assertFalse(vm.state.value.submitted)
             assertFalse(vm.state.value.preparing)
             vm.submitQuery()
-            advanceTimeBy(199)
+            advanceTimeBy(199.milliseconds)
             runCurrent()
             assertTrue(queries.isEmpty())
-            advanceTimeBy(1)
+            advanceTimeBy(1.milliseconds)
             runCurrent()
             assertEquals(listOf("кот"), queries)
         }
@@ -153,13 +154,13 @@ class SearchViewModelTest {
             val vm = create()
             runCurrent()
             vm.updateQuery("ко", searchAsYouType = true)
-            advanceTimeBy(150)
+            advanceTimeBy(150.milliseconds)
             vm.updateQuery("кот", searchAsYouType = true)
-            advanceTimeBy(199)
+            advanceTimeBy(199.milliseconds)
             runCurrent()
             assertTrue(queries.isEmpty())
             vm.submitQuery()
-            advanceTimeBy(1)
+            advanceTimeBy(1.milliseconds)
             runCurrent()
             assertEquals(listOf("кот"), queries)
             assertEquals(listOf(result("кот")), vm.state.value.results)

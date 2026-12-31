@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import ru.landilf.memeorganizer.R
@@ -21,7 +22,7 @@ internal fun LibraryAddButton(
     tab: MainTab,
     selecting: Boolean,
     menuExpanded: Boolean,
-    overlayAnchor: Modifier?,
+    onOverlayAnchor: ((Rect) -> Unit)?,
     onMenuChange: (Boolean) -> Unit,
     onCreate: () -> Unit,
     onGallery: () -> Unit,
@@ -39,7 +40,7 @@ internal fun LibraryAddButton(
                 animationSpec = tween(DROPDOWN_MENU_ANIMATION_DURATION_MILLIS),
                 label = "importMenuIconRotation",
             )
-        Box(overlayAnchor ?: Modifier) {
+        Box(Modifier.menuAnchorBounds(onOverlayAnchor)) {
             FloatingActionButton(onClick = { onMenuChange(!menuExpanded) }) {
                 Icon(
                     Icons.Default.Add,
@@ -50,7 +51,7 @@ internal fun LibraryAddButton(
                     modifier = Modifier.graphicsLayer { rotationZ = addIconRotation },
                 )
             }
-            if (overlayAnchor == null) {
+            if (onOverlayAnchor == null) {
                 ImportSourceMenu(
                     expanded = menuExpanded,
                     onDismiss = { onMenuChange(false) },

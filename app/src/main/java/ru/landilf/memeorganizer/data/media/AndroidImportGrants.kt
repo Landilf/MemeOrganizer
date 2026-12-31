@@ -2,7 +2,7 @@ package ru.landilf.memeorganizer.data.media
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -25,7 +25,7 @@ internal class AndroidImportGrants @Inject constructor(@ApplicationContext conte
             for (source in acquired - sources) {
                 currentCoroutineContext().ensureActive()
                 attempt("release") {
-                    resolver.releasePersistableUriPermission(Uri.parse(source), read)
+                    resolver.releasePersistableUriPermission(source.toUri(), read)
                     acquired.remove(source)
                 }
             }
@@ -40,7 +40,7 @@ internal class AndroidImportGrants @Inject constructor(@ApplicationContext conte
             for (source in pending - existing) {
                 currentCoroutineContext().ensureActive()
                 attempt("take") {
-                    resolver.takePersistableUriPermission(Uri.parse(source), read)
+                    resolver.takePersistableUriPermission(source.toUri(), read)
                     acquired.add(source)
                 }
             }

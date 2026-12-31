@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.ml.ModelDownloadProgress
@@ -102,7 +103,7 @@ private fun retryMessage(retry: ModelDownloadRetry): String {
                 val now = SystemClock.elapsedRealtime()
                 value = retry.secondsRemaining(now)
                 if (value == 0) break
-                delay(retry.retryAtElapsedMs - now - (value - 1) * 1000L)
+                delay((retry.retryAtElapsedMs - now - (value - 1) * 1000L).milliseconds)
             }
         }
     return if (seconds > 0) {

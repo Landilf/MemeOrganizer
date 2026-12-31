@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -28,6 +30,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import ru.landilf.memeorganizer.presentation.common.DropdownMenuSurface
+
+internal fun Modifier.menuAnchorBounds(onBounds: ((Rect) -> Unit)?): Modifier =
+    if (onBounds == null) this else onGloballyPositioned { onBounds(it.boundsInRoot()) }
 
 // Keep the anchor and the menu in the same window coordinate space after rotation.
 @Composable

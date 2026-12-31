@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
@@ -21,7 +23,7 @@ class AppSettingsViewModel @Inject constructor(private val repository: AppSettin
     val loadedSettings: StateFlow<AppSettings?> =
         repository
             .observeSettings()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), null)
 
     fun setUseTrash(value: Boolean) {
         viewModelScope.launch { repository.setUseTrash(value) }

@@ -1,11 +1,13 @@
 package ru.landilf.memeorganizer.presentation.library
 
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -46,7 +48,7 @@ internal class LibraryAlbums(
     private val reportError: (Int) -> Unit,
 ) {
     val albums: StateFlow<List<Album>?> =
-        observeAlbums().stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+        observeAlbums().stateIn(scope, SharingStarted.WhileSubscribed(5.seconds), null)
     private val openedAlbumId = MutableStateFlow<Long?>(null)
     val albumMemes =
         openedAlbumId
@@ -59,7 +61,7 @@ internal class LibraryAlbums(
                         .onStart { emit(AlbumMemesState(albumId)) }
                 }
             }
-            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), AlbumMemesState())
+            .stateIn(scope, SharingStarted.WhileSubscribed(5.seconds), AlbumMemesState())
     private val _creatingAlbum = MutableStateFlow(false)
     val creatingAlbum = _creatingAlbum.asStateFlow()
     private val _albumCreationError = MutableStateFlow<AlbumNameError?>(null)

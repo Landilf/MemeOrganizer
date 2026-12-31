@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.landilf.memeorganizer.R
@@ -61,7 +62,7 @@ internal fun BrowserTopBar(
         if (gallery && vm.busy) {
             var visible by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
-                delay(200)
+                delay(200.milliseconds)
                 visible = true
             }
             if (visible) {

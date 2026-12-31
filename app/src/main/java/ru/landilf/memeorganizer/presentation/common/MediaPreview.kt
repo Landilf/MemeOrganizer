@@ -158,7 +158,7 @@ internal fun ZoomableMedia(
     var scale by remember(uri) { mutableFloatStateOf(1f) }
     var offset by remember(uri) { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val transformState = rememberTransformableState { zoom, pan, _ ->
+    val transformState = rememberTransformableState { _, zoom, pan, _ ->
         scale = (scale * zoom).coerceIn(1f, 5f)
         val maxX = size.width * (scale - 1f) / 2f
         val maxY = size.height * (scale - 1f) / 2f

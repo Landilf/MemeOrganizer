@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,7 +41,7 @@ internal fun LibraryTopBar(
     indexingProgress: MediaIndexingProgress?,
     appSettings: AppSettings,
     sortMenuExpanded: Boolean,
-    overlayAnchor: Modifier?,
+    onOverlayAnchor: ((Rect) -> Unit)?,
     onSortMenuChange: (Boolean) -> Unit,
     onLibrarySortSelected: (LibrarySort) -> Unit,
     onLibrarySortDirectionSelected: (SortDirection) -> Unit,
@@ -75,14 +76,14 @@ internal fun LibraryTopBar(
                 }
             } else {
                 if (!albumsTab) {
-                    Box(overlayAnchor ?: Modifier) {
+                    Box(Modifier.menuAnchorBounds(onOverlayAnchor)) {
                         IconButton(onClick = { onSortMenuChange(!sortMenuExpanded) }) {
                             Icon(
                                 Icons.Default.FilterList,
                                 contentDescription = stringResource(R.string.library_sort),
                             )
                         }
-                        if (!appSettings.expandableSortMenu && overlayAnchor == null)
+                        if (!appSettings.expandableSortMenu && onOverlayAnchor == null)
                             AnimatedDropdownMenu(
                                 expanded = sortMenuExpanded,
                                 onDismissRequest = { onSortMenuChange(false) },

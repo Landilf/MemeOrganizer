@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -64,7 +65,7 @@ fun IndexingProgressCard(
         produceState(System.currentTimeMillis(), progress) {
             while (true) {
                 value = System.currentTimeMillis()
-                delay(1_000)
+                delay(1.seconds)
             }
         }
     LaunchedEffect(

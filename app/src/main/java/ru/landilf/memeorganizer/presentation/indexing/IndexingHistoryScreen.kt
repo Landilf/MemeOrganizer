@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import java.text.DateFormat
 import java.util.Date
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.data.indexing.ActiveIndexingStage
@@ -311,7 +312,7 @@ private fun IndexingRunCard(run: MediaIndexingRun, modifier: Modifier = Modifier
         produceState(System.currentTimeMillis(), run) {
             while (run.isActive) {
                 value = System.currentTimeMillis()
-                delay(1_000)
+                delay(1.seconds)
             }
         }
     val endedAtMillis = run.finishedAtMillis ?: now

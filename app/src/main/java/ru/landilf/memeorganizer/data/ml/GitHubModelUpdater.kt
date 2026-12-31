@@ -19,6 +19,7 @@ import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import javax.net.ssl.HttpsURLConnection
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -316,7 +317,7 @@ constructor(
                 connection.disconnect()
                 val retry = ModelDownloadRetry(attempt, SystemClock.elapsedRealtime() + retryDelay)
                 onProgress(ModelDownloadProgress.Downloading(savedBytes, total, retry))
-                delay(retryDelay)
+                delay(retryDelay.milliseconds)
             } finally {
                 connection.disconnect()
             }

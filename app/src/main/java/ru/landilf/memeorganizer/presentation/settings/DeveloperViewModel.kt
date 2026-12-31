@@ -5,12 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -123,7 +125,8 @@ constructor(
     private val _reindexedCount = MutableStateFlow(0)
     val reindexedCount = _reindexedCount.asStateFlow()
 
-    val memes = observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val memes =
+        observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), null)
 
     fun setIndexingParallelism(value: Int) {
         viewModelScope.launch { settingsRepository.setIndexingParallelism(value) }

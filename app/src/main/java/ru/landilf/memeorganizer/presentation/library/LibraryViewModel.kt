@@ -5,12 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -86,11 +88,11 @@ constructor(
 
     val modelAvailable = modelInstaller.modelAvailable
     val memes: StateFlow<List<Meme>?> =
-        observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        observeMemes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), null)
     val tags =
         detailsRepository
             .observeTags()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), emptyList())
     private val _deleteError = MutableStateFlow(false)
     val deleteError = _deleteError.asStateFlow()
 

@@ -1,5 +1,6 @@
 package ru.landilf.memeorganizer.data.ml
 
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -14,7 +15,7 @@ import org.junit.Test
 class ModelFileAccessTest {
     @Test
     fun activationWaitsForNestedIndexingAndBlocksNewReaders() = runBlocking {
-        withTimeout(5000) {
+        withTimeout(5.seconds) {
             val access = ModelFileAccess()
             var version = 1
             val finish = CompletableDeferred<Unit>()
@@ -39,7 +40,7 @@ class ModelFileAccessTest {
 
     @Test
     fun cancellationReleasesWaitingInstallerAndReader() = runBlocking {
-        withTimeout(5000) {
+        withTimeout(5.seconds) {
             val access = ModelFileAccess()
             val reader =
                 async(start = CoroutineStart.UNDISPATCHED) { access.read { awaitCancellation() } }
@@ -56,7 +57,7 @@ class ModelFileAccessTest {
 
     @Test
     fun cancelledReaderLetsWaitingActivationProceed() = runBlocking {
-        withTimeout(5000) {
+        withTimeout(5.seconds) {
             val access = ModelFileAccess()
             val entered = CompletableDeferred<Unit>()
             val reader = async {
@@ -76,7 +77,7 @@ class ModelFileAccessTest {
 
     @Test
     fun failedActivationReleasesWaitingReadersAndPreservesCurrentVersion() = runBlocking {
-        withTimeout(5000) {
+        withTimeout(5.seconds) {
             val access = ModelFileAccess()
             var version = 1
             val entered = CompletableDeferred<Unit>()

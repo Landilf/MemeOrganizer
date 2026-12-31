@@ -1,6 +1,5 @@
 package ru.landilf.memeorganizer.presentation.media
 
-import android.net.Uri
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -13,6 +12,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.core.net.toUri
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -53,7 +53,7 @@ internal fun PickerAlbums(
                 onToggle = { vm.selectGroup(item.album, toggle = true) },
             ) {
                 if (size > 0) {
-                    val uri = remember(item.uri) { Uri.parse(item.uri) }
+                    val uri = remember(item.uri) { item.uri.toUri() }
                     PickerThumbnail(uri, item.type, size, prefetch, Modifier.fillMaxSize())
                 }
             }
@@ -121,7 +121,7 @@ internal fun BrowserGrid(
                         )
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                        val uri = remember(item.uri) { Uri.parse(item.uri) }
+                        val uri = remember(item.uri) { item.uri.toUri() }
                         if (!gallery) MediaThumbnail(uri, item.type, Modifier.fillMaxSize())
                         else if (size > 0) {
                             PickerThumbnail(uri, item.type, size, prefetch, Modifier.fillMaxSize())
