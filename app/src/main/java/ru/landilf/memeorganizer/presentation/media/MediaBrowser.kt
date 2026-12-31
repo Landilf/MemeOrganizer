@@ -7,28 +7,22 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import kotlinx.coroutines.CancellationException
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.domain.model.importing.MediaItem
 import ru.landilf.memeorganizer.presentation.common.*
 import ru.landilf.memeorganizer.presentation.common.ViewerTransition
 import ru.landilf.memeorganizer.presentation.importing.OriginalRemovalDialog
 import ru.landilf.memeorganizer.presentation.theme.AppSpacing
-import ru.landilf.memeorganizer.presentation.theme.MediaViewerTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,14 +44,10 @@ internal fun MediaBrowser(
     val selected = vm.selected
     val selecting = selected.isNotEmpty() || (gallery && vm.busy)
     val folder = vm.folder
-    val recentGrid = rememberLazyGridState()
-    val albumsGrid = rememberLazyGridState()
+    val galleryState = rememberGalleryState(permissions.revision)
     val contentsGrid = key(folder) { rememberLazyGridState() }
     val showTabs = gallery && folder == null
-    val pager = rememberPagerState(pageCount = { 2 })
-    var retry by remember { mutableIntStateOf(0) }
-    val albumRevision = permissions.revision to retry
-    var albums by remember(albumRevision) { mutableStateOf<Result<List<MediaItem>>?>(null) }
+    val pager = galleryState.pager
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     val fallback =
         rememberLauncherForActivityResult(PickMultipleVisualMedia()) { uris ->
@@ -120,53 +110,13 @@ internal fun MediaBrowser(
     ViewerTransition(
         preview,
         viewer = { initial ->
-            val previewItems = vm.items
-            val previewPager =
-                if (!originals) {
-                    val start = remember(initial) { previewItems.indexOf(initial).coerceAtLeast(0) }
-                    rememberPagerState(initialPage = start) { previewItems.size }
-                } else null
-            val current = previewPager?.let { previewItems.getOrNull(it.currentPage) } ?: initial
-            if (
-                preview != null &&
-                    previewPager != null &&
-                    vm.more &&
-                    previewPager.currentPage >= previewItems.size - 3
-            ) {
-                LaunchedEffect(previewItems.size) { vm.nextPage() }
-            }
-
-            var controlsVisible by remember(current.uri) { mutableStateOf(true) }
-            var interaction by remember { mutableLongStateOf(0L) }
-            val toggleControls = { controlsVisible = !controlsVisible }
-            MediaViewerTheme(controlsVisible, onInteraction = { interaction++ }) {
-                if (previewPager != null) {
-                    MediaPager(
-                        previewPager,
-                        previewItems,
-                        key = MediaItem::uri,
-                        uri = { it.uri.toUri() },
-                        mimeType = MediaItem::type,
-                        controlsVisible = controlsVisible,
-                        interactionVersion = interaction,
-                        onDismiss = { preview = null },
-                        onToggleControls = toggleControls,
-                    )
-                } else {
-                    FullMedia(
-                        remember(current.uri) { current.uri.toUri() },
-                        current.type,
-                        Modifier.fillMaxSize(),
-                        controlsVisible = controlsVisible,
-                        interactionVersion = interaction,
-                        onDismiss = { preview = null },
-                        onToggleControls = toggleControls,
-                    )
-                }
-                ViewerTopBar(controlsVisible, { preview = null }, current.name) {
-                    PreviewCheckbox(current.name, current.uri in selected) { vm.toggle(current) }
-                }
-            }
+            MediaBrowserPreview(
+                vm,
+                initial,
+                originals,
+                active = preview != null,
+                onDismiss = { preview = null },
+            )
         },
     ) {
         Scaffold(
@@ -203,66 +153,14 @@ internal fun MediaBrowser(
                     }
                 }
                 if (showTabs) {
-                    HorizontalPager(
-                        state = pager,
-                        userScrollEnabled = !selecting,
-                        // Keep both grids composed so a drag never has to recreate the adjacent
-                        // grid.
-                        beyondViewportPageCount = 1,
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.Top,
-                    ) { page ->
-                        val covers = page == 1
-                        if (covers) {
-                            LaunchedEffect(albumRevision) {
-                                if (albums == null) {
-                                    albums =
-                                        try {
-                                            Result.success(vm.readAlbumCovers())
-                                        } catch (error: CancellationException) {
-                                            throw error
-                                        } catch (error: Exception) {
-                                            Result.failure(error)
-                                        }
-                                }
-                            }
-                        }
-                        val failed = if (covers) albums?.isFailure == true else vm.error
-                        val rows =
-                            if (covers) albums?.getOrNull() else vm.items.takeUnless { vm.loading }
-                        when {
-                            failed ->
-                                BrowserUnavailable(
-                                    access = true,
-                                    onRetry = { if (covers) retry++ else vm.load(mode) },
-                                    onSystemPicker = ::systemPicker,
-                                    pickerOpen = pickerOpen,
-                                )
-                            rows == null -> AppLinearProgressIndicator(Modifier.fillMaxWidth())
-                            rows.isEmpty() ->
-                                EmptyState(
-                                    stringResource(R.string.media_empty),
-                                    MaterialTheme.typography.bodyLarge,
-                                )
-                            covers ->
-                                PickerAlbums(
-                                    vm,
-                                    rows,
-                                    albumsGrid,
-                                    prefetch = page != pager.settledPage,
-                                )
-                            else ->
-                                BrowserGrid(
-                                    vm,
-                                    rows,
-                                    mode,
-                                    recentGrid,
-                                    prefetch = page != pager.settledPage,
-                                ) {
-                                    preview = it
-                                }
-                        }
-                    }
+                    GalleryPages(
+                        vm,
+                        galleryState,
+                        selecting,
+                        ::systemPicker,
+                        pickerOpen,
+                        onPreview = { preview = it },
+                    )
                     return@Column
                 }
                 AnimatedExpander(vm.loading || (!gallery && vm.busy)) {
@@ -320,7 +218,7 @@ internal fun MediaBrowser(
 }
 
 @Composable
-private fun BrowserUnavailable(
+internal fun BrowserUnavailable(
     access: Boolean,
     onRetry: () -> Unit,
     onSystemPicker: (() -> Unit)?,

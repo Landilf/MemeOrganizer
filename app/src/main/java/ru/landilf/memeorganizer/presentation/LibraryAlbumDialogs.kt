@@ -14,25 +14,19 @@ import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
 @Composable
 internal fun LibraryAlbumDialogs(
     libraryViewModel: LibraryViewModel,
-    albumDialogVisible: Boolean,
-    albumToEdit: Album?,
-    albumDeleteIds: Set<Long>,
-    onCloseCreate: () -> Unit,
-    editedAlbumName: String,
-    onEditInput: (String) -> Unit,
-    onCloseEdit: () -> Unit,
-    onCloseDelete: () -> Unit,
+    albums: List<Album>,
+    action: AlbumAction?,
+    onActionChange: (AlbumAction?) -> Unit,
     onDeleted: (Set<Long>) -> Unit,
 ) {
+    val dismiss: () -> Unit = { onActionChange(null) }
+    val albumDeleteIds = (action as? AlbumAction.Delete)?.ids.orEmpty()
     val albumEditError by libraryViewModel.albumEditError.collectAsStateWithLifecycle()
-    if (albumDialogVisible) {
-        CreateAlbumDialog(
-            viewModel = libraryViewModel,
-            onCreated = onCloseCreate,
-            onDismiss = onCloseCreate,
-        )
+    if (action is AlbumAction.Create) {
+        CreateAlbumDialog(viewModel = libraryViewModel, onCreated = dismiss, onDismiss = dismiss)
     }
-    if (albumToEdit != null) {
+    if (action is AlbumAction.Edit) {
+        val albumToEdit = albums.firstOrNull { it.id == action.id } ?: return
         val errorText =
             when (albumEditError) {
                 AlbumNameError.EmptyName -> R.string.albums_edit_error_empty
@@ -44,18 +38,16 @@ internal fun LibraryAlbumDialogs(
             title = R.string.albums_edit_title,
             confirmLabel = R.string.edit_save,
             initialHideFromHome = albumToEdit.hideFromHome,
-            name = editedAlbumName,
+            name = action.name,
             errorText = errorText,
             onNameChange = {
-                onEditInput(it)
+                onActionChange(action.copy(name = it))
                 libraryViewModel.clearAlbumEditError()
             },
-            onConfirm = {
-                libraryViewModel.editAlbum(albumToEdit.id, editedAlbumName, it, onCloseEdit)
-            },
+            onConfirm = { libraryViewModel.editAlbum(albumToEdit.id, action.name, it, dismiss) },
             onDismiss = {
                 libraryViewModel.clearAlbumEditError()
-                onCloseEdit()
+                dismiss()
             },
         )
     }
@@ -71,10 +63,10 @@ internal fun LibraryAlbumDialogs(
             onConfirm = {
                 libraryViewModel.deleteAlbums(albumDeleteIds) {
                     onDeleted(albumDeleteIds)
-                    onCloseDelete()
+                    dismiss()
                 }
             },
-            onDismiss = { onCloseDelete() },
+            onDismiss = { dismiss() },
         )
     }
 }

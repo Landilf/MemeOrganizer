@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.logging.IndexingEventLogger
 import ru.landilf.memeorganizer.data.logging.LightLogStore
@@ -16,6 +17,7 @@ import ru.landilf.memeorganizer.data.ml.TextEmbeddingEngine
 import ru.landilf.memeorganizer.data.search.LexicalFallback
 import ru.landilf.memeorganizer.data.search.QueryEmbeddingCache
 import ru.landilf.memeorganizer.data.search.SearchQueryExpansion
+import ru.landilf.memeorganizer.data.search.SearchRanking
 import ru.landilf.memeorganizer.data.search.SearchRelevance
 import ru.landilf.memeorganizer.data.search.rankSearchResults
 import ru.landilf.memeorganizer.data.storage.dao.ExtractedTextChunkDao
@@ -129,22 +131,48 @@ constructor(
             val databaseMs = timings.databaseMs
             val corpusSize = indexed.size
             val bm25Threshold = SearchRelevance.bm25Threshold(corpusSize)
-            if (indexed.isEmpty()) {
+
+            suspend fun recordImpression(
+                scores: SearchScores? = null,
+                modelMs: Long? = null,
+                cacheHit: Boolean? = null,
+                cacheMs: Long? = null,
+                ranking: SearchRanking? = null,
+                fusionMs: Long? = null,
+                searchId: String? = null,
+            ) {
                 diagnostics.recordSearchImpression(
                     query = query,
                     releaseTag = modelPackage.releaseTag,
                     packageLoadMs = packageLoadMs,
                     packageCacheHit = loaded.cacheHit,
                     databaseMs = databaseMs,
-                    modelMs = null,
-                    denseMs = null,
-                    bm25Ms = null,
+                    modelMs = modelMs,
+                    denseMs = scores?.denseMs,
+                    bm25Ms = scores?.bm25Ms,
                     totalMs = elapsedMs(totalStartedAt),
                     corpusSize = corpusSize,
                     bm25Threshold = bm25Threshold,
                     expandedQuery = expandedQuery,
                     timings = timings,
+                    cacheHit = cacheHit,
+                    cacheMs = cacheMs,
+                    searchId = searchId ?: UUID.randomUUID().toString(),
+                    fusionMs = fusionMs,
+                    candidates =
+                        if (scores == null) JSONArray()
+                        else
+                            diagnostics.candidatesJson(
+                                indexed,
+                                scores,
+                                bm25Threshold,
+                                !symbolQuery,
+                                ranking,
+                            ),
                 )
+            }
+            if (indexed.isEmpty()) {
+                recordImpression()
                 return@withModelFiles emptyList()
             }
 
@@ -203,26 +231,9 @@ constructor(
                 )
 
             val relevantIndexes = scores.relevantIndexes
+            val cacheHit = if (symbolQuery) null else cachedEmbedding != null
             if (relevantIndexes.isEmpty()) {
-                diagnostics.recordSearchImpression(
-                    query = query,
-                    releaseTag = modelPackage.releaseTag,
-                    packageLoadMs = packageLoadMs,
-                    packageCacheHit = loaded.cacheHit,
-                    databaseMs = databaseMs,
-                    modelMs = encodeMs,
-                    timings = timings,
-                    denseMs = scores.denseMs,
-                    bm25Ms = scores.bm25Ms,
-                    totalMs = elapsedMs(totalStartedAt),
-                    corpusSize = corpusSize,
-                    bm25Threshold = bm25Threshold,
-                    expandedQuery = expandedQuery,
-                    cacheHit = if (symbolQuery) null else cachedEmbedding != null,
-                    cacheMs = cacheMs,
-                    candidates =
-                        diagnostics.candidatesJson(indexed, scores, bm25Threshold, !symbolQuery),
-                )
+                recordImpression(scores, encodeMs, cacheHit, cacheMs)
                 return@withModelFiles emptyList()
             }
             val fusionStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
@@ -258,32 +269,14 @@ constructor(
                         bm25Score = scores.bm25Scores[index],
                     )
                 }
-            diagnostics.recordSearchImpression(
-                searchId = searchId,
-                query = query,
-                expandedQuery = expandedQuery,
-                releaseTag = modelPackage.releaseTag,
-                packageLoadMs = packageLoadMs,
-                packageCacheHit = loaded.cacheHit,
-                databaseMs = databaseMs,
-                modelMs = encodeMs,
-                denseMs = scores.denseMs,
-                bm25Ms = scores.bm25Ms,
+            recordImpression(
+                scores,
+                encodeMs,
+                cacheHit,
+                cacheMs,
+                ranking = ranking,
                 fusionMs = fusionMs,
-                totalMs = elapsedMs(totalStartedAt),
-                corpusSize = corpusSize,
-                bm25Threshold = bm25Threshold,
-                timings = timings,
-                cacheHit = if (symbolQuery) null else cachedEmbedding != null,
-                cacheMs = cacheMs,
-                candidates =
-                    diagnostics.candidatesJson(
-                        indexed,
-                        scores,
-                        bm25Threshold,
-                        !symbolQuery,
-                        ranking,
-                    ),
+                searchId = searchId,
             )
             results.also { results ->
                 val elapsedMs =

@@ -21,14 +21,8 @@ import ru.landilf.memeorganizer.core.logging.AppLogger
 import ru.landilf.memeorganizer.data.indexing.IndexingNotifier
 import ru.landilf.memeorganizer.data.logging.DebugLogExporter
 import ru.landilf.memeorganizer.data.logging.LogCleanupException
-import ru.landilf.memeorganizer.data.ml.AsrSmokeTestResult
-import ru.landilf.memeorganizer.data.ml.AsrSmokeTestRunner
-import ru.landilf.memeorganizer.data.ml.FusionSmokeTestResult
-import ru.landilf.memeorganizer.data.ml.FusionSmokeTestRunner
 import ru.landilf.memeorganizer.data.ml.GitHubModelUpdater
 import ru.landilf.memeorganizer.data.ml.LocalModelInstaller
-import ru.landilf.memeorganizer.data.ml.OcrSmokeTestResult
-import ru.landilf.memeorganizer.data.ml.OcrSmokeTestRunner
 import ru.landilf.memeorganizer.domain.model.settings.AppSettings
 import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_LOG_LOCATION
 import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_LOG_PATH
@@ -73,9 +67,7 @@ constructor(
     private val exporter: DebugLogExporter,
     private val searchRepository: MemeSearchRepository,
     private val modelInstaller: LocalModelInstaller,
-    private val fusionSmokeTestRunner: FusionSmokeTestRunner,
-    private val ocrSmokeTestRunner: OcrSmokeTestRunner,
-    private val asrSmokeTestRunner: AsrSmokeTestRunner,
+    private val modelTests: DeveloperModelTests,
     modelUpdater: GitHubModelUpdater,
     private val indexingNotifier: IndexingNotifier,
     observeMemes: ObserveMemesUseCase,
@@ -193,10 +185,6 @@ constructor(
     }
 
     fun requestReindexAll() {
-        reindexAll()
-    }
-
-    private fun reindexAll() {
         if (_status.value.isBusy()) return
         _status.value = DebugExportStatus.Reindexing
         launchOperation {
@@ -220,91 +208,27 @@ constructor(
         }
     }
 
-    fun runFusionSmokeTest() {
+    fun runFusionSmokeTest() = runModelTest(modelTests.fusion)
+
+    fun runOcrSmokeTest() = runModelTest(modelTests.ocr)
+
+    fun runAsrSmokeTest() = runModelTest(modelTests.asr)
+
+    private fun runModelTest(test: DeveloperModelTest) {
         if (_status.value.isBusy()) return
         _testErrorDetails.value = null
-        _status.value = DebugExportStatus.TestingFusion
+        _status.value = test.running
         launchOperation {
             try {
                 modelInstaller.withModelFiles {
-                    val modelPackage = modelInstaller.activePackage()
-                    if (modelPackage == null) {
-                        _status.value = DebugExportStatus.FusionTestUnavailable
-                        return@withModelFiles
-                    }
-                    _status.value =
-                        when (val result = fusionSmokeTestRunner.run(modelPackage)) {
-                            is FusionSmokeTestResult.Passed -> {
-                                AppLogger.ml {
-                                    "fusion.smoke_test.passed count=${result.testCount}"
-                                }
-                                DebugExportStatus.FusionTestSuccess
-                            }
-
-                            FusionSmokeTestResult.Unavailable ->
-                                DebugExportStatus.FusionTestUnavailable
-                        }
+                    _status.value = test.run(modelInstaller.activePackage())
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                AppLogger.mlError(error) { "fusion.smoke_test.failed" }
+                AppLogger.mlError(error) { test.failureEvent }
                 _testErrorDetails.value = android.util.Log.getStackTraceString(error)
-                _status.value = DebugExportStatus.FusionTestError
-            }
-        }
-    }
-
-    fun runOcrSmokeTest() {
-        if (_status.value.isBusy()) return
-        _testErrorDetails.value = null
-        _status.value = DebugExportStatus.TestingOcr
-        launchOperation {
-            try {
-                modelInstaller.withModelFiles {
-                    val modelPackage = modelInstaller.activePackage()
-                    _status.value =
-                        when {
-                            modelPackage == null -> DebugExportStatus.OcrTestUnavailable
-                            ocrSmokeTestRunner.run(modelPackage) is OcrSmokeTestResult.Passed ->
-                                DebugExportStatus.OcrTestSuccess
-                            else -> DebugExportStatus.OcrTestUnavailable
-                        }
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                AppLogger.mlError(error) { "ocr.smoke_test.failed" }
-                _testErrorDetails.value = android.util.Log.getStackTraceString(error)
-                _status.value = DebugExportStatus.OcrTestError
-            }
-        }
-    }
-
-    fun runAsrSmokeTest() {
-        if (_status.value.isBusy()) return
-        _testErrorDetails.value = null
-        _status.value = DebugExportStatus.TestingAsr
-        launchOperation {
-            try {
-                modelInstaller.withModelFiles {
-                    val modelPackage = modelInstaller.activePackage()
-                    _status.value =
-                        when {
-                            modelPackage == null -> DebugExportStatus.AsrTestUnavailable
-                            asrSmokeTestRunner.run(modelPackage) is AsrSmokeTestResult.Passed -> {
-                                DebugExportStatus.AsrTestSuccess
-                            }
-
-                            else -> DebugExportStatus.AsrTestUnavailable
-                        }
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                AppLogger.mlError(error) { "asr.smoke_test.failed" }
-                _testErrorDetails.value = android.util.Log.getStackTraceString(error)
-                _status.value = DebugExportStatus.AsrTestError
+                _status.value = test.failure
             }
         }
     }

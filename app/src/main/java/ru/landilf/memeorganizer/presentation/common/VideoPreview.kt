@@ -1,7 +1,6 @@
 package ru.landilf.memeorganizer.presentation.common
 
 import android.graphics.Bitmap
-import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.VideoView
 import androidx.compose.foundation.Image
@@ -21,7 +20,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -76,16 +74,13 @@ internal fun VideoPreview(
     var playbackUri by remember(uri) { mutableStateOf(uri) }
     var preparingPlayback by
         remember(uri) { mutableStateOf(sourceFile != null && mimeType.equals("video/mp4", true)) }
-    var started by remember(uri) { mutableStateOf(false) }
-    var playing by remember(uri) { mutableStateOf(false) }
-    var position by remember(uri) { mutableIntStateOf(0) }
-    var duration by remember(uri) { mutableIntStateOf(0) }
-    var playerView by remember(uri) { mutableStateOf<VideoView?>(null) }
-    var mediaPlayer by remember(uri) { mutableStateOf<MediaPlayer?>(null) }
-    var scrubbing by remember(uri) { mutableStateOf(false) }
-    var seekInFlight by remember(uri) { mutableStateOf(false) }
-    var seekAvailable by remember(uri) { mutableStateOf(true) }
-    var queuedSeek by remember(uri) { mutableStateOf<Int?>(null) }
+    val playback = remember(uri) { VideoPlaybackState() }
+    val seekController = playback.seek
+    val started = playback.started
+    val playing = playback.playing
+    val duration = seekController.duration
+    val seekAvailable = seekController.available
+    val scrubbing = seekController.scrubbing
     var lastInteraction by remember(uri) { mutableLongStateOf(0L) }
     val sliderInteractions = remember(uri) { MutableInteractionSource() }
     val sliderPressed by sliderInteractions.collectIsPressedAsState()
@@ -112,41 +107,10 @@ internal fun VideoPreview(
         }
     }
 
-    fun seekTo(target: Int) {
-        val player = mediaPlayer ?: return
-        if (!seekAvailable) return
-        position = target.coerceIn(0, duration)
-        if (seekInFlight) {
-            queuedSeek = position
-        } else {
-            seekInFlight = true
-            try {
-                player.seekTo(position.toLong(), MediaPlayer.SEEK_CLOSEST)
-            } catch (_: IllegalStateException) {
-                seekInFlight = false
-                queuedSeek = null
-                seekAvailable = false
-            }
-        }
-    }
-
-    LaunchedEffect(uri, active) {
-        if (!active) {
-            started = false
-            playing = false
-            scrubbing = false
-            seekInFlight = false
-            queuedSeek = null
-            seekAvailable = true
-            position = 0
-            duration = 0
-        }
-    }
-    LaunchedEffect(started, playing) {
-        while (started && playing) {
-            if (!scrubbing && !seekInFlight) {
-                playerView?.let { position = it.currentPosition }
-            }
+    LaunchedEffect(playback, active) { if (!active) playback.deactivate() }
+    LaunchedEffect(playback, started, playing, controlsVisible) {
+        while (started && playing && controlsVisible) {
+            playback.refresh()
             delay(250.milliseconds)
         }
     }
@@ -180,58 +144,58 @@ internal fun VideoPreview(
     Box(modifier, contentAlignment = Alignment.Center) {
         ZoomableMedia(
             uri,
-            Modifier.fillMaxSize()
-                .pointerInput(uri, active, closing, started, duration, seekAvailable) {
-                    if (!active || closing) return@pointerInput
-                    val canSeek = started && duration > 0 && seekAvailable
-                    val taps =
-                        VideoTaps(
-                            viewConfiguration.doubleTapMinTimeMillis,
-                            viewConfiguration.doubleTapTimeoutMillis,
-                        )
-                    coroutineScope {
-                        var pendingHide: Job? = null
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            pendingHide?.cancel()
-                            if (down.isConsumed) {
-                                taps.cancel()
-                                return@awaitEachGesture
-                            }
-                            down.consume()
-                            val up = waitForUpOrCancellation()
-                            if (up == null) {
-                                taps.cancel()
-                                return@awaitEachGesture
-                            }
-                            up.consume()
-                            lastInteraction++
-                            if (!canSeek) {
-                                currentToggleControls()
-                                return@awaitEachGesture
-                            }
+            Modifier.fillMaxSize().pointerInput(
+                uri,
+                active,
+                closing,
+                started,
+                duration,
+                seekAvailable,
+            ) {
+                if (!active || closing) return@pointerInput
+                val canSeek = started && duration > 0 && seekAvailable
+                val taps =
+                    VideoTaps(
+                        viewConfiguration.doubleTapMinTimeMillis,
+                        viewConfiguration.doubleTapTimeoutMillis,
+                    )
+                coroutineScope {
+                    var pendingHide: Job? = null
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        pendingHide?.cancel()
+                        if (down.isConsumed) {
+                            taps.cancel()
+                            return@awaitEachGesture
+                        }
+                        down.consume()
+                        val up = waitForUpOrCancellation()
+                        if (up == null) {
+                            taps.cancel()
+                            return@awaitEachGesture
+                        }
+                        up.consume()
+                        lastInteraction++
+                        if (!canSeek) {
+                            currentToggleControls()
+                            return@awaitEachGesture
+                        }
 
-                            val forward = up.position.x >= size.width / 2f
-                            val seek = taps.isDoubleTap(down.uptimeMillis, up.uptimeMillis, forward)
-                            if (!currentControlsVisible) {
-                                currentToggleControls()
-                            } else if (!seek) {
-                                // A second press cancels hiding before the seek gesture completes.
-                                pendingHide = launch {
-                                    delay(viewConfiguration.doubleTapTimeoutMillis.milliseconds)
-                                    if (currentControlsVisible) currentToggleControls()
-                                }
-                            }
-                            if (seek) {
-                                val current =
-                                    if (seekInFlight || scrubbing) position
-                                    else playerView?.currentPosition ?: position
-                                val step = if (forward) 5000 else -5000
-                                seekTo((current + step).coerceIn(0, duration))
+                        val forward = up.position.x >= size.width / 2f
+                        val seek = taps.isDoubleTap(down.uptimeMillis, up.uptimeMillis, forward)
+                        if (!currentControlsVisible) {
+                            currentToggleControls()
+                        } else if (!seek) {
+                            // A second press cancels hiding before the seek gesture completes.
+                            pendingHide = launch {
+                                delay(viewConfiguration.doubleTapTimeoutMillis.milliseconds)
+                                if (currentControlsVisible) currentToggleControls()
                             }
                         }
+                        if (seek) playback.skip(forward)
                     }
-                },
+                }
+            },
             active,
             onDismiss,
         ) { transform ->
@@ -240,42 +204,12 @@ internal fun VideoPreview(
                     modifier = Modifier.fillMaxSize().then(transform),
                     factory = {
                         VideoView(it).apply {
-                            playerView = this
-                            setOnPreparedListener { preparedPlayer ->
-                                mediaPlayer = preparedPlayer
-                                seekAvailable = true
-                                duration = preparedPlayer.duration.coerceAtLeast(0)
-                                preparedPlayer.setOnSeekCompleteListener {
-                                    if (playerView === this) {
-                                        val next = queuedSeek
-                                        queuedSeek = null
-                                        seekInFlight = false
-                                        if (next != null) seekTo(next)
-                                    }
-                                }
-                                start()
-                                playing = true
+                            playback.attach(this, playbackUri) {
+                                if (!currentControlsVisible) currentToggleControls()
                             }
-                            setOnCompletionListener {
-                                if (playerView === this) {
-                                    playing = false
-                                    if (!scrubbing && !seekInFlight) position = duration
-                                    if (!currentControlsVisible) currentToggleControls()
-                                }
-                            }
-                            setVideoURI(playbackUri)
                         }
                     },
-                    onRelease = {
-                        it.stopPlayback()
-                        if (playerView === it) {
-                            playerView = null
-                            mediaPlayer = null
-                            seekInFlight = false
-                            queuedSeek = null
-                            scrubbing = false
-                        }
-                    },
+                    onRelease = playback::release,
                 )
             } else {
                 frame?.let {
@@ -292,17 +226,7 @@ internal fun VideoPreview(
                     modifier = Modifier.size(64.dp),
                     onClick = {
                         lastInteraction++
-                        if (!started) started = true
-                        else
-                            playerView?.let {
-                                if (it.isPlaying) {
-                                    it.pause()
-                                    playing = false
-                                } else {
-                                    it.start()
-                                    playing = true
-                                }
-                            }
+                        playback.togglePlayback()
                     },
                 ) {
                     PlaybackIcon(
@@ -319,19 +243,17 @@ internal fun VideoPreview(
         ViewerOverlay(active && controlsVisible && started, Alignment.BottomCenter) {
             VideoSeekBar(
                 modifier = Modifier.padding(bottom = bottomBarHeight).background(viewerPanelColor),
-                position = position,
+                position = seekController.displayedPosition,
                 duration = duration,
                 seekAvailable = seekAvailable,
                 sliderInteractions = sliderInteractions,
                 onScrub = {
                     lastInteraction++
-                    scrubbing = true
-                    position = (it * duration).toInt()
+                    seekController.scrub(it)
                 },
                 onSeek = {
                     lastInteraction++
-                    scrubbing = false
-                    seekTo(position)
+                    seekController.finishScrub()
                 },
             )
         }

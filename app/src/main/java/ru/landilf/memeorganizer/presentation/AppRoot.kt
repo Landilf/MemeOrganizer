@@ -28,7 +28,6 @@ import ru.landilf.memeorganizer.domain.model.settings.ThemeMode
 import ru.landilf.memeorganizer.presentation.common.LocalAlternativeDropdownMenus
 import ru.landilf.memeorganizer.presentation.importing.ImportScreen
 import ru.landilf.memeorganizer.presentation.importing.ImportViewModel
-import ru.landilf.memeorganizer.presentation.indexing.IndexingHistoryScreen
 import ru.landilf.memeorganizer.presentation.library.LibraryViewModel
 import ru.landilf.memeorganizer.presentation.library.LocalSystemShareMenu
 import ru.landilf.memeorganizer.presentation.media.BrowserMode
@@ -156,91 +155,8 @@ fun AppRoot(
         ) {
             ThemeTransition(themeTransition, darkTheme) {
                 NavHost(navController = navController, startDestination = "library") {
-                    screenDestination("library") {
-                        val libraryViewModel: LibraryViewModel = hiltViewModel()
-                        LibraryActionErrors(libraryViewModel)
-                        val appSettingsViewModel: AppSettingsViewModel = hiltViewModel()
-                        val loadedMemes by libraryViewModel.memes.collectAsStateWithLifecycle()
-                        val loadedAlbums by libraryViewModel.albums.collectAsStateWithLifecycle()
-                        val indexingStatuses by
-                            libraryViewModel.indexingStatuses.collectAsStateWithLifecycle()
-                        val manualIndexingInProgress by
-                            libraryViewModel.manualIndexingInProgress.collectAsStateWithLifecycle()
-                        val indexingProgress by
-                            libraryViewModel.indexingProgress.collectAsStateWithLifecycle()
-                        MainTabsScreen(
-                            onSettingsClick = { navController.navigate("settings") },
-                            onSearchClick = { navController.navigate("search") },
-                            onIndexingHistoryClick = { navController.navigate("indexingHistory") },
-                            onOpenModelSettings = {
-                                navController.navigate("settings?tab=updates")
-                            },
-                            onGallery = { navController.navigate("gallery") },
-                            onFilesSelected = { sources ->
-                                importViewModel.setSources(
-                                    sources,
-                                    explicitPick = true,
-                                    persistAccess = true,
-                                )
-                                navController.navigate("import")
-                            },
-                            memes = loadedMemes.orEmpty(),
-                            albums = loadedAlbums.orEmpty(),
-                            memesLoading = loadedMemes == null,
-                            albumsLoading = loadedAlbums == null,
-                            indexingStatuses = indexingStatuses,
-                            manualIndexingInProgress = manualIndexingInProgress,
-                            indexingProgress = indexingProgress,
-                            appSettings = rootSettings,
-                            libraryViewModel = libraryViewModel,
-                            onLibrarySortSelected = appSettingsViewModel::setLibrarySort,
-                            onLibrarySortDirectionSelected =
-                                appSettingsViewModel::setLibrarySortDirection,
-                            summary =
-                                importState.summary.takeIf {
-                                    importState.sources.isEmpty() && !importState.importing
-                                },
-                            onSummaryShown = importViewModel::clearSummary,
-                        )
-                    }
-                    screenDestination("indexingHistory") { entry ->
-                        val libraryViewModel: LibraryViewModel = hiltViewModel()
-                        val runs by libraryViewModel.indexingRuns.collectAsStateWithLifecycle()
-                        val updateRuns by libraryViewModel.updateRuns.collectAsStateWithLifecycle()
-                        val progress by
-                            libraryViewModel.indexingProgress.collectAsStateWithLifecycle()
-                        val queuePaused by
-                            libraryViewModel.indexingQueuePaused.collectAsStateWithLifecycle()
-                        val clearError by
-                            libraryViewModel.indexingHistoryClearError.collectAsStateWithLifecycle()
-                        val modelAvailable by
-                            libraryViewModel.modelAvailable.collectAsStateWithLifecycle()
-                        val activeStages by
-                            libraryViewModel.indexingStages.collectAsStateWithLifecycle()
-                        val estimateData by
-                            libraryViewModel.indexingEstimateData.collectAsStateWithLifecycle()
-                        IndexingHistoryScreen(
-                            progress = progress,
-                            runs = runs.orEmpty(),
-                            updateRuns = updateRuns,
-                            loading = runs == null,
-                            activeStages = activeStages.values.toList(),
-                            estimateData = estimateData,
-                            queuePaused = queuePaused,
-                            waitingForModel = modelAvailable == false && progress != null,
-                            onOpenModelSettings = {
-                                navController.navigate("settings?tab=updates")
-                            },
-                            onPauseQueue = libraryViewModel::pauseIndexingQueue,
-                            onResumeQueue = libraryViewModel::resumeIndexingQueue,
-                            onCancelQueue = libraryViewModel::cancelIndexingQueue,
-                            clearError = clearError,
-                            onClearHistory = libraryViewModel::clearIndexingHistory,
-                            onDismissClearError =
-                                libraryViewModel::dismissIndexingHistoryClearError,
-                            onBack = { backFrom(entry) },
-                        )
-                    }
+                    libraryDestination(navController, rootSettings, importViewModel, importState)
+                    indexingHistoryDestination(navController, ::backFrom)
                     searchDestinations(navController, rootSettings.searchAsYouType, ::backFrom)
                     screenDestination(
                         route = "settings?tab={tab}",

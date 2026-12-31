@@ -551,6 +551,32 @@ class LibraryRestoreCacheTest {
     }
 
     @Test
+    fun changedArchiveAfterPreviewIsRejectedBeforeMergeOrReplacement() = runBlocking {
+        val id = seedMedia()
+        val repo = backupRepository()
+        val uri = Uri.fromFile(File(root, "preview.zip"))
+        repo.create(uri)
+        val preview = repo.preview(uri)
+
+        val dao = database.memeDao()
+        dao.updateDescription(id, "different archive")
+        repo.create(uri)
+        dao.updateDescription(id, "Кот")
+        val current = repo.preview(uri)
+        assertEquals(preview.currentRevision, current.currentRevision)
+        assertNotEquals(preview.archiveRevision, current.archiveRevision)
+
+        for (merge in listOf(true, false)) {
+            val error = runCatching { repo.restore(uri, merge, preview) }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+            assertEquals("Кот", dao.getById(id)?.description)
+            assertEquals("fixture", File(context.filesDir, "memes/fixture").readText())
+            assertTrue(repo.safetyCopy() == null)
+            assertEquals(0, scheduled)
+        }
+    }
+
+    @Test
     fun replacementRefusesLibraryChangedAfterPreview() = runBlocking {
         val id = seedMedia()
         val repo = backupRepository()
