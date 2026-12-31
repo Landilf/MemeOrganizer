@@ -51,6 +51,17 @@ constructor(
         _status.value = LibraryBackupStatus.Idle
     }
 
+    suspend fun prepareManualBackupFolder() {
+        try {
+            repository.prepareManualBackupFolder()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // The system picker can still save to a different location.
+            AppLogger.app { "backup.folder.prepare_failed type=${error.javaClass.simpleName}" }
+        }
+    }
+
     fun create(destination: Uri) {
         if (status.value.isBusy()) return
         _status.value = LibraryBackupStatus.Creating

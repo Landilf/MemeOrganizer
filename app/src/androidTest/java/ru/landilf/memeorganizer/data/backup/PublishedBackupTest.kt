@@ -37,6 +37,9 @@ class PublishedBackupTest {
             )
             val old = requireNotNull(state.getString("uri", null)).toUri()
             val bytes = requireNotNull(resolver.openInputStream(old)).use { it.readBytes() }
+            store.prepareFolderViaMediaStore()
+            assertEquals(old.toString(), state.getString("uri", null))
+            assertTrue(store.exists(verify = true))
             assertThrows(IOException::class.java) {
                 store.publish {
                     it.write(1)

@@ -3,6 +3,7 @@ package ru.landilf.memeorganizer.data.backup
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -35,6 +36,7 @@ import ru.landilf.memeorganizer.domain.model.backup.LibraryRestoreSummary
 import ru.landilf.memeorganizer.domain.model.backup.RestorePreview
 import ru.landilf.memeorganizer.domain.model.meme.MemeTextRules
 import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_LOCATION
+import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_BACKUP_PATH
 import ru.landilf.memeorganizer.domain.repository.LibraryBackupRepository
 import ru.landilf.memeorganizer.domain.repository.MemeThumbnailRepository
 
@@ -55,6 +57,15 @@ constructor(
 ) : LibraryBackupRepository {
     private val published by lazy {
         context.getSharedPreferences("published_backup", Context.MODE_PRIVATE)
+    }
+
+    override suspend fun prepareManualBackupFolder() {
+        withContext(Dispatchers.IO) {
+            val folder = File(Environment.getExternalStorageDirectory(), DEFAULT_BACKUP_PATH)
+            if (folder.isDirectory || folder.mkdirs() || folder.isDirectory) return@withContext
+            if (Build.VERSION.SDK_INT < 29) error("Cannot create the manual backup folder")
+            PublishedBackup(context, published).prepareFolderViaMediaStore()
+        }
     }
 
     override suspend fun create(destination: Uri): LibraryBackupSummary =
@@ -203,7 +214,7 @@ constructor(
                     return@withContext null
                 if (directory.toString() == DEFAULT_BACKUP_LOCATION) {
                     if (
-                        android.os.Environment.getExternalStorageDirectory().usableSpace in 1..bytes
+                        Environment.getExternalStorageDirectory().usableSpace in 1..bytes
                     )
                         throw java.io.IOException("Insufficient space")
                     if (Build.VERSION.SDK_INT < 29)

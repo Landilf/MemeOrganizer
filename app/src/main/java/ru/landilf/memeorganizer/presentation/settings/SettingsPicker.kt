@@ -21,6 +21,12 @@ private fun primaryFolder(directory: String) =
 // Android 11+ disallows granting tree access to the primary volume root.
 internal fun initialDocumentsFolder() = primaryFolder(Environment.DIRECTORY_DOCUMENTS)
 
+internal object CreateLibraryBackup : ActivityResultContracts.CreateDocument("application/zip") {
+    override fun createIntent(context: Context, input: String): Intent =
+        super.createIntent(context, input)
+            .putExtra(DocumentsContract.EXTRA_INITIAL_URI, primaryFolder(DEFAULT_BACKUP_PATH))
+}
+
 internal object OpenModelArchive : ActivityResultContracts.OpenDocument() {
     override fun createIntent(context: Context, input: Array<String>): Intent =
         super.createIntent(context, input)

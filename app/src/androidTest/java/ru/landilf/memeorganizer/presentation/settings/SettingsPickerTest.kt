@@ -15,6 +15,20 @@ import ru.landilf.memeorganizer.domain.model.settings.DEFAULT_LOG_PATH
 
 class SettingsPickerTest {
     @Test
+    fun manualBackupStartsInBackupsAndKeepsZipNameAndType() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val intent = CreateLibraryBackup.createIntent(context, "manual.zip")
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
+        assertEquals("application/zip", intent.type)
+        assertEquals("manual.zip", intent.getStringExtra(Intent.EXTRA_TITLE))
+        @Suppress("DEPRECATION")
+        val folder =
+            requireNotNull(intent.getParcelableExtra<Uri>(DocumentsContract.EXTRA_INITIAL_URI))
+        assertEquals("com.android.externalstorage.documents", folder.authority)
+        assertEquals("primary:$DEFAULT_BACKUP_PATH", DocumentsContract.getDocumentId(folder))
+    }
+
+    @Test
     fun manualModelPickerStartsInDownloadsAndKeepsDocumentFilters() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val types = arrayOf("application/gzip", "application/octet-stream", "*/*")

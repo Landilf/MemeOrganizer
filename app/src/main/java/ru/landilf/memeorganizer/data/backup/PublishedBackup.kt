@@ -46,13 +46,13 @@ internal class PublishedBackup(
         }
     }
 
-    fun publish(
-        keep: Int = 1,
-        count: Int = 0,
-        revision: String? = null,
-        write: (OutputStream) -> Unit,
-    ) {
-        val name = "${automaticBackupBaseName()}.zip"
+    fun prepareFolderViaMediaStore() {
+        // Scoped storage may only allow creating the folder through a pending file.
+        val pending = insertPending("prepare-${UUID.randomUUID()}.zip")
+        check(resolver.delete(pending, null, null) == 1)
+    }
+
+    private fun insertPending(name: String): Uri {
         val values =
             ContentValues().apply {
                 put(MediaColumns.DISPLAY_NAME, name)
@@ -61,12 +61,21 @@ internal class PublishedBackup(
                 put(MediaColumns.IS_PENDING, 1)
             }
         val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val uri = resolver.insert(collection, values) ?: throw IOException("Cannot create backup")
+        return resolver.insert(collection, values) ?: throw IOException("Cannot create backup")
+    }
+
+    fun publish(
+        keep: Int = 1,
+        count: Int = 0,
+        revision: String? = null,
+        write: (OutputStream) -> Unit,
+    ) {
+        val name = "${automaticBackupBaseName()}.zip"
+        val uri = insertPending(name)
         val digest: String
         try {
             digest = resolver.writeVerifiedBackup(uri, write)
-            values.clear()
-            values.put(MediaColumns.IS_PENDING, 0)
+            val values = ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }
             if (resolver.update(uri, values, null, null) != 1)
                 throw IOException("Cannot publish backup")
         } catch (error: Exception) {

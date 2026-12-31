@@ -6,7 +6,9 @@ import android.net.Uri
 import android.widget.VideoView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -40,7 +42,10 @@ import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.landilf.memeorganizer.R
 import ru.landilf.memeorganizer.core.media.playbackCopyFile
@@ -175,28 +180,58 @@ internal fun VideoPreview(
     Box(modifier, contentAlignment = Alignment.Center) {
         ZoomableMedia(
             uri,
-            Modifier.fillMaxSize().pointerInput(uri, started, active, duration) {
-                detectTapGestures(
-                    onTap = {
-                        lastInteraction++
-                        currentToggleControls()
-                    },
-                    onDoubleTap = { point ->
-                        if (started && active && duration > 0 && seekAvailable) {
+            Modifier.fillMaxSize()
+                .pointerInput(uri, active, closing, started, duration, seekAvailable) {
+                    if (!active || closing) return@pointerInput
+                    val canSeek = started && duration > 0 && seekAvailable
+                    val taps =
+                        VideoTaps(
+                            viewConfiguration.doubleTapMinTimeMillis,
+                            viewConfiguration.doubleTapTimeoutMillis,
+                        )
+                    coroutineScope {
+                        var pendingHide: Job? = null
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            pendingHide?.cancel()
+                            if (down.isConsumed) {
+                                taps.cancel()
+                                return@awaitEachGesture
+                            }
+                            down.consume()
+                            val up = waitForUpOrCancellation()
+                            if (up == null) {
+                                taps.cancel()
+                                return@awaitEachGesture
+                            }
+                            up.consume()
                             lastInteraction++
-                            val current =
-                                if (seekInFlight || scrubbing) position
-                                else playerView?.currentPosition ?: position
-                            val target =
-                                (current + if (point.x < size.width / 2f) -5000 else 5000).coerceIn(
-                                    0,
-                                    duration,
-                                )
-                            seekTo(target)
+                            if (!canSeek) {
+                                currentToggleControls()
+                                return@awaitEachGesture
+                            }
+
+                            val forward = up.position.x >= size.width / 2f
+                            val seek = taps.isDoubleTap(down.uptimeMillis, up.uptimeMillis, forward)
+                            if (!currentControlsVisible) {
+                                currentToggleControls()
+                            } else if (!seek) {
+                                // A second press cancels hiding before the seek gesture completes.
+                                pendingHide = launch {
+                                    delay(viewConfiguration.doubleTapTimeoutMillis.milliseconds)
+                                    if (currentControlsVisible) currentToggleControls()
+                                }
+                            }
+                            if (seek) {
+                                val current =
+                                    if (seekInFlight || scrubbing) position
+                                    else playerView?.currentPosition ?: position
+                                val step = if (forward) 5000 else -5000
+                                seekTo((current + step).coerceIn(0, duration))
+                            }
                         }
-                    },
-                )
-            },
+                    }
+                },
             active,
             onDismiss,
         ) { transform ->
